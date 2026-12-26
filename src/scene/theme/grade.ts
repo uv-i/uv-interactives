@@ -67,7 +67,10 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
     bodyGlow: '#4a5a8c',
     bodySize: 9,
     // near/far sized for the hero camera, which sits 85-185 units out
-    fog: { color: '#1c2747', near: 95, far: 340 },
+    // why this dark (was #1c2747): the far sea and the low sky both fade to the
+    // fog colour. Lighter than the water in front of it, it showed as a flat pale
+    // band under the nav bar on wide screens. Keep it close to ocean.deep.
+    fog: { color: '#111a35', near: 95, far: 340 },
     ambient: { color: '#7084c0', intensity: 0.14 },
     hemi:    { sky: '#5a6cb0', ground: '#161a30', intensity: 0.5 },
     key:  { color: '#b4c6ff', intensity: 2.2, dir: [-25, 40, -55] },   // moonlight

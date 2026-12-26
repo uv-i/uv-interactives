@@ -993,3 +993,6 @@ for BODY text rejected (readability/credibility) → hand accents only.
   1366x768 and smaller are untouched (already under budget).
 - `high` budget is a guess (no discrete GPU measured). Any new full-screen effect raises the
   ms-per-megapixel cost: re-measure at 1920x1080 and lower the budget if it drops under 60.
+- **Pale band under the nav bar at dusk (wide screens):** not a DOM overlay. The far sea and
+  low sky both fade to the dusk fog colour, which was lighter (#1c2747) than the water in
+  front of it. Dusk fog is now `#111a35`. RULE: keep dusk `fog.color` close to `ocean.deep`.
