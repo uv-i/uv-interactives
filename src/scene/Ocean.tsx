@@ -227,6 +227,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     col += uSunColor * glit * (1.0 - uStorm);
   }
 
+  float moonPath = 0.0;
   if (uStorm > 0.01) {
     vec3 L = normalize(uSunDir);
     // wave faces turned to the moon are lighter, faces turned away darker
@@ -235,6 +236,18 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     // as scattered glints on the ripples instead of one broad satin sheen
     float sheen = pow(max(dot(reflect(-L, nw), V), 0.0), 60.0);
     col += uSunColor * sheen * 0.4 * uStorm;
+    // The moon's reflection: a wedge of water under the moon, lit only on the
+    // wave faces that tilt toward the viewer, so it breaks into moving streaks.
+    // why not a true mirror highlight (tried): the moon is ~4 degrees up, so its
+    // mirror point is ~700 units out, past the fog, and the steep storm waves
+    // scatter a stand-in highlight into nothing. This is drawn directly instead.
+    vec2 toMoon = normalize(L.xz);
+    vec2 look = vPos.xz - cameraPosition.xz;
+    float az = dot(normalize(look), toMoon);
+    float wedge = smoothstep(0.990, 1.0, az);              // about 8 degrees to each side
+    wedge *= wedge;                                        // soft sides, bright core
+    float facing = smoothstep(0.03, 0.4, dot(nw.xz, -toMoon));
+    moonPath = wedge * (0.1 + 0.9 * facing) * smoothstep(25.0, 110.0, length(look)) * 0.6 * uStorm;
   }
 
   // Wave-crest foam: on the tops of the per-pixel waves in the storm, on the
@@ -283,6 +296,8 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   float horizonFog = 1.0 - smoothstep(0.0, 0.18, abs(V.y));
   float fogT = clamp(distFog + horizonFog * (1.0 - distFog), 0.0, 1.0);
   col = mix(col, uFogColor, fogT);
+  // added after the fog so the column still shows on the far water (a fifth strength there)
+  col += uSunColor * moonPath * (1.0 - fogT * 0.8);
 
   gl_FragColor = vec4(col, 1.0);
   // Convert to the output colour space. Without this the colours were only right

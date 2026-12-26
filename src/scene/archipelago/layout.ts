@@ -76,11 +76,55 @@ export function fogPush(width: number, height: number): number {
   return Math.max(0, responsiveR(width, height) - 125);
 }
 
+/**
+ * Turns a sun/moon direction toward the middle of the hero view until it fits
+ * the screen's width. why: the grade places the sun/moon for a wide screen; on a
+ * portrait phone the view is ~25 degrees wide and they were off-screen.
+ * Height (y) and horizontal distance are kept; only the compass angle changes.
+ * ponytail: uses the fixed hero view, so on the close-up route cameras the
+ * sun/moon is simply wherever this puts it.
+ */
+export function fitBodyDir(
+  dir: [number, number, number],
+  width: number,
+  height: number,
+): [number, number, number] {
+  if (!width || !height) return dir;
+  // hero view direction on the ground plane (camera -> islands)
+  const fx0 = -Math.cos(AZIMUTH) * 0.2, fz0 = -Math.sin(AZIMUTH);
+  const fl = Math.hypot(fx0, fz0), fx = fx0 / fl, fz = fz0 / fl;
+  const len = Math.hypot(dir[0], dir[2]);
+  const a = Math.atan2(fx * dir[2] - fz * dir[0], fx * dir[0] + fz * dir[2]);
+  // 0.7 of the half-width keeps the whole disc on screen
+  const max = Math.atan(0.7 * Math.tan((ARCH_FOV * Math.PI) / 360) * (width / height));
+  const c = Math.max(-max, Math.min(max, a));
+  return [(fx * Math.cos(c) - fz * Math.sin(c)) * len, dir[1], (fx * Math.sin(c) + fz * Math.cos(c)) * len];
+}
+
+/**
+ * Where to DRAW the sun/moon disc: the fitted direction, lowered on tall
+ * screens. why: a phone's camera sits twice as high and looks further down, so
+ * the disc landed behind the headline buttons; ~6 degrees lower puts it in the
+ * gap between the buttons and the sea. Lighting and reflections keep using
+ * fitBodyDir (a light below the horizon would kill the sun glitter).
+ */
+export function discDir(
+  dir: [number, number, number],
+  width: number,
+  height: number,
+): [number, number, number] {
+  const d = fitBodyDir(dir, width, height);
+  if (!width || !height) return d;
+  const tall = Math.min(1, Math.max(0, (1 - width / height) / 0.54));   // 0 at square, 1 at 9:19.5
+  return [d[0], d[1] - Math.hypot(d[0], d[2]) * Math.tan(0.101) * tall, d[2]];
+}
+
+const ARCH_FOV = 52;
 export const ARCH_ORBIT = {
   H: posAt(R_MIN)[1],
   R: R_MIN,
   center: CENTER,
-  fov: 52,
+  fov: ARCH_FOV,
 };
 
 export const ARCH_CAMERA = {

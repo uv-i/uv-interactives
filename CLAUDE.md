@@ -968,3 +968,18 @@ for BODY text rejected (readability/credibility) → hand accents only.
   sea's far edge showed as a line at every screen size. SkyDome now takes `uFog` and blends
   the sky into the fog colour at and below the horizon (`smoothstep(0.0, 0.22, vDir.y)`).
   RULE: if fog colour or sky colours change, the horizon still matches because of this blend.
+
+## Session — Moon reflection, sun/moon fitted to the screen (2026-12-26, branch `storm-hero`)
+- **`fitBodyDir` / `discDir` in `archipelago/layout.ts`:** the grade's `bodyDir` is placed for
+  a wide screen. `fitBodyDir` turns it toward the middle of the hero view until it fits the
+  screen's width (lighting + reflections use this). `discDir` also lowers the DRAWN disc ~6
+  degrees on tall screens, or it hides behind the hero buttons on phones. `SkyDome` takes the
+  disc direction as a `bodyDir` prop (it must not import the archipelago layout).
+- **Moon** lowered (`grade.ts` dusk `bodyDir` y 12 -> 7). **Moon reflection** (Ocean.tsx storm
+  block, `moonPath`): a wedge of water under the moon, lit on wave faces tilted toward the
+  viewer, added AFTER the fog at reduced strength. A true mirror highlight was tried twice
+  and gave nothing visible (moon too low, storm waves too steep) — do not go back to it.
+- The dev FPS HUD (top-right) covers the sun/moon on phone-size views: hide it before
+  judging whether they are on screen.
+- Measured this pass (Intel UHD, dev build): 60 fps at 375x812 both themes, ~50 at 1230x1051
+  dusk, 37-39 at 1920x1080 both themes (dawn code was not touched, so that is not this change).

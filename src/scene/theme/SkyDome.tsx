@@ -22,7 +22,7 @@ const BODY_DIST = 400;
 const LERP = 1.8;
 
 /** Vertical gradient sky + sun/moon disc + stars, all crossfading by theme. */
-export function SkyDome() {
+export function SkyDome({ bodyDir }: { bodyDir?: [number, number, number] }) {
   const theme = useTheme((s) => s.resolved);
 
   const domeMat = useMemo(
@@ -147,11 +147,11 @@ export function SkyDome() {
       fog: new Color(g.fog.color),
       core: new Color(g.bodyColor),
       glow: new Color(g.bodyGlow),
-      dir: new Vector3(...g.bodyDir).normalize().multiplyScalar(BODY_DIST),
+      dir: new Vector3(...(bodyDir ?? g.bodyDir)).normalize().multiplyScalar(BODY_DIST),
       size: g.bodySize * 6,
       stars: g.stars,
     };
-  }, [theme]);
+  }, [theme, bodyDir]);
 
   const body = useRef<Group>(null);
   const stars = useRef<Points>(null);

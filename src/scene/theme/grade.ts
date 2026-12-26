@@ -62,7 +62,7 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
   dusk: {
     skyTop: '#060a18',
     skyBottom: '#222e52',
-    bodyDir: [40, 12, -100],     // moon, hazy behind cloud
+    bodyDir: [40, 7, -100],      // moon, low over the sea so its reflection reads
     bodyColor: '#aeb9dc',
     bodyGlow: '#4a5a8c',
     bodySize: 9,
