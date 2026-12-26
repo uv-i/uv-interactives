@@ -195,7 +195,14 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     // long smooth folds — cloth, not sea. Their phase is jittered by noise so
     // they never form a grid, and they fade out where a pixel is wider than a ripple.
     float rip = 1.0 - smoothstep(60.0, 240.0, length(cameraPosition - vPos));
-    vec2 pr = p + (fn - 0.5) * 2.5;
+    // ...and by size on screen: px is how much water one pixel covers. From the
+    // far phone camera a ripple is only ~10 pixels long, and three regular
+    // trains that small read as a checkerboard. Full strength at 10+ pixels
+    // per ripple, gone under 5.
+    float px = length(fwidth(vPos.xz));
+    rip *= 1.0 - smoothstep(0.26, 0.52, px);
+    // phase jitter of more than one ripple length, so the trains never line up
+    vec2 pr = p + (fn - 0.5) * 4.5;
     float hr = 0.0;
     // close-up views (the route cameras sit 15-40 units from the water): the
     // ripples above are wide on screen there, so they get stronger and two
@@ -474,7 +481,12 @@ export function Ocean({
   });
 
   return (
-    <mesh ref={meshRef} rotation={[-Math.PI / 2, 0, 0]} material={material}>
+    // why renderOrder: sea first, then sky, then the sun/moon disc (SkyDome),
+    // then land. The disc is drawn with no depth test so it shows over the far
+    // sea; land drawn after it covers it. Drawn last (as before) the disc showed
+    // through islands on the close-up pages. Cost: sea pixels under the islands
+    // are shaded and then covered.
+    <mesh ref={meshRef} rotation={[-Math.PI / 2, 0, 0]} material={material} renderOrder={-20}>
       <primitive object={geometry} attach="geometry" />
     </mesh>
   );

@@ -1075,3 +1075,17 @@ for BODY text rejected (readability/credibility) → hand accents only.
   clear of the Leo panel. Showing real sky under the buttons breaks the third.
 - Checked both themes: 375x812, 768x1024, 900x900, 1366x768; dusk only: 1100x900,
   1024x768, 1920x1080.
+
+## Session — Sun/moon hidden by land; no ripple checkerboard on phones (2026-12-26, branch `storm-hero`)
+- **Sun/moon showed through islands** on close-up pages (phone/tablet, Contact and Games at
+  dawn). The disc has no depth test and was in the transparent pass, drawn last. Now:
+  Ocean mesh `renderOrder -20`, sky dome -10, disc mesh -9 with `transparent: false`
+  (additive blending still applies), land 0. Sea and sky first, disc over them, land over
+  the disc. RULE: `renderOrder` on a Group sorts before everything else (three's
+  groupOrder) - put it on the mesh. Doing it on the group drew the disc under the sky.
+- **Checkerboard sea on phones at dusk:** from the far phone camera the wind ripples are
+  ~10 px long and three regular trains that small read as a grid. Ocean.tsx storm block:
+  ripples now also fade by size on screen (`px = length(fwidth(vPos.xz))`, full at 10+ px
+  per ripple, gone under 5) and their phase jitter is 4.5 units (was 2.5).
+- Checked: phone + tablet, Games / Dev Lab / Contact, both themes; hero phone, tablet,
+  1366x768, 1920x1080 (60 fps dusk).

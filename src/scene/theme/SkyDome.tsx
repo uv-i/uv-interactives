@@ -118,7 +118,11 @@ export function SkyDome({
   const bodyMat = useMemo(
     () =>
       new ShaderMaterial({
-        transparent: true,
+        // why transparent false: it still blends (additive), but three draws it
+        // in the first pass with the sky, BEFORE land (see renderOrder on the
+        // Ocean mesh), so islands, boats and the lighthouse cover it. In the
+        // transparent pass it was drawn last and showed through the islands.
+        transparent: false,
         depthWrite: false,
         depthTest: false,
         fog: false,
@@ -209,8 +213,10 @@ export function SkyDome({
         <sphereGeometry args={[DOME_R, 32, 16]} />
       </mesh>
 
-      <group ref={body} renderOrder={-9}>
-        <mesh material={bodyMat}>
+      {/* renderOrder goes on the mesh: on a group, three sorts by it before
+          anything else, which drew the disc first and the sky over it */}
+      <group ref={body}>
+        <mesh material={bodyMat} renderOrder={-9}>
           <planeGeometry args={[1, 1]} />
         </mesh>
       </group>
