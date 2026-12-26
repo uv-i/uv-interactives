@@ -30,6 +30,37 @@ function gerstnerY(px: number, py: number, dx: number, dy: number, steep: number
   return (steep / k) * Math.sin(f);
 }
 
+/**
+ * Islands as ellipses at the waterline: [centre x, centre z, radius x, radius z],
+ * world units. Ocean.tsx builds its GLSL from this list, so shader and boats
+ * always agree. Measured from islands.glb; the last is the volcano rock (an estimate).
+ * ponytail: hand-measured — re-measure if the islands move or are re-exported.
+ * Upgrade path: a baked distance-to-shore texture.
+ */
+export const SHORES: [number, number, number, number][] = [
+  [ 12.2,  -6.2,  7.2,  5.1],
+  [ 20.5, -11.2,  5.0,  5.0],
+  [  3.4,   3.4, 10.7,  9.6],
+  [-15.7,   3.9, 11.5,  8.7],
+  [ 29.0,   0.1,  4.0,  3.3],
+  [-28.2,  -2.0,  5.9,  4.8],
+  [  2.7,  -6.0,  5.9,  4.9],
+  [-15.4, -28.4,  8.0,  8.0],
+];
+
+/** Ring waves spreading out from the nearest shore (mirrors shoreRing in Ocean.tsx): [strength, phase]. */
+function shoreRing(x: number, z: number, t: number): [number, number] {
+  let dS = 1000;
+  for (const [cx, cz, rx, rz] of SHORES) {
+    const d = (Math.hypot((x - cx) / rx, (z - cz) / rz) - 1) * Math.min(rx, rz);
+    if (d < dS) dS = d;
+  }
+  if (dS >= 30) return [0, 0];
+  const fade = Math.min(1, Math.max(0, (30 - dS) / 10));
+  const w = Math.exp(-Math.max(dS, 0) / 9) * fade * fade * (3 - 2 * fade) * storm.amount;
+  return [w, 1.25 * dS - t * 1.7 + (vnoise(x * 0.15, z * 0.15) - 0.5) * 3];
+}
+
 /** Wave height at the ocean plane's local (x, y) — exactly what the vertex shader computes for a vertex there. */
 function waveHeight(wx: number, wz: number, t: number): number {
   const warpX = fbm(wx * 0.05,       wz * 0.05 + t * 0.02);
@@ -43,6 +74,8 @@ function waveHeight(wx: number, wz: number, t: number): number {
   const chop = fbm(gx * 0.16 + t * 0.16, gz * 0.16 + t * 0.04) * 0.65
              + fbm(gx * 0.42 - t * 0.09, gz * 0.42 + t * 0.05) * 0.30;
   h += (chop - 0.5) * 0.5;
+  const [rw, rph] = shoreRing(wx, -wz, t);   // plane-local y = -world z
+  h = h * (1 - 0.55 * rw) + 0.3 * rw * Math.sin(rph);
   return h * (1 + storm.amount * STORM_WAVE_GAIN); // mirrors Ocean.tsx storm gain
 }
 

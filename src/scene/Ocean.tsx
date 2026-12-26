@@ -9,7 +9,7 @@ import {
 } from 'three';
 import { useReveal } from '@/scene/reveal/revealStore';
 import { storm, STORM_WAVE_GAIN } from '@/scene/storm/stormState';
-import { OCEAN_SIZE, oceanClock, oceanWarp } from '@/scene/waveMath';
+import { OCEAN_SIZE, SHORES, oceanClock, oceanWarp } from '@/scene/waveMath';
 
 // ponytail: 1024×1024 world-space top-down terrain map, every 8th frame
 const DEPTH_SIZE = 1024;
@@ -57,6 +57,25 @@ vec3 gerstner(vec2 p, vec2 dir, float steep, float wl, float speed){
   float a = steep / k;
   return vec3(d.x * (a * cos(f)), a * sin(f), d.y * (a * cos(f)));
 }
+// Finds the nearest shore: its distance and the direction pointing out to sea.
+void shore(vec2 p, vec4 e, inout float dMin, inout vec2 dir){
+  vec2 q = (p - e.xy) / e.zw;
+  float d = (length(q) - 1.0) * min(e.z, e.w);
+  if (d < dMin) { dMin = d; dir = q / e.zw; }
+}
+// Waves that hit an island bounce back: rings spreading out from each
+// shoreline, strongest at the shore, gone ~25 units out (storm only).
+// p = world xz. Returns (strength 0..1, phase, direction out to sea).
+// waveMath.ts shoreRing is the CPU copy — keep them identical.
+vec4 shoreRing(vec2 p){
+  float dS = 1000.0;
+  vec2 dirS = vec2(1.0, 0.0);
+${SHORES.map((e) => `  shore(p, vec4(${e.map((v) => v.toFixed(1)).join(', ')}), dS, dirS);`).join('\n')}
+  if (dS >= 30.0) return vec4(0.0, 0.0, 1.0, 0.0);
+  float w = exp(-max(dS, 0.0) / 9.0) * smoothstep(30.0, 20.0, dS) * uStorm;
+  float ph = 1.25 * dS - uTime * 1.7 + (vnoise(p * 0.15) - 0.5) * 3.0;   // moves outward
+  return vec4(w, ph, normalize(dirS));
+}
 vec3 waveDisp(vec2 g0){
   vec2 warp = vec2(
     fbm(g0 * 0.05 + vec2(0.0, uTime * 0.02)),
@@ -73,6 +92,10 @@ vec3 waveDisp(vec2 g0){
   disp.y += (chop - 0.5) * 0.5;
   disp.x += (fbm(g * 0.22 + vec2(uTime * 0.03, 0.0)) - 0.5) * 0.35;
   disp.z += (fbm(g * 0.22 + vec2(9.0, -uTime * 0.03)) - 0.5) * 0.35;
+  // near a shore the rings take over from the open-sea waves
+  vec4 ring = shoreRing(vec2(g0.x, -g0.y));
+  disp *= 1.0 - 0.55 * ring.x;
+  disp.y += 0.3 * ring.x * sin(ring.y);
   // Storm: taller, sharper swell. BoatBuoyancy2.tsx applies the same gain.
   return disp * (1.0 + uStorm * ${STORM_WAVE_GAIN.toFixed(2)});
 }
@@ -126,16 +149,6 @@ void waveTrain(vec2 p, vec2 dir, float steep, float wl, float speed, float w, in
   h += w * steep / k * sin(f);
   gr += d * (w * steep * cos(f));
 }
-// Islands as ellipses at the waterline: (centre x, centre z, radius x, radius z).
-// Measured from islands.glb; the last is the volcano rock (an estimate).
-// ponytail: hand-copied numbers — re-measure if the islands are re-exported or
-// moved. Upgrade path: a baked distance-to-shore texture.
-// Finds the nearest shore: its distance and the direction pointing out to sea.
-void shore(vec2 p, vec4 e, inout float dMin, inout vec2 dir){
-  vec2 q = (p - e.xy) / e.zw;
-  float d = (length(q) - 1.0) * min(e.z, e.w);
-  if (d < dMin) { dMin = d; dir = q / e.zw; }
-}
 void main(){
   vec3 n = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vPos);
@@ -163,31 +176,25 @@ void main(){
     waveTrain(p, vec2(-0.7, 1.0 ), 0.05, 9.0,  1.2, 1.0,  hp, gr);
     waveTrain(p, vec2( 0.6,-0.85), 0.03, 5.5,  1.5, fine, hp, gr);
     waveTrain(p, vec2(-0.3,-0.6 ), 0.02, 3.2,  1.9, fine, hp, gr);
-    // Waves that hit an island bounce back: rings spreading out from each
-    // shoreline, strongest at the shore, gone ~25 units out. Near the shore
-    // they take over from the open-sea trains.
-    float dS = 1000.0;
-    vec2 dirS = vec2(1.0, 0.0);
-    shore(vPos.xz, vec4( 12.2,  -6.2,  7.2,  5.1), dS, dirS);
-    shore(vPos.xz, vec4( 20.5, -11.2,  5.0,  5.0), dS, dirS);
-    shore(vPos.xz, vec4(  3.4,   3.4, 10.7,  9.6), dS, dirS);
-    shore(vPos.xz, vec4(-15.7,   3.9, 11.5,  8.7), dS, dirS);
-    shore(vPos.xz, vec4( 29.0,   0.1,  4.0,  3.3), dS, dirS);
-    shore(vPos.xz, vec4(-28.2,  -2.0,  5.9,  4.8), dS, dirS);
-    shore(vPos.xz, vec4(  2.7,  -6.0,  5.9,  4.9), dS, dirS);
-    shore(vPos.xz, vec4(-15.4, -28.4,  8.0,  8.0), dS, dirS);
-    if (dS < 30.0) {
-      float w = exp(-max(dS, 0.0) / 9.0) * smoothstep(30.0, 20.0, dS);
-      float ph = 1.25 * dS - uTime * 1.7 + (fn - 0.5) * 3.0;   // moves outward
-      dirS = normalize(dirS);
-      hp = hp * (1.0 - 0.55 * w) + 0.3 * w * sin(ph);
-      gr = gr * (1.0 - 0.55 * w) + vec2(dirS.x, -dirS.y) * (0.36 * w * cos(ph));
-    }
+    // the shoreline rings, same as the vertex shader moves the surface by
+    vec4 ring = shoreRing(vPos.xz);
+    hp = hp * (1.0 - 0.55 * ring.x) + 0.3 * ring.x * sin(ring.y);
+    gr = gr * (1.0 - 0.55 * ring.x) + vec2(ring.z, -ring.w) * (0.375 * ring.x * cos(ring.y));
     hn = hp / 0.46;
     gr *= 1.0 + uStorm * ${STORM_WAVE_GAIN.toFixed(2)};
+    // Wind ripples: three short, crossing trains that only tilt the surface.
+    // why: with nothing smaller than the 5-14 unit swell the water shades as
+    // long smooth folds — cloth, not sea. Their phase is jittered by noise so
+    // they never form a grid, and they fade out where a pixel is wider than a ripple.
+    float rip = 1.0 - smoothstep(60.0, 240.0, length(cameraPosition - vPos));
+    vec2 pr = p + (fn - 0.5) * 2.5;
+    float hr = 0.0;
+    waveTrain(pr, vec2( 0.9, 0.5), 0.11, 2.6, 2.2, rip, hr, gr);
+    waveTrain(pr, vec2(-0.4, 1.0), 0.10, 1.8, 2.6, rip, hr, gr);
+    waveTrain(pr, vec2( 0.7,-0.8), 0.09, 3.7, 2.0, rip, hr, gr);
     nw = normalize(vec3(-gr.x, 1.0, gr.y));
   }
-  float tone = mix(h, 0.34 + hn * 0.3 + (fn - 0.5) * 0.2, uStorm);
+  float tone = mix(h, 0.34 + hn * 0.18 + (fn - 0.5) * 0.2, uStorm);
   vec3 col = mix(uDeep, uShallow, clamp(tone, 0.0, 1.0));
   col = mix(col, uShallow, fres * 0.3 * (1.0 - uStorm * 0.7));
   vec3 R = reflect(-normalize(uSunDir), n);
@@ -197,10 +204,11 @@ void main(){
   if (uStorm > 0.01) {
     vec3 L = normalize(uSunDir);
     // wave faces turned to the moon are lighter, faces turned away darker
-    col *= 1.0 + (dot(nw, L) - L.y) * 1.6 * uStorm;
-    // moonlight glancing off the wave faces
-    float sheen = pow(max(dot(reflect(-L, nw), V), 0.0), 20.0);
-    col += uSunColor * sheen * 0.22 * uStorm;
+    col *= 1.0 + (dot(nw, L) - L.y) * 0.9 * uStorm;
+    // moonlight glancing off the wave faces: a tight highlight, so it lands
+    // as scattered glints on the ripples instead of one broad satin sheen
+    float sheen = pow(max(dot(reflect(-L, nw), V), 0.0), 60.0);
+    col += uSunColor * sheen * 0.4 * uStorm;
   }
 
   // Wave-crest foam: on the tops of the per-pixel waves in the storm, on the

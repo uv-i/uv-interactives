@@ -896,3 +896,14 @@ for BODY text rejected (readability/credibility) → hand accents only.
   taking over from the open-sea trains near land. Shading only — not in the vertex shader or
   `waveMath`, so boats do not ride them. Re-measure the ellipses if islands move or are
   re-exported (the volcano-rock one is an estimate).
+
+## Session — Storm pass 9: rings in the real surface, wind ripples (2026-12-26, branch `storm-hero`)
+- **Shoreline rings now move the surface**, not just the shading: `shoreRing` lives in
+  Ocean.tsx's shared GLSL (`common`, used by `waveDisp` and the fragment shader) and is
+  mirrored in `waveMath.ts` (`shoreRing`, called from `waveHeight`), so boats bob on them.
+  The island ellipses are ONE list, `SHORES` in waveMath.ts; the GLSL is generated from it.
+  Supersedes pass 8's "shading only" note.
+- **Silk look — cause and fix:** nothing in the shading was smaller than the 5-14 unit
+  swell, so the sea shaded as long smooth folds. Three short crossing "wind ripple" trains
+  (1.8-3.7 units, slope only, noise-jittered phase, faded out by 240 units from the camera)
+  now tilt the per-pixel normal; the moon highlight is tight (pow 60) so it lands as glints.
