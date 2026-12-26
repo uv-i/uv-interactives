@@ -1061,3 +1061,17 @@ for BODY text rejected (readability/credibility) → hand accents only.
   islands fill the width and the hero buttons leave no room to lift them, so the Leo teaser
   still covers the lighthouse corner. The fix there belongs on the teaser (Leo.tsx), not
   the camera. At 1366x768 the anchored ship sits behind the teaser.
+
+## Session — Sun/moon never drawn over open water (2026-12-26, branch `storm-hero`)
+- On tall and squarish windows the real horizon is up behind the hero text / nav bar, so
+  `discElevation` draws the disc lower on screen. It used to sit on open water with waves
+  round it. Ocean.tsx now ends the sea in fog just under the disc (`skyline`, from
+  `uMoonFoot`, in the horizon fog block): the visible horizon comes down to the disc.
+  On wide screens the disc is on the true horizon and nothing visible changes.
+- `DISC_TALL_FROM = 1.35` in layout.ts: windows narrower than 1.35:1 use the on-screen
+  placement (was: only narrower than 1:1). Needed because `lookLift` tilts the camera down
+  for those shapes and their horizon went behind the nav bar.
+- The three constraints that forced this: disc visible, not behind the hero text, islands
+  clear of the Leo panel. Showing real sky under the buttons breaks the third.
+- Checked both themes: 375x812, 768x1024, 900x900, 1366x768; dusk only: 1100x900,
+  1024x768, 1920x1080.

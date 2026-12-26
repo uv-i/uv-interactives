@@ -134,11 +134,14 @@ const SEA_EDGE = 750;
  * `pitch` is the camera's own look angle (negative = looking down).
  */
 const DISC_SCREEN_Y = 0.37;   // tall screens: this far down the screen (0 = top)
+// Squarish windows count as tall too: since lookLift tilts the camera down for
+// them, their real horizon is up behind the nav bar.
+const DISC_TALL_FROM = 1.35;
 export function discElevation(camY: number, pitch: number, width: number, height: number): number {
   const horizon = -Math.atan(camY / SEA_EDGE) + 0.062;
-  if (!width || !height || width >= height) return horizon;
+  if (!width || !height || width >= height * DISC_TALL_FROM) return horizon;
   const onScreen = pitch + Math.atan((1 - 2 * DISC_SCREEN_Y) * Math.tan((ARCH_FOV * Math.PI) / 360));
-  const t = Math.min(1, (1 - width / height) / 0.2);   // blends in between square and 4:5
+  const t = Math.min(1, (DISC_TALL_FROM - width / height) / 0.25);   // blends in between 1.35:1 and 1.1:1
   return horizon + (Math.min(onScreen, horizon) - horizon) * t;
 }
 

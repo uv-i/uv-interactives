@@ -322,6 +322,15 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   float distFog = smoothstep(uFogNear, uFogFar, dist);
   float horizonFog = 1.0 - smoothstep(0.0, 0.18, abs(V.y));
   float fogT = clamp(distFog + horizonFog * (1.0 - distFog), 0.0, 1.0);
+  // The sea ends in haze just under the sun/moon, wherever the disc is drawn.
+  // why: on tall screens the real horizon is behind the hero text, so the disc
+  // is drawn lower (discElevation) and sat on open water with waves round it.
+  // Moving the disc up hides it behind the text; moving the camera to show sky
+  // puts the islands under the Leo panel. So the visible horizon comes down to
+  // the disc instead. On wide screens the disc is on the true horizon and this
+  // only touches the last few degrees of sea, which are fog already.
+  float skyline = smoothstep(uMoonFoot - 0.07, uMoonFoot - 0.008, -V.y);
+  fogT = max(fogT, skyline);
   col = mix(col, uFogColor, fogT);
   // added after the fog so the column still shows on the far water (a fifth strength there)
   col += uSunColor * moonPath * (1.0 - fogT * 0.6);
