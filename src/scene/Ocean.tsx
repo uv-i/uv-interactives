@@ -145,7 +145,7 @@ void main(){
     // the same long stripes
     vec3 nr = normalize(vec3(0.0, 1.0, 0.0) + vec3(fn - 0.5, 0.0, fz - 0.5) * 0.9);
     float sheen = pow(max(dot(reflect(-normalize(uSunDir), nr), V), 0.0), 14.0);
-    col += uSunColor * sheen * 0.2 * uStorm;
+    col += uSunColor * sheen * 0.13 * uStorm;
     // short wavelets running with the wind, bent by the noise so they never line up
     float wl = sin(vPos.x * 0.9 + vPos.z * 0.35 + fn * 7.0 + uTime * 1.3)
              * sin(vPos.x * 0.31 - vPos.z * 0.83 + fz * 5.0 - uTime * 0.9);
@@ -159,8 +159,9 @@ void main(){
                            vH * (1.0 - uStorm * 0.75) + (fn - 0.5) * (0.22 + uStorm * 0.55));
   float foamPatch = smoothstep(0.55, 0.9, fn);
   // foam is unlit, so at night it must be dimmed by hand or it glows
-  vec3 foamCol = vec3(0.9, 0.95, 1.0) * (1.0 - uStorm * 0.3 + uFlash * 0.5);
-  col = mix(col, foamCol, crest * foamPatch * (0.35 + uStorm * 0.2));
+  // night foam: dimmed and tinted blue so it reads as moonlit, not as white paint
+  vec3 foamCol = mix(vec3(0.9, 0.95, 1.0), vec3(0.42, 0.52, 0.72), uStorm) * (1.0 + uFlash * 0.5);
+  col = mix(col, foamCol, crest * foamPatch * (0.35 - uStorm * 0.1));
   // lightning: the whole sea surface catches the flash, crests most
   col += vec3(0.45, 0.55, 0.8) * uFlash * (0.06 + 0.2 * h + 0.25 * fres);
 
