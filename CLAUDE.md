@@ -1262,3 +1262,20 @@ for BODY text rejected (readability/credibility) → hand accents only.
   (`delay: 0.03` in the exit variant), so they overlap instead. Measured after: widest gap
   0px over six switches at 1366x768. If the slide gets faster or a page gets heavier to
   mount, re-measure (sample `main > div` rects on a 4 ms interval during a switch).
+
+## Session — Share card (link previews) (2026-12-26, branch `storm-hero`)
+- **Why previews showed no image:** `studioConfig.siteUrl` was `https://uvinteractives.com`,
+  which does not resolve, and every og:image / canonical / sitemap URL is built from it.
+  It is now `https://uv-i.vercel.app`. Switch it back the day the custom domain is live.
+- **Card = static file `src/app/opengraph-image.jpg`** (1200x630, 144 KB; WhatsApp wants it
+  small) + `opengraph-image.alt.txt`. The old `opengraph-image.tsx` edge route is deleted.
+  It is a real capture of the dusk hero with logo and text drawn over it in the browser
+  (2D canvas over the WebGL canvas, posted to a throwaway local receiver). To redo it: load
+  Home at 1200x630 dusk, wait ~25 s for the ship, draw the WebGL canvas (the one whose
+  `getContext('2d')` is null) inside a rAF, add scrim + `/uv-logo.png` + text, `toBlob` JPEG.
+- **A page's own `openGraph` REPLACES the site-wide one**, including the file-based image.
+  `pageMetadata` now repeats `SHARE_IMAGE` (lib/seo/metadata.ts). Any page that writes its
+  own `openGraph` without it goes out with no preview image.
+- Checked in dev: og:image + twitter:image present on /, /games, /contact, /lab, /lab/unity.
+  NOT checked: the real preview in WhatsApp / LinkedIn / Slack (needs the deploy; LinkedIn
+  and WhatsApp cache old previews, use LinkedIn's Post Inspector to refresh).

@@ -13,6 +13,10 @@ export const studioConfig: StudioConfig = {
     linkedin: 'https://www.linkedin.com/in/bhuvaneshwaran-m-765885b3/',
     github: 'https://github.com/uv-interactives',
   },
-  // Update once the production domain is live.
-  siteUrl: 'https://uvinteractives.com',
+  // The address the site is actually served from. Every share-preview image,
+  // canonical link and sitemap entry is built from this, so it must resolve.
+  // why not uvinteractives.com yet: that domain does not resolve (checked
+  // 2026-12-26), so WhatsApp / LinkedIn / Slack could not fetch the preview
+  // image at all. Switch back the day the custom domain goes live.
+  siteUrl: 'https://uv-i.vercel.app',
 };
