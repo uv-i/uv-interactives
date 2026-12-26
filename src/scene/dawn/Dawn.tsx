@@ -13,6 +13,7 @@ import {
 import { ARCH_STAGE } from '@/scene/archipelago/layout';
 import { useReveal } from '@/scene/reveal/revealStore';
 import { storm } from '@/scene/storm/stormState';
+import { useScrollStore } from '@/animation/scrollStore';
 
 /**
  * The dawn theme's own atmosphere: the morning after the storm.
@@ -90,7 +91,9 @@ function Mist() {
   useFrame((_, dt) => {
     const calm = 1 - storm.amount;
     mat.uniforms.uTime.value += dt;
-    mat.uniforms.uAmount.value = calm;
+    // the mist burns off as you scroll down the first screen (eased, so it never snaps)
+    const want = calm * (1 - 0.8 * useScrollStore.getState().heroProgress);
+    mat.uniforms.uAmount.value += (want - mat.uniforms.uAmount.value) * Math.min(1, dt * 3);
     if (mesh.current) mesh.current.visible = calm > 0.01;
   });
 

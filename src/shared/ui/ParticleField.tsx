@@ -10,7 +10,7 @@ import { useTheme } from '@/shared/state/themeStore';
  */
 export function ParticleField() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const isDark    = useTheme((s) => s.theme === 'dusk');
+  const isDark    = useTheme((s) => s.resolved === 'dusk');
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -76,14 +76,14 @@ export function ParticleField() {
         if (this.c.id === 2) {
           const r  = this.sz * 5;
           const gr = ctx!.createRadialGradient(this.x, this.y, 0, this.x, this.y, r);
-          gr.addColorStop(0, isDark ? `rgba(190,130,255,${this.op * 0.6})` : `rgba(100,40,200,${this.op * 0.4})`);
+          gr.addColorStop(0, isDark ? `rgba(190,130,255,${this.op * 0.6})` : `rgba(255,246,225,${this.op * 0.5})`);
           gr.addColorStop(1, 'rgba(0,0,0,0)');
           ctx!.beginPath(); ctx!.arc(this.x, this.y, r, 0, Math.PI * 2);
           ctx!.fillStyle = gr; ctx!.fill();
         }
         const clrs = isDark
           ? ['rgba(110,65,210,', 'rgba(148,95,255,', 'rgba(200,145,255,']
-          : ['rgba(55,0,140,',   'rgba(70,0,170,',   'rgba(95,30,195,'];
+          : ['rgba(255,244,220,', 'rgba(255,248,232,', 'rgba(255,252,244,'];
         ctx!.beginPath(); ctx!.arc(this.x, this.y, this.sz, 0, Math.PI * 2);
         ctx!.fillStyle = clrs[this.c.id] + this.op + ')'; ctx!.fill();
       }
@@ -109,7 +109,7 @@ export function ParticleField() {
           const t     = 1 - Math.sqrt(d2) / md;
           const alpha = t * t * (a.op + b.op) * 0.5 * (isDark ? 0.38 : 0.22);
           ctx!.beginPath(); ctx!.moveTo(a.x, a.y); ctx!.lineTo(b.x, b.y);
-          ctx!.strokeStyle = isDark ? `rgba(145,85,255,${alpha})` : `rgba(75,0,175,${alpha})`;
+          ctx!.strokeStyle = isDark ? `rgba(145,85,255,${alpha})` : `rgba(255,244,220,${alpha})`;
           ctx!.lineWidth   = t * 0.65; ctx!.stroke();
         }
       }
@@ -156,7 +156,7 @@ export function ParticleField() {
     <canvas
       ref={canvasRef}
       className="pointer-events-none fixed inset-0"
-      style={{ zIndex: 1, mixBlendMode: isDark ? 'screen' : 'multiply' }}
+      style={{ zIndex: 1, mixBlendMode: isDark ? 'screen' : 'normal' }}
     />
   );
 }

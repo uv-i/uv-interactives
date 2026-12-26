@@ -954,3 +954,8 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Tuning knobs: mist density = `a *= 0.2` in Dawn.tsx; glitter = `glit * 0.55` in Ocean.tsx.
   First attempt (0.34 / 0.8, fog near 72) washed the whole scene out.
 - Not built: mist thinning on scroll.
+- **Dawn follow-ups (same day):** sun glitter = tight sparkle (pow 110) + wide warm sheen
+  (pow 18) in Ocean.tsx; mist thins to 20% over the first screen of scroll
+  (`useScrollStore.heroProgress`, eased in Dawn.tsx). **`ParticleField` at dawn** drew dark
+  purple dots with `multiply` blend — they read as dirt on the lens over the peach sky. Now
+  pale warm motes, normal blend; it also reads `s.resolved` (was `s.theme`, wrong for auto).

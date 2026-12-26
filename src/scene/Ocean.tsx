@@ -220,8 +220,11 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     waveTrain(pd, vec2(-0.4, 1.0), 0.06, 1.8, 1.5, ripD, hd, gd);
     waveTrain(pd, vec2( 0.7,-0.8), 0.05, 3.7, 1.0, ripD, hd, gd);
     vec3 nd = normalize(vec3(-gd.x, 1.0, gd.y) + vec3(n.x, 0.0, n.z) * 0.5);
-    float glit = pow(max(dot(reflect(-normalize(uSunDir), nd), V), 0.0), 140.0);
-    col += uSunColor * glit * 0.55 * (1.0 - uStorm);
+    float gs = max(dot(reflect(-normalize(uSunDir), nd), V), 0.0);
+    // a tight sparkle on top of a wider warm sheen: the sparkle alone is too
+    // sparse to read as a path from the hero camera
+    float glit = pow(gs, 110.0) * 1.3 + pow(gs, 18.0) * 0.22;
+    col += uSunColor * glit * (1.0 - uStorm);
   }
 
   if (uStorm > 0.01) {
