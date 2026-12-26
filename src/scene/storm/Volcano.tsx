@@ -16,7 +16,7 @@ import { storm } from '@/scene/storm/stormState';
 import { SoftGlow } from '@/scene/storm/SoftGlow';
 
 /** Crater tops, read from peaks.glb (highest vertices of Plane.007 / Plane.008). */
-const CRATERS: [number, number, number][] = [
+export const CRATERS: [number, number, number][] = [
   [-15.4, 6.3, -28.4], // rear-left volcano (has the lava flows)
   [12.4, 6.2, -16.9],  // green cone behind the castle
 ];

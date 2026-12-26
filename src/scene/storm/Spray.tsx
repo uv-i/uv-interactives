@@ -17,6 +17,7 @@ import { ARCH_MODELS, ARCH_STAGE } from '@/scene/archipelago/layout';
 import { useReveal } from '@/scene/reveal/revealStore';
 import { oceanClock } from '@/scene/waveMath';
 import { storm } from '@/scene/storm/stormState';
+import { CRATERS } from '@/scene/storm/Volcano';
 
 const BINS = 16;              // shoreline points tried per island (one per compass slice)
 const DROPS = 14;             // droplets per burst
@@ -68,45 +69,79 @@ function rnd(i: number) { const s = Math.sin(i * 91.7) * 43758.5453; return s - 
  *
  * Shoreline points are found from the islands model itself (the farthest
  * low vertex in each compass slice), so a re-export moves the spray with it.
- * ponytail: islands only — the volcano rocks (peaks.glb) and the dock get
- * no spray. Add their meshes to `shorePoints` if wanted.
+ * Covers the islands, the volcano rocks and the jetty.
  */
 export function Spray() {
   const { scene } = useGLTF(ARCH_MODELS.islands);
+  const { scene: peaks } = useGLTF(ARCH_MODELS.peaks);
+  const { scene: dock } = useGLTF(ARCH_MODELS.dock);
   const ready = useReveal((s) => s.stage >= ARCH_STAGE.BOATS);
   const { camera, gl } = useThree();
   useEffect(() => { camera.layers.enable(2); }, [camera]);
 
   const geo = useMemo(() => {
-    scene.updateWorldMatrix(true, true);
-    const meshes: Mesh[] = [];
-    scene.traverse((o: Object3D) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
-    const boxes = meshes.map((m) => new Box3().setFromObject(m));
-
-    // 1. shoreline points: [x, z, outward x, outward z]
-    const shore: [number, number, number, number][] = [];
     const v = new Vector3();
-    meshes.forEach((m, mi) => {
-      const c = boxes[mi].getCenter(new Vector3());
+    /** Every vertex of `root` at the waterline, in world space. */
+    const lowVerts = (root: Object3D, only?: RegExp) => {
+      const out: [number, number][] = [];
+      root.updateWorldMatrix(true, true);
+      root.traverse((o: Object3D) => {
+        const m = o as Mesh;
+        if (!m.isMesh || (only && !only.test(m.name))) return;
+        const pos = m.geometry.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+          if (v.y < 0.6) out.push([v.x, v.z]);
+        }
+      });
+      return out;
+    };
+
+    // Each group is one thing standing in the sea: [centre x, centre z, its waterline verts]
+    const groups: [number, number, [number, number][]][] = [];
+    const boxes: Box3[] = [];
+    scene.updateWorldMatrix(true, true);
+    scene.traverse((o: Object3D) => {
+      if (!(o as Mesh).isMesh) return;
+      const box = new Box3().setFromObject(o);
+      boxes.push(box);
+      groups.push([(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2, lowVerts(o)]);
+    });
+    const islandCount = groups.length;
+    // volcano rocks: whatever in peaks.glb touches the water within reach of a crater
+    const peakLow = lowVerts(peaks);
+    CRATERS.forEach(([cx, , cz]) =>
+      groups.push([cx, cz, peakLow.filter(([x, z]) => Math.hypot(x - cx, z - cz) < 18)]));
+    // the jetty's piles
+    const jetty = lowVerts(dock, /Pier_Jetty/);
+    if (jetty.length) {
+      groups.push([
+        jetty.reduce((a, q) => a + q[0], 0) / jetty.length,
+        jetty.reduce((a, q) => a + q[1], 0) / jetty.length,
+        jetty,
+      ]);
+    }
+
+    // 1. shoreline points: [x, z, outward x, outward z] — the farthest
+    // waterline vertex in each compass slice of each group
+    const shore: [number, number, number, number][] = [];
+    groups.forEach(([cx, cz, pts], gi) => {
       const best = new Array<[number, number, number] | null>(BINS).fill(null); // [dist, x, z]
-      const pos = m.geometry.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-        if (v.y > 0.6) continue;                       // waterline rim only
-        const dx = v.x - c.x, dz = v.z - c.z;
+      for (const [x, z] of pts) {
+        const dx = x - cx, dz = z - cz;
         const bin = Math.floor(((Math.atan2(dz, dx) + Math.PI) / (Math.PI * 2)) * BINS) % BINS;
         const d = Math.hypot(dx, dz);
         const b = best[bin];
-        if (!b || d > b[0]) best[bin] = [d, v.x, v.z];
+        if (!b || d > b[0]) best[bin] = [d, x, z];
       }
       best.forEach((b) => {
-        if (!b) return;
+        if (!b || b[0] < 0.01) return;
         const [d, x, z] = b;
-        const ox = (x - c.x) / d, oz = (z - c.z) / d;
+        const ox = (x - cx) / d, oz = (z - cz) / d;
         // skip the far side (never seen from the hero camera at +z) …
         if (oz < -0.35) return;
-        // … and points that sit inside a neighbouring island
-        const inside = boxes.some((bx, bi) => bi !== mi &&
+        // … and points that sit inside an island (a neighbour, or the one a rock/jetty stands on)
+        const inside = boxes.some((bx, bi) => (gi >= islandCount || bi !== gi) &&
           x > bx.min.x + 1.5 && x < bx.max.x - 1.5 && z > bx.min.z + 1.5 && z < bx.max.z - 1.5);
         if (!inside) shore.push([x, z, ox, oz]);
       });
@@ -140,7 +175,7 @@ export function Spray() {
     g.setAttribute('aStart', new BufferAttribute(start, 1));
     g.setAttribute('aSize', new BufferAttribute(size, 1));
     return g;
-  }, [scene]);
+  }, [scene, peaks, dock]);
 
   const mat = useMemo(() => new ShaderMaterial({
     vertexShader: vert,

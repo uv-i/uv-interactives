@@ -118,46 +118,66 @@ varying float vH;
 varying vec3 vPos;
 varying vec3 vNormal;
 ${common}
+// One wave train: adds its height and slope at p. Same numbers as gerstner().
+void waveTrain(vec2 p, vec2 dir, float steep, float wl, float speed, float w, inout float h, inout vec2 gr){
+  float k = 6.2831853 / wl;
+  vec2 d = normalize(dir);
+  float f = k * (dot(d, p) - sqrt(9.8 / k) * uTime * speed);
+  h += w * steep / k * sin(f);
+  gr += d * (w * steep * cos(f));
+}
 void main(){
   vec3 n = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vPos);
   float fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);
   float h = clamp(vH * 1.5 + 0.5, 0.0, 1.0);
   float fn = fbm2(vPos.xz * 0.35 + vec2(uTime * 0.04, -uTime * 0.03));
-  // Storm: colour comes mostly from per-pixel noise, hardly at all from the
-  // swell height. why: the mesh has a vertex only every 17-37 units, so the
-  // swell shows up as long smooth stripes of light and dark sliding across
-  // the sea (silk / zebra). Small broken patches read as choppy water.
-  float tone = mix(h, 0.38 + (h - 0.5) * 0.12 + (fn - 0.5) * 0.7, uStorm);
+  // Storm: the pattern on the water IS the waves. The four wave trains that
+  // move the surface (waveDisp) are 3-14 units long, but the mesh has a vertex
+  // only every 17-37 units and cannot show them. So their height and slope are
+  // worked out again here, per pixel, and the water is lit from that.
+  // why not noise patches (the previous attempt): value noise has no direction
+  // and read as a maze, not as waves.
+  float hn = 0.0;                    // wave height, about -1..1
+  vec3 nw = vec3(0.0, 1.0, 0.0);     // per-pixel wave normal
+  if (uStorm > 0.01) {
+    vec2 p = vec2(vPos.x, -vPos.z);  // ocean-plane coords, as in the vertex shader
+    // bend the wave fronts so they never run ruler-straight
+    p += (vec2(vnoise(p * 0.06 + vec2(0.0, uTime * 0.02)),
+               vnoise(p * 0.06 + vec2(5.2, -uTime * 0.015))) - 0.5) * 9.0;
+    // the two short trains shimmer when far away; fade them out with distance
+    float fine = 1.0 - smoothstep(70.0, 230.0, length(cameraPosition - vPos));
+    float hp = 0.0;
+    vec2 gr = vec2(0.0);
+    waveTrain(p, vec2( 1.0, 0.25), 0.16, 14.0, 0.9, 1.0,  hp, gr);
+    waveTrain(p, vec2(-0.7, 1.0 ), 0.05, 9.0,  1.2, 1.0,  hp, gr);
+    waveTrain(p, vec2( 0.6,-0.85), 0.03, 5.5,  1.5, fine, hp, gr);
+    waveTrain(p, vec2(-0.3,-0.6 ), 0.02, 3.2,  1.9, fine, hp, gr);
+    hn = hp / 0.46;
+    gr *= 1.0 + uStorm * ${STORM_WAVE_GAIN.toFixed(2)};
+    nw = normalize(vec3(-gr.x, 1.0, gr.y));
+  }
+  float tone = mix(h, 0.34 + hn * 0.3 + (fn - 0.5) * 0.2, uStorm);
   vec3 col = mix(uDeep, uShallow, clamp(tone, 0.0, 1.0));
   col = mix(col, uShallow, fres * 0.3 * (1.0 - uStorm * 0.7));
   vec3 R = reflect(-normalize(uSunDir), n);
   float spec = pow(max(dot(R, V), 0.0), 120.0);
-  col += uSunColor * spec * 0.9 * (1.0 - uStorm);   // the hard glint follows the coarse swell too
+  col += uSunColor * spec * 0.9 * (1.0 - uStorm);   // the hard glint follows the coarse mesh
 
-  // Moonlight on the water (storm only). The mesh is too coarse to show
-  // ripples, so the normal is roughened per pixel with noise that is mostly
-  // already paid for (fn); the sheen then breaks into moving glitter, which
-  // is what makes the waves readable at night.
   if (uStorm > 0.01) {
-    float fz = vnoise(vPos.xz * 0.6 + vec2(-uTime * 0.07, uTime * 0.05));
-    // built on straight-up, not on the mesh normal: the mesh normal carries
-    // the same long stripes
-    vec3 nr = normalize(vec3(0.0, 1.0, 0.0) + vec3(fn - 0.5, 0.0, fz - 0.5) * 0.9);
-    float sheen = pow(max(dot(reflect(-normalize(uSunDir), nr), V), 0.0), 14.0);
-    col += uSunColor * sheen * 0.13 * uStorm;
-    // short wavelets running with the wind, bent by the noise so they never line up
-    float wl = sin(vPos.x * 0.9 + vPos.z * 0.35 + fn * 7.0 + uTime * 1.3)
-             * sin(vPos.x * 0.31 - vPos.z * 0.83 + fz * 5.0 - uTime * 0.9);
-    col += uShallow * smoothstep(0.55, 1.0, wl) * 0.2 * uStorm;
+    vec3 L = normalize(uSunDir);
+    // wave faces turned to the moon are lighter, faces turned away darker
+    col *= 1.0 + (dot(nw, L) - L.y) * 1.6 * uStorm;
+    // moonlight glancing off the wave faces
+    float sheen = pow(max(dot(reflect(-L, nw), V), 0.0), 20.0);
+    col += uSunColor * sheen * 0.22 * uStorm;
   }
 
-  // Wave-crest foam
-  // storm waves are taller, so the crest line rises with them (more foam, not all foam)
-  // in the storm whitecaps are scattered by noise rather than lined up on the swell
+  // Wave-crest foam: on the tops of the per-pixel waves in the storm, on the
+  // mesh swell otherwise; broken up by noise either way
   float crest = smoothstep(0.14 + uStorm * 0.08, 0.32 + uStorm * 0.2,
-                           vH * (1.0 - uStorm * 0.75) + (fn - 0.5) * (0.22 + uStorm * 0.55));
-  float foamPatch = smoothstep(0.55, 0.9, fn);
+                           mix(vH + (fn - 0.5) * 0.22, hn * 0.42 + (fn - 0.5) * 0.3, uStorm));
+  float foamPatch = smoothstep(0.55 - uStorm * 0.2, 0.9 - uStorm * 0.2, fn);
   // foam is unlit, so at night it must be dimmed by hand or it glows
   // night foam: dimmed and tinted blue so it reads as moonlit, not as white paint
   vec3 foamCol = mix(vec3(0.9, 0.95, 1.0), vec3(0.42, 0.52, 0.72), uStorm) * (1.0 + uFlash * 0.5);

@@ -871,3 +871,15 @@ for BODY text rejected (readability/credibility) → hand accents only.
   storm the fragment shader now takes colour, whitecaps and sheen from per-pixel noise and
   barely from `vH`; the hard sun glint and fresnel tint fade out with `uStorm`. RULE: do not
   drive visible detail from `vH`/`vNormal` unless the mesh gets much finer. Dawn unchanged.
+
+## Session — Storm pass 7: sea lit from the real wave trains, spray on rocks + jetty (2026-12-26, branch `storm-hero`)
+- **Finding:** the four Gerstner trains in `waveDisp` are 3-14 units long but the ocean mesh
+  has a vertex every 17-37 units, so the mesh cannot show them (it samples them as noise).
+- **Fix (Ocean.tsx fragment, storm only):** `waveTrain()` recomputes the same four trains'
+  height and slope PER PIXEL (`hn`, `nw`); colour, moon-facing shading, sheen and crest foam
+  come from that. The numbers in the four `waveTrain(...)` calls must match the four
+  `gerstner(...)` calls in `waveDisp` (and `waveMath.ts`). The two short trains fade out with
+  camera distance (they shimmer far away). This replaces the noise-patch look from pass 6,
+  which read as a maze. The geometry itself is still coarse — only the shading matches.
+- **Spray** now also covers the volcano rocks (peaks.glb waterline verts within 18 units of
+  a `CRATERS` entry) and the jetty (`/Pier_Jetty/` in dock.glb).
