@@ -31,6 +31,23 @@ const ARRIVE_TIME = 2.5;   // seconds the push-in runs before scroll takes over
  */
 const WATER_AHEAD = 0.14;
 
+/**
+ * Scrolling Home. The content's top edge climbs the screen as you scroll, so
+ * the islands are steered to stay in the band between the nav bar and that
+ * edge, shrinking (the drone pulls back) as the band narrows, and they leave
+ * through the top, under the nav bar. They are never sliced by the content.
+ * why steer by screen position and not ease a tilt (tried twice): any fixed
+ * tilt curve is right for one window shape only; first the content edge cut
+ * the islands, then the nav bar did.
+ */
+const FAR_PULL = 1.5;   // how far past the old pulled-back position the drone goes
+const NAV_BAND = 0.1;   // the nav bar covers this much of the top of the screen
+const HALF_TAN = Math.tan((ARCH_CAMERA.fov * Math.PI) / 360);
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
 // Module-level scratch — reused every frame, zero allocation in hot path
 const DYN_BASE = new Vector3();
 const DYN_ZOOM = new Vector3();
@@ -38,14 +55,11 @@ const TARGET   = new Vector3(...ARCH_CAMERA.target);
 const GOAL     = new Vector3();
 const LOOK     = new Vector3();
 const WATER    = new Vector3();
+const DYN_FAR  = new Vector3();
 
 function waterLook(out: Vector3, from: Vector3) {
   return out.set(from.x + (TARGET.x - from.x) * WATER_AHEAD, 0, from.z + (TARGET.z - from.z) * WATER_AHEAD);
 }
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /**
  * Narrative camera — the "drone".
@@ -99,6 +113,7 @@ export function NarrativeCamera() {
     TARGET.set(...targetFromR(R));
     const shift = heroShift(size.width, size.height);
     DYN_BASE.x += shift; DYN_ZOOM.x += shift; TARGET.x += shift;
+    DYN_FAR.lerpVectors(DYN_ZOOM, DYN_BASE, FAR_PULL);
 
     let want = 0; // how much of the frame should be open water
 
@@ -118,22 +133,30 @@ export function NarrativeCamera() {
       // between them does not move the camera at all.
       want = 1;
       wasRoute.current = true;
-      pos.current.lerp(DYN_BASE, LERP_ROUTE);
-      lookAt.current.lerp(waterLook(WATER, DYN_BASE), LERP_ROUTE);
+      pos.current.lerp(DYN_FAR, LERP_ROUTE);
+      lookAt.current.lerp(waterLook(WATER, DYN_FAR), LERP_ROUTE);
     } else {
       // Home. Back from an inner page: a slow push-in from the open water.
       if (wasRoute.current) { wasRoute.current = false; arrive.current = still ? 0 : ARRIVE_TIME; }
       arrive.current = Math.max(0, arrive.current - dt);
       const k = arrive.current > 0 ? LERP_ARRIVE : LERP_HOME;
-      // Scroll: pull back over the first screen, tilting down into open water
-      // as the first cards come up.
-      const tilt = smooth(0.15, 0.9, heroProgress);
-      want = tilt;
-      GOAL.lerpVectors(DYN_ZOOM, DYN_BASE, heroProgress);
-      const sway = still ? 0 : 1 - 0.7 * tilt;
+      const p = heroProgress;
+      want = smooth(0.72, 0.9, p);
+      GOAL.lerpVectors(DYN_ZOOM, DYN_BASE, p * FAR_PULL);
+      const sway = still ? 0 : 1 - 0.7 * p;
       GOAL.x += mouse.current.x * PARALLAX_X * sway;
       GOAL.y += mouse.current.y * PARALLAX_Y * sway;
-      LOOK.copy(TARGET).lerp(waterLook(WATER, GOAL), tilt);
+      // where on screen (0 top .. 1 bottom) the middle of the islands should be:
+      // the middle of the free band, then off the top once the band is too thin
+      const c = (NAV_BAND + 1 - p) / 2 - 6 * Math.max(0, p - 0.6) ** 2;
+      // the camera pitch that puts them there, and the sea point that gives that pitch
+      const dx = TARGET.x - GOAL.x, dz = TARGET.z - GOAL.z;
+      const D = Math.hypot(dx, dz);
+      const pitch = Math.min(1.4, Math.max(0.05, Math.atan2(GOAL.y - 3, D) - Math.atan((2 * c - 1) * HALF_TAN)));
+      const ahead = GOAL.y / Math.tan(pitch) / D;
+      WATER.set(GOAL.x + dx * ahead, 0, GOAL.z + dz * ahead);
+      // the first quarter of the scroll blends from the hero framing into the steering
+      LOOK.copy(TARGET).lerp(WATER, smooth(0, 0.25, p));
       pos.current.lerp(GOAL, k);
       lookAt.current.lerp(LOOK, k);
     }

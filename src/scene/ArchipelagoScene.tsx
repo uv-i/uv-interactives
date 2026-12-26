@@ -22,7 +22,10 @@ import { useReveal } from '@/scene/reveal/revealStore';
 import { useTheme } from '@/scene/theme/themeStore';
 import { THEME_GRADE } from '@/scene/theme/grade';
 import { SkyDome } from '@/scene/theme/SkyDome';
-import { ARCH_MODELS, ARCH_STAGE, discElevation, fitBodyDir, fogPush } from '@/scene/archipelago/layout';
+import {
+  ARCH_MODELS, ARCH_STAGE, discElevation, fitBodyDir, fogPush,
+  responsiveR, zoomPosFromR, targetFromR,
+} from '@/scene/archipelago/layout';
 import { mergeByMaterial, cheapenMaterials } from '@/scene/archipelago/merge';
 import { LighthouseBeam } from '@/scene/LighthouseBeam';
 import { BoatBuoyancy } from '@/scene/BoatBuoyancy2';
@@ -257,7 +260,17 @@ export function ArchipelagoScene() {
   const push = fogPush(size.width, size.height);
   // same fitted sun/moon direction as the SkyDome, so reflections sit under the disc
   const bodyDir = useMemo(() => fitBodyDir(g.bodyDir, size.width, size.height), [g, size.width, size.height]);
-  const discElev = useMemo(() => (camY: number, pitch: number) => discElevation(camY, pitch, size.width, size.height), [size.width, size.height]);
+  // The sun/moon is placed for the hero shot. When the drone tilts down on
+  // scroll, its pitch is held at the hero's (less a little for mouse sway).
+  // why: on tall windows the disc is placed by screen position, so it followed
+  // the tilt down, and the sea's haze line (which ends under the disc) dropped
+  // below the islands: they stood in sky.
+  const discElev = useMemo(() => {
+    const R = responsiveR(size.width, size.height);
+    const p = zoomPosFromR(R), t = targetFromR(R);
+    const heroPitch = -Math.atan2(p[1] - t[1], Math.hypot(p[0] - t[0], p[2] - t[2])) - 0.06;
+    return (camY: number, pitch: number) => discElevation(camY, Math.max(pitch, heroPitch), size.width, size.height);
+  }, [size.width, size.height]);
   const segments = oceanSegments(tier);
   const boatsReady = useReveal((s) => s.stage >= ARCH_STAGE.BOATS);
 

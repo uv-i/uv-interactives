@@ -109,17 +109,17 @@ export function NavBar() {
           <span className="text-lg font-semibold tracking-tight">{studioConfig.studio}</span>
         </Link>
 
-        <nav aria-label="Primary" className="hidden md:block">
-          <ul className="flex items-center gap-7 text-sm">
-            {ROUTED_LINKS.map((l) => (
-              <li key={l.href}>
-                <MagneticLink href={l.href} label={l.label} active={isActive(l.href)} />
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <div className="flex items-center gap-2">
+        {/* links sit on the right, next to the theme switcher */}
+        <div className="flex items-center gap-7">
+          <nav aria-label="Primary" className="hidden md:block">
+            <ul className="flex items-center gap-7 text-sm">
+              {ROUTED_LINKS.map((l) => (
+                <li key={l.href}>
+                  <MagneticLink href={l.href} label={l.label} active={isActive(l.href)} />
+                </li>
+              ))}
+            </ul>
+          </nav>
           <ThemeToggle />
           <button
             type="button"

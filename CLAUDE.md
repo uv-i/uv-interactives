@@ -1190,3 +1190,18 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - NOT done yet (agreed next steps): tilt-down transition with lightning / cloud pass on
   placard and menu clicks; replacing `.frost-panel` blur with flat panels.
 - NOT checked: phone, tablet, reduced motion, placard clicks, dawn at 1920x1080.
+
+## Session — Scroll steering, nav menu on the right (2026-12-26, branch `storm-hero`)
+- **Home scroll (`NarrativeCamera.tsx`):** the islands are steered by SCREEN POSITION, not by
+  an eased tilt. `c` = where their middle should sit (middle of the band between the nav bar
+  and the content's top edge, then off the top past 60% scroll); the pitch and sea look-point
+  are solved from it each frame. The drone pulls back to `FAR_PULL` 1.5x the old distance.
+  Two eased-tilt curves were tried first: one let the content edge slice the islands, the
+  other pushed them under the nav bar. Inner pages use the same far position (`DYN_FAR`).
+- **Sun/moon + haze line hold the hero framing** (`discElev` in ArchipelagoScene.tsx clamps
+  the pitch passed to `discElevation`). Without it, on tall/squarish windows the disc and
+  the sea's haze line followed the tilt down and the islands stood in sky.
+- **NavBar:** links sit on the right, before the theme switcher. Dawn rule
+  `header.fixed nav` is now `nav[aria-label='Mobile']`: the bare selector also matched the
+  desktop links and drew a cream box behind them.
+- Checked mid-scroll: dawn 1000x760 (30/50/70/85%), dusk 1366x768 and 375x812 (50%).

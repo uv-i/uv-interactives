@@ -346,7 +346,9 @@ html[data-theme='dawn'] header.fixed button {
   background-color: rgba(20, 16, 44, 0.06);
 }
 /* Mobile nav drawer: flip dark bg to cream in dawn so dark-ink text is readable */
-html[data-theme='dawn'] header.fixed nav {
+/* Mobile drawer ONLY: a bare "nav" also matched the desktop links and drew a
+   cream box behind them. */
+html[data-theme='dawn'] header.fixed nav[aria-label='Mobile'] {
   background-color: rgba(242, 235, 218, 0.97) !important;
   border-color: rgba(20, 16, 44, 0.10) !important;
 }
