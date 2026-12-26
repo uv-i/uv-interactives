@@ -163,7 +163,9 @@ export function buildBoat(): VesselGeometry {
     box(0.5, 0.3, 0.6, -0.18, 0.82, 0.95, '#2f6f9e'),
     box(0.42, 0.24, 0.5, 0.3, 0.79, 0.6, '#c9a227'),
     box(0.42, 0.22, 0.5, -0.16, 1.08, 0.95, '#b8552c'),
-    box(0.5, 0.06, 0.5, 0, 0.72, 1.55, '#6b4a2e'),
+    // hatch: stands clear of the sloping deck (a 0.06 slab cut through it at a
+    // shallow angle and flickered)
+    box(0.5, 0.14, 0.5, 0, 0.76, 1.55, '#6b4a2e'),
     // life ring on the cabin, fenders (old tyres) over the side
     paint(new TorusGeometry(0.17, 0.055, 5, 10).rotateY(Math.PI / 2).translate(0.56, 1.05, -0.9), '#d8552c'),
     ...[-1.2, 0.2].flatMap((z) => [0.8, -0.8].map((x) =>
@@ -178,12 +180,13 @@ export function buildBoat(): VesselGeometry {
     box(0.02, 0.2, 0.32, 0.6, 1.24, -2.37, '#c2352d'),
   ];
   const lights = [
-    pane(0.7, 0.3, 0, 1.18, 0.141, 'z+', WARM),
-    pane(0.36, 0.3, 0.541, 1.18, -0.2, 'x+', WARM),
-    pane(0.36, 0.3, 0.541, 1.18, -0.75, 'x+', WARM),
-    pane(0.36, 0.3, -0.541, 1.18, -0.2, 'x-', WARM),
-    pane(0.36, 0.3, -0.541, 1.18, -0.75, 'x-', WARM),
-    pane(0.3, 0.26, -0.25, 1.18, -1.241, 'z-', WARM),
+    // panes sit 0.015 off the wall band (was 0.006: too close to tell apart far away)
+    pane(0.7, 0.3, 0, 1.18, 0.15, 'z+', WARM),
+    pane(0.36, 0.3, 0.55, 1.18, -0.2, 'x+', WARM),
+    pane(0.36, 0.3, 0.55, 1.18, -0.75, 'x+', WARM),
+    pane(0.36, 0.3, -0.55, 1.18, -0.2, 'x-', WARM),
+    pane(0.36, 0.3, -0.55, 1.18, -0.75, 'x-', WARM),
+    pane(0.3, 0.26, -0.25, 1.18, -1.25, 'z-', WARM),
     lamp(0.07, [0, 2.8, -0.9], '#fff1c4'),          // masthead
     lamp(0.05, [0.62, 1.64, -0.1], '#ff3b30'),      // port = red
     lamp(0.05, [-0.62, 1.64, -0.1], '#35e06a'),     // starboard = green

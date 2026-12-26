@@ -1,5 +1,6 @@
 'use client';
 
+import { openWater } from '@/scene/cameraStore';
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Effect } from 'postprocessing';
@@ -102,7 +103,8 @@ class WindowDropsEffect extends Effect {
 export function WindowDrops() {
   const effect = useMemo(() => new WindowDropsEffect(), []);
   useFrame((_, dt) => {
-    effect.uniforms.get('uAmount')!.value = storm.amount;
+    // behind page content the drops are only noise: nearly gone on open water
+    effect.uniforms.get('uAmount')!.value = storm.amount * (1 - 0.85 * openWater.amount);
     effect.uniforms.get('uTime')!.value += dt;
   });
   return <primitive object={effect} dispose={null} />;

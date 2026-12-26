@@ -1163,3 +1163,30 @@ for BODY text rejected (readability/credibility) → hand accents only.
   /games at 1920x1080 in BOTH themes (dusk was 57 earlier the same day and was not touched),
   so those readings are not comparable. Hero dawn 1920x1080 read 60 after the shadow trim.
   Re-measure on a fresh start before trusting any number from this pass.
+
+## Session — Open-water shot + calm mode behind content; boat flicker fix (2026-12-26, branch `storm-hero`)
+- **Shot names (owner's vocabulary):** drone view = hero; dock shot / lighthouse shot /
+  beach shot = `ROUTE_CAMERAS` for /games, /lab, /contact; **open-water shot** = only sea in frame.
+- **Open-water shot (`NarrativeCamera.tsx`):** camera stays at the pulled-back hero position
+  and tilts down to look at the water 14% of the way toward the islands (`WATER_AHEAD`).
+  Home: scrolling the first screen pulls back AND tilts into it (`tilt`). Every inner page
+  sits on it (the `ROUTE_CAMERAS` shots are now only the punch-in before a page switch), so
+  inner page -> inner page moves nothing. Back to Home = slow push-in (`LERP_ARRIVE`, 2.5 s).
+  An inner page opened directly starts on open water.
+- **`openWater.amount`** (plain object in `cameraStore.ts`, 0 islands .. 1 only sea), written
+  every frame by NarrativeCamera. Readers: Ocean `uCalm` (ripples, glitter, cloud shadows,
+  moon path off; shore-foam samples and the foam prepass skipped), WindowDrops (15% left),
+  Rain (40% left).
+- **Calm mode (`cameraStore.calm`, `SceneCanvas.tsx`):** on above 0.97, off below 0.9. The
+  canvas renders at `CALM_SCALE` 0.7 of its normal resolution and 30 fps (`frameloop="demand"`
+  + `CalmTicker`). Measured (Intel UHD, dev, 1920x1080 dusk /games): page 43 fps before,
+  60 after; scene itself is capped at 30 by design.
+- **Camera `near` is 1** (was three's default 0.1): depth precision. With 0.1 the boats'
+  window panes (6 mm off the wall) and the foredeck hatch flickered from the hero camera.
+  Hatch and panes were also moved clear in `shipModels.ts`. RULE: nothing may come within
+  1 unit of a camera; keep overlapping faces at least 0.015 apart.
+- **How the flicker was found:** copy the canvas for 40 frames, count per-pixel brightness
+  reversals, paint those pixels on an overlay. It was the boats, not the dock or the mist.
+- NOT done yet (agreed next steps): tilt-down transition with lightning / cloud pass on
+  placard and menu clicks; replacing `.frost-panel` blur with flat panels.
+- NOT checked: phone, tablet, reduced motion, placard clicks, dawn at 1920x1080.

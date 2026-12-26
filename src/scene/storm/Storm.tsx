@@ -1,5 +1,6 @@
 'use client';
 
+import { openWater } from '@/scene/cameraStore';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
@@ -138,7 +139,8 @@ function Rain({ count }: { count: number }) {
 
   useFrame((_, dt) => {
     mat.uniforms.uTime.value += dt;
-    mat.uniforms.uOpacity.value = storm.amount * (0.3 + storm.flash * 0.5);
+    // thinner behind page content (open water)
+    mat.uniforms.uOpacity.value = storm.amount * (0.3 + storm.flash * 0.5) * (1 - 0.6 * openWater.amount);
   });
 
   return (

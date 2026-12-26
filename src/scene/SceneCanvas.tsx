@@ -1,7 +1,8 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
+import { useCameraStore } from '@/scene/cameraStore';
 import { ACESFilmicToneMapping } from 'three';
 import { activeEnvironment } from '@/scene/environment';
 import { CameraRig } from '@/scene/CameraRig';
@@ -27,6 +28,22 @@ const DEBUG_CAM =
 const PIXEL_BUDGET = { low: 1.0e6, medium: 1.1e6, high: 3.2e6 } as const;
 const MAX_DPR = { low: 1.25, medium: 1.25, high: 1.5 } as const;
 
+/**
+ * Calm mode: only open water is on screen, behind page content. Nobody can
+ * see detail there, so the canvas draws about half the pixels at 30 fps.
+ * why not stop rendering: the water still has to move behind the cards.
+ */
+const CALM_SCALE = 0.7;
+const CALM_FPS = 30;
+function CalmTicker() {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    const id = setInterval(() => invalidate(), 1000 / CALM_FPS);
+    return () => clearInterval(id);
+  }, [invalidate]);
+  return null;
+}
+
 /** Generic WebGL canvas (the "engine"). Renders whatever environment is active. */
 export default function SceneCanvas() {
   const { tier } = useQuality();
@@ -37,7 +54,8 @@ export default function SceneCanvas() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
   const native = Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_DPR[tier]);
-  const dpr = Math.min(native, Math.sqrt(PIXEL_BUDGET[tier] / Math.max(1, view.w * view.h)));
+  const calm = useCameraStore((s) => s.calm);
+  const dpr = Math.min(native, Math.sqrt(PIXEL_BUDGET[tier] / Math.max(1, view.w * view.h))) * (calm ? CALM_SCALE : 1);
   const { Scene, camera, cameraComponent: CameraComponent } = activeEnvironment;
   const debug = isDebug();
 
@@ -45,13 +63,18 @@ export default function SceneCanvas() {
     <Canvas
       shadows
       dpr={dpr}
+      frameloop={calm ? 'demand' : 'always'}
       gl={{
         antialias: tier !== 'low',
         powerPreference: 'high-performance',
         toneMapping: ACESFilmicToneMapping,
         toneMappingExposure: 1.05,
       }}
-      camera={{ position: camera.position, fov: camera.fov }}
+      // why near 1 (three's default is 0.1): depth precision scales with the near
+      // plane. At 0.1 two surfaces 5 mm apart could not be told apart from the
+      // hero camera (90 units out), so the boats' windows and deck hatches
+      // flickered. Nothing in the scene comes within 1 unit of a camera.
+      camera={{ position: camera.position, fov: camera.fov, near: 1 }}
     >
       <Suspense fallback={null}>
         <Scene />
@@ -62,6 +85,7 @@ export default function SceneCanvas() {
         ) : (
           <CameraRig />
         )}
+        {calm ? <CalmTicker /> : null}
         {debug ? <PerfProbe /> : null}
       </Suspense>
     </Canvas>

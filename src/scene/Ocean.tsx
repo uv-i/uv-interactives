@@ -9,6 +9,7 @@ import {
 } from 'three';
 import { useReveal } from '@/scene/reveal/revealStore';
 import { storm, STORM_WAVE_GAIN } from '@/scene/storm/stormState';
+import { openWater } from '@/scene/cameraStore';
 import { OCEAN_SIZE, SHORES, WAVE_TRAINS, oceanClock, oceanWarp } from '@/scene/waveMath';
 
 const f = (v: number) => v.toFixed(2);
@@ -36,6 +37,7 @@ void main(){
 const common = /* glsl */ `
 uniform float uTime;
 uniform float uStorm;
+uniform float uCalm;       // 1 = open water behind page content: detail off
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
 float vnoise(vec2 p){
   vec2 i=floor(p), f=fract(p);
@@ -203,6 +205,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     // per ripple, gone under 5.
     float px = length(fwidth(vPos.xz));
     rip *= 1.0 - smoothstep(0.26, 0.52, px);
+    rip *= 1.0 - uCalm;   // behind page content the ripples are only noise
     // phase jitter of more than one ripple length, so the trains never line up
     vec2 pr = p + (fn - 0.5) * 4.5;
     float hr = 0.0;
@@ -211,6 +214,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     // shorter trains fade in. Gone by 70 units, where they would only shimmer.
     float near = 1.0 - smoothstep(18.0, 70.0, length(cameraPosition - vPos));
     rip *= 1.0 + 0.7 * near;
+    if (rip > 0.001) {
     waveTrain(pr, vec2( 0.9, 0.5), 0.11, 2.6, 2.2, rip, hr, gr);
     waveTrain(pr, vec2(-0.4, 1.0), 0.10, 1.8, 2.6, rip, hr, gr);
     waveTrain(pr, vec2( 0.7,-0.8), 0.09, 3.7, 2.0, rip, hr, gr);
@@ -218,6 +222,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
       vec2 pn = p + (fn - 0.5) * 1.2;
       waveTrain(pn, vec2(-0.8, 0.45), 0.16, 1.1, 3.0, near, hr, gr);
       waveTrain(pn, vec2( 0.3,-1.0 ), 0.14, 0.7, 3.4, near, hr, gr);
+    }
     }
     nw = normalize(vec3(-gr.x, 1.0, gr.y));
   }
@@ -231,7 +236,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   // Dawn: a calm sea with a path of sun glitter running toward the viewer.
   // Small ripples tilt the surface per pixel; a tight highlight off the low sun
   // then lands only on the ripple faces that line up. Skipped at dusk.
-  if (uStorm < 0.99) {
+  if (uStorm < 0.99 && uCalm < 0.99) {
     vec2 pd = vec2(vPos.x, -vPos.z) + (fn - 0.5) * 2.5;
     float ripD = 1.0 - smoothstep(90.0, 320.0, length(cameraPosition - vPos));
     float hd = 0.0;
@@ -254,9 +259,9 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
       vec2 o = vec2(dot(dv, uShadeDir) / 2.3, dot(dv, vec2(-uShadeDir.y, uShadeDir.x)));
       sh = max(sh, 1.0 - smoothstep(0.1, 1.0, dot(o, o) / (uShade[i].z * uShade[i].z)));
     }
-    sh *= 1.0 - uStorm;
+    sh *= (1.0 - uStorm) * (1.0 - uCalm);
     col *= 1.0 - 0.3 * sh;
-    col += uSunColor * glit * (1.0 - uStorm) * (1.0 - 0.8 * sh);
+    col += uSunColor * glit * (1.0 - uStorm) * (1.0 - uCalm) * (1.0 - 0.8 * sh);
   }
 
   float moonPath = 0.0;
@@ -267,7 +272,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     // moonlight glancing off the wave faces: a tight highlight, so it lands
     // as scattered glints on the ripples instead of one broad satin sheen
     float sheen = pow(max(dot(reflect(-L, nw), V), 0.0), 60.0);
-    col += uSunColor * sheen * 0.4 * uStorm;
+    col += uSunColor * sheen * 0.4 * uStorm * (1.0 - 0.75 * uCalm);
     // The moon's reflection: a path of glints on the water under the moon.
     // Narrow at the horizon, wider toward the viewer, soft-edged, and made of
     // separate sparkles on the wave faces that tilt toward the viewer.
@@ -287,7 +292,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     glint *= glint;
     // nothing above the moon's lower edge: the far sea there is all fog
     float below = smoothstep(uMoonFoot, uMoonFoot - 0.035, -V.y);
-    moonPath = band * (0.1 + 1.6 * glint) * smoothstep(25.0, 110.0, ld) * below * 0.75 * uStorm;
+    moonPath = band * (0.1 + 1.6 * glint) * smoothstep(25.0, 110.0, ld) * below * 0.75 * uStorm * (1.0 - uCalm);
   }
 
   // Wave-crest foam: on the tops of the per-pixel waves in the storm, on the
@@ -298,7 +303,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   // foam is unlit, so at night it must be dimmed by hand or it glows
   // night foam: dimmed and tinted blue so it reads as moonlit, not as white paint
   vec3 foamCol = mix(vec3(0.9, 0.95, 1.0), vec3(0.42, 0.52, 0.72), uStorm) * (1.0 + uFlash * 0.5);
-  col = mix(col, foamCol, crest * foamPatch * (0.35 - uStorm * 0.1));
+  col = mix(col, foamCol, crest * foamPatch * (0.35 - uStorm * 0.1) * (1.0 - 0.75 * uCalm));
   // lightning: the whole sea surface catches the flash, crests most
   col += vec3(0.45, 0.55, 0.8) * uFlash * (0.06 + 0.2 * h + 0.25 * fres);
 
@@ -322,12 +327,15 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   float reach = (2.0 + pulse * (2.4 + uStorm * 1.4)) / uSize;
   vec2 fuv = worldUV + waveOff;
   float d = reach * 0.6;
-  float near = landAt(fuv + vec2( reach, 0.0)) + landAt(fuv + vec2(-reach, 0.0))
+  // (not sampled at all on open water: nine texture reads per pixel saved)
+  float near = 0.0;
+  if (uCalm < 0.99) near = landAt(fuv + vec2( reach, 0.0)) + landAt(fuv + vec2(-reach, 0.0))
              + landAt(fuv + vec2(0.0,  reach)) + landAt(fuv + vec2(0.0, -reach))
              + landAt(fuv + vec2( d,  d)) + landAt(fuv + vec2(-d,  d))
              + landAt(fuv + vec2( d, -d)) + landAt(fuv + vec2(-d, -d));
   // not on water that is washing over ground well clear of the sea
-  float proximity = smoothstep(0.0, 4.5, near) * (1.0 - step(0.4, groundY(fuv)));
+  float proximity = 0.0;
+  if (near > 0.0) proximity = smoothstep(0.0, 4.5, near) * (1.0 - step(0.4, groundY(fuv)));
   if (proximity > 0.001) {
     float foamN = fbm2(vPos.xz * 0.45 + vec2(uTime * 0.18, -uTime * 0.12));
     // Solid at the waterline, breaking into lacy patches further out.
@@ -445,6 +453,7 @@ export function Ocean({
           tWorldY:     { value: null },
           uSize:       { value: size },
           uStorm:      { value: 0 },
+          uCalm:       { value: 0 },
           uMoonFoot:   { value: 1 },
           uFlash:      { value: 0 },
           // unused slots sit far away with radius 1
@@ -475,7 +484,8 @@ export function Ocean({
       ? Math.sin(discElevation(camera.position.y, Math.asin(camera.getWorldDirection(LOOK_TMP).y)) - 0.045)
       : 1;
     // World-Y prepass: render scene from above with ortho cam into color RT
-    if (frameRef.current % PREPASS_EVERY === 0 && meshRef.current) {
+    // (skipped on open water: no shore in frame, so no foam map is needed)
+    if (frameRef.current % PREPASS_EVERY === 0 && meshRef.current && openWater.amount < 0.99) {
       meshRef.current.visible = false;
       scene.overrideMaterial = worldYMat;
       gl.setRenderTarget(worldYTarget);
@@ -491,6 +501,7 @@ export function Ocean({
     material.uniforms.uTime.value += dt;
     oceanClock.t = material.uniforms.uTime.value; // boats ride the same clock
     material.uniforms.uStorm.value = storm.amount;
+    material.uniforms.uCalm.value = openWater.amount;
     material.uniforms.uFlash.value = storm.flash;
     const target  = current >= 0 ? 1 : 0;
     const uReveal = material.uniforms.uReveal;
