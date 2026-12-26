@@ -208,6 +208,22 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   float spec = pow(max(dot(R, V), 0.0), 120.0);
   col += uSunColor * spec * 0.9 * (1.0 - uStorm);   // the hard glint follows the coarse mesh
 
+  // Dawn: a calm sea with a path of sun glitter running toward the viewer.
+  // Small ripples tilt the surface per pixel; a tight highlight off the low sun
+  // then lands only on the ripple faces that line up. Skipped at dusk.
+  if (uStorm < 0.99) {
+    vec2 pd = vec2(vPos.x, -vPos.z) + (fn - 0.5) * 2.5;
+    float ripD = 1.0 - smoothstep(90.0, 320.0, length(cameraPosition - vPos));
+    float hd = 0.0;
+    vec2 gd = vec2(0.0);
+    waveTrain(pd, vec2( 0.9, 0.5), 0.07, 2.6, 1.2, ripD, hd, gd);
+    waveTrain(pd, vec2(-0.4, 1.0), 0.06, 1.8, 1.5, ripD, hd, gd);
+    waveTrain(pd, vec2( 0.7,-0.8), 0.05, 3.7, 1.0, ripD, hd, gd);
+    vec3 nd = normalize(vec3(-gd.x, 1.0, gd.y) + vec3(n.x, 0.0, n.z) * 0.5);
+    float glit = pow(max(dot(reflect(-normalize(uSunDir), nd), V), 0.0), 140.0);
+    col += uSunColor * glit * 0.55 * (1.0 - uStorm);
+  }
+
   if (uStorm > 0.01) {
     vec3 L = normalize(uSunDir);
     // wave faces turned to the moon are lighter, faces turned away darker

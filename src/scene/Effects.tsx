@@ -2,6 +2,7 @@
 
 import { EffectComposer, Bloom, Vignette, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
+import { useEffect, useState } from 'react';
 import { UnsignedByteType } from 'three';
 import { useQualityStore } from '@/scene/quality/qualityStore';
 import { useTheme } from '@/scene/theme/themeStore';
@@ -21,9 +22,20 @@ import { WindowDrops } from '@/scene/storm/WindowDrops';
  * (2026-12-26): no composer 55-60 fps · composer + drops ≈ 50 · + bloom ≈ 45.
  * That is why bloom is high-tier only at dusk.
  */
+const DRY_OFF_MS = 4000;
+
 export function Effects() {
   const tier = useQualityStore((s) => s.tier);
-  const theme = useTheme((s) => s.resolved);
+  const resolved = useTheme((s) => s.resolved);
+  // Going dusk -> dawn, the storm chain stays up a few seconds longer: the
+  // drops on the glass (scaled by storm.amount) dry off as the sky clears
+  // instead of vanishing on the click. Dawn -> dusk switches at once.
+  const [theme, setTheme] = useState(resolved);
+  useEffect(() => {
+    if (resolved === 'dusk') { setTheme('dusk'); return; }
+    const id = setTimeout(() => setTheme('dawn'), DRY_OFF_MS);
+    return () => clearTimeout(id);
+  }, [resolved]);
   if (tier === 'low') return null;
 
   if (theme === 'dusk') {

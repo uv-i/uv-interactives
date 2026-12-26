@@ -47,11 +47,12 @@ const smokeFrag = /* glsl */ `
   uniform vec3 uSmoke;
   uniform vec3 uFire;
   uniform float uFlash;
+  uniform float uThick;
   varying float vAlpha;
   varying float vHeat;
   void main() {
     float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.12, d) * vAlpha * 0.6;
+    float a = smoothstep(0.5, 0.12, d) * vAlpha * 0.6 * uThick;
     if (a < 0.004) discard;
     // lit from below by the crater while young, grey once it has cooled
     vec3 col = mix(uSmoke, uFire, vHeat * 0.75) + uFlash * 0.25;
@@ -96,6 +97,7 @@ export function Volcanoes() {
       uSmoke: { value: SMOKE_NIGHT.clone() },
       uFire: { value: new Color('#ff6a1a') },
       uFlash: { value: 0 },
+      uThick: { value: 1 },
     },
     transparent: true,
     depthWrite: false,
@@ -106,6 +108,8 @@ export function Volcanoes() {
   useFrame(({ clock }, dt) => {
     mat.uniforms.uTime.value += dt;
     mat.uniforms.uFlash.value = storm.flash;
+    // the morning after, the craters are down to a thin wisp
+    mat.uniforms.uThick.value = 0.4 + 0.6 * storm.amount;
     (mat.uniforms.uSmoke.value as Color).copy(SMOKE_DAY).lerp(SMOKE_NIGHT, storm.amount);
     const fov = (camera as PerspectiveCamera).fov ?? 50;
     mat.uniforms.uPx.value = gl.domElement.height / (2 * Math.tan((fov * Math.PI) / 360));

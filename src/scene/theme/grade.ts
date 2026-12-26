@@ -32,12 +32,13 @@ export interface Grade {
 export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
   dawn: {
     skyTop: '#7fb6dd',
-    skyBottom: '#ffd9a6',
+    skyBottom: '#ffdcb6',
     bodyDir: [40, 10, -90],      // sun disc stays near horizon
     bodyColor: '#fff3cf',
     bodyGlow: '#ffcf8a',
     bodySize: 10,
-    fog: { color: '#ffd9a6', near: 85, far: 255 },
+    // a touch paler and closer than plain daylight: morning haze
+    fog: { color: '#ffe0c4', near: 85, far: 255 },
     ambient: { color: '#ffe8cc', intensity: 0.1 },
     hemi:    { sky: '#d0e8ff', ground: '#9a7a40', intensity: 0.1 },
     // Key: warm sun, steep angle from upper-right-front — hits roofs & walls

@@ -939,3 +939,18 @@ for BODY text rejected (readability/credibility) → hand accents only.
   ink on a cream glass pill (globals.css).
 - Checked at dawn: 1920x1080, 1366x768, 768x1024, 375x812 (emulated). Dawn theme concept
   ideas were offered to the owner; none built yet.
+
+## Session — Dawn concept: misty sunrise, the morning after the storm (2026-12-26, branch `storm-hero`)
+- **`scene/dawn/Dawn.tsx`** (mounted next to `<Storm />`): `Mist` (three merged horizontal
+  sheets at y 0.7/1.5/2.4 over the archipelago, noise alpha, ONE draw call) and `Gulls`
+  (9 two-triangle gulls orbiting the lighthouse, animated in the vertex shader, ONE draw
+  call). Both scale by `1 - storm.amount` and are hidden at dusk. Layer 2.
+- **SkyDome** (`uStorm < 0.99` block): departing cloud bank on the -x side, sun rays fanning
+  from `uSunDir`, pale horizon haze. **Ocean**: dawn sun glitter from three small ripple
+  trains (`uStorm < 0.99` block). **Volcano** smoke thins to 40% at dawn (`uThick`).
+- **Effects**: going dusk -> dawn, the dusk composer stays for `DRY_OFF_MS` (4 s) so the
+  window drops fade with `storm.amount` instead of vanishing. Known: the tone curve still
+  pops when the composer swaps after those 4 s.
+- Tuning knobs: mist density = `a *= 0.2` in Dawn.tsx; glitter = `glit * 0.55` in Ocean.tsx.
+  First attempt (0.34 / 0.8, fog near 72) washed the whole scene out.
+- Not built: mist thinning on scroll.

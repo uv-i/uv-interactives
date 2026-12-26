@@ -29,6 +29,7 @@ import { BoatBuoyancy } from '@/scene/BoatBuoyancy2';
 import { Landmarks } from '@/scene/Landmarks';
 import { BottlePulse } from '@/scene/BottlePulse';
 import { Storm } from '@/scene/storm/Storm';
+import { Dawn } from '@/scene/dawn/Dawn';
 import { storm } from '@/scene/storm/stormState';
 import { oceanSegments } from '@/scene/waveMath';
 import { easeOutBack } from '@/scene/reveal/easing';
@@ -278,6 +279,7 @@ export function ArchipelagoScene() {
       <BottlePulse />
       <LighthouseBeam />
       <Storm />
+      <Dawn />
       <Effects />
     </>
   );

@@ -37,6 +37,7 @@ export function SkyDome() {
           uStorm: { value: 0 },
           uFlash: { value: 0 },
           uTime: { value: 0 },
+          uSunDir: { value: new Vector3(0, 0.1, -1) },
         },
         vertexShader: /* glsl */ `
           varying vec3 vDir;
@@ -48,7 +49,7 @@ export function SkyDome() {
         fragmentShader: /* glsl */ `
           varying vec3 vDir;
           uniform vec3 uTop; uniform vec3 uBottom;
-          uniform float uStorm; uniform float uFlash; uniform float uTime;
+          uniform float uStorm; uniform float uFlash; uniform float uTime; uniform vec3 uSunDir;
           float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
           float vnoise(vec2 p){
             vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -66,6 +67,31 @@ export function SkyDome() {
               sky = mix(sky, uBottom * 1.35 + 0.012, cloud * 0.75 * uStorm);
               // lightning lights the clouds from inside, unevenly
               sky += vec3(0.5, 0.58, 0.85) * uFlash * uStorm * (0.18 + 0.6 * n * n);
+            }
+            // Dawn, the morning after: the last of the storm leaving on one
+            // side, sun rays through the gaps, pale haze on the horizon.
+            // Skipped entirely at dusk.
+            if (uStorm < 0.99) {
+              float calm = 1.0 - uStorm;
+              vec3 d = normalize(vDir);
+              vec3 sd = normalize(uSunDir);
+              float toSun = max(dot(d, sd), 0.0);
+              // departing cloud bank: only on the side away from the sun,
+              // grey underneath, pink where the low sun catches it
+              vec2 q = d.xz / (abs(d.y) + 0.22) * 1.1 + vec2(uTime * 0.006, uTime * 0.002);
+              float n = vnoise(q) * 0.6 + vnoise(q * 2.3 + 7.0) * 0.4;
+              float bank = smoothstep(0.4, 0.78, n) * smoothstep(0.15, -0.75, d.x) * smoothstep(-0.02, 0.25, d.y);
+              vec3 cloudCol = mix(vec3(0.42, 0.42, 0.55), vec3(1.0, 0.62, 0.5), smoothstep(0.3, 0.9, n) * (0.35 + 0.65 * toSun));
+              sky = mix(sky, cloudCol, bank * 0.8 * calm);
+              // sun rays: streaks fanning out from the sun. The angle round the
+              // sun is fed to the noise as a point on a circle, so there is no seam.
+              vec3 r = d - sd * dot(d, sd);
+              vec3 side = normalize(cross(sd, vec3(0.0, 1.0, 0.0)));
+              float ang = atan(dot(r, side), dot(r, cross(side, sd)));
+              float rays = smoothstep(0.42, 0.85, vnoise(vec2(cos(ang), sin(ang)) * 3.2 + uTime * 0.02));
+              sky += vec3(1.0, 0.8, 0.5) * rays * pow(toSun, 5.0) * (1.0 - pow(toSun, 80.0)) * 0.22 * calm;
+              // horizon haze
+              sky = mix(sky, vec3(1.0, 0.9, 0.8), (1.0 - smoothstep(0.0, 0.2, abs(d.y))) * 0.3 * calm);
             }
             gl_FragColor = vec4(sky, 1.0);
             #include <colorspace_fragment>
@@ -133,6 +159,7 @@ export function SkyDome() {
     (domeMat.uniforms.uBottom.value as Color).lerp(t.bottom, k);
     (bodyMat.uniforms.uCore.value as Color).lerp(t.core, k);
     (bodyMat.uniforms.uGlow.value as Color).lerp(t.glow, k);
+    (domeMat.uniforms.uSunDir.value as Vector3).copy(t.dir).normalize();
 
     if (body.current) {
       body.current.position.lerp(t.dir, k);
