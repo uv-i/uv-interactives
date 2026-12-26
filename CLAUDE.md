@@ -1279,3 +1279,12 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Checked in dev: og:image + twitter:image present on /, /games, /contact, /lab, /lab/unity.
   NOT checked: the real preview in WhatsApp / LinkedIn / Slack (needs the deploy; LinkedIn
   and WhatsApp cache old previews, use LinkedIn's Post Inspector to refresh).
+- **Stills (same day):** `?shot=3840` on any page renders the 3D canvas that many pixels wide
+  (`SHOT_WIDTH` in SceneCanvas.tsx, ignores the pixel budget; a few fps on Intel UHD). Used
+  for the retaken share card (beam passing under the ship, not over it) and for 4K
+  wallpapers in `wallpaper/` (local only, listed in `.git/info/exclude`).
+  Picking the beam angle: the beam turns once every 8.98 s (`BEAM_SPEED` 0.7), so grab a
+  contact sheet of 20 thumbnails 0.45 s apart, pick one, and capture a whole period later.
+  GOTCHA: find the WebGL canvas with `canvas[data-engine]`. Probing with
+  `getContext('2d')` on a canvas three has not claimed yet gives it a 2D context and the
+  scene then fails to start ("existing context of a different type").

@@ -25,6 +25,11 @@ const DEBUG_CAM =
  * ponytail: 'high' (discrete GPU) is a guess, never measured. If a discrete
  * laptop drops frames on a 4K screen, lower it or switch to the adaptive monitor.
  */
+/** `?shot=3840` renders the canvas that many pixels wide, ignoring the pixel
+ *  budget. For taking stills (share card, wallpaper). Very slow; never link to it. */
+const SHOT_WIDTH =
+  typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('shot')) || 0 : 0;
+
 const PIXEL_BUDGET = { low: 1.0e6, medium: 1.1e6, high: 3.2e6 } as const;
 const MAX_DPR = { low: 1.25, medium: 1.25, high: 1.5 } as const;
 
@@ -55,7 +60,9 @@ export default function SceneCanvas() {
   }, []);
   const native = Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_DPR[tier]);
   const calm = useCameraStore((s) => s.calm);
-  const dpr = Math.min(native, Math.sqrt(PIXEL_BUDGET[tier] / Math.max(1, view.w * view.h))) * (calm ? CALM_SCALE : 1);
+  const dpr = SHOT_WIDTH
+    ? SHOT_WIDTH / Math.max(1, view.w)
+    : Math.min(native, Math.sqrt(PIXEL_BUDGET[tier] / Math.max(1, view.w * view.h))) * (calm ? CALM_SCALE : 1);
   const { Scene, camera, cameraComponent: CameraComponent } = activeEnvironment;
   const debug = isDebug();
 
