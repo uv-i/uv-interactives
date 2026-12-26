@@ -9,7 +9,9 @@ import {
 } from 'three';
 import { useReveal } from '@/scene/reveal/revealStore';
 import { storm, STORM_WAVE_GAIN } from '@/scene/storm/stormState';
-import { OCEAN_SIZE, SHORES, oceanClock, oceanWarp } from '@/scene/waveMath';
+import { OCEAN_SIZE, SHORES, WAVE_TRAINS, oceanClock, oceanWarp } from '@/scene/waveMath';
+
+const f = (v: number) => v.toFixed(2);
 
 // ponytail: 1024×1024 world-space top-down terrain map, every 8th frame
 const DEPTH_SIZE = 1024;
@@ -83,10 +85,7 @@ vec3 waveDisp(vec2 g0){
   );
   vec2 g = g0 + (warp - 0.5) * 8.0;
   vec3 disp = vec3(0.0);
-  disp += gerstner(g, vec2( 1.0, 0.25), 0.16, 14.0, 0.9);
-  disp += gerstner(g, vec2(-0.7, 1.0 ), 0.05, 9.0,  1.2);
-  disp += gerstner(g, vec2( 0.6,-0.85), 0.03, 5.5,  1.5);
-  disp += gerstner(g, vec2(-0.3,-0.6 ), 0.02, 3.2,  1.9);
+${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `  disp += gerstner(g, vec2(${f(dx)}, ${f(dy)}), ${f(st)}, ${f(wl)}, ${f(sp)});`).join('\n')}
   float chop = fbm(g * 0.16 + vec2(uTime * 0.16, uTime * 0.04)) * 0.65
              + fbm(g * 0.42 + vec2(-uTime * 0.09, uTime * 0.05)) * 0.30;
   disp.y += (chop - 0.5) * 0.5;
@@ -172,10 +171,8 @@ void main(){
     float fine = 1.0 - smoothstep(70.0, 230.0, length(cameraPosition - vPos));
     float hp = 0.0;
     vec2 gr = vec2(0.0);
-    waveTrain(p, vec2( 1.0, 0.25), 0.16, 14.0, 0.9, 1.0,  hp, gr);
-    waveTrain(p, vec2(-0.7, 1.0 ), 0.05, 9.0,  1.2, 1.0,  hp, gr);
-    waveTrain(p, vec2( 0.6,-0.85), 0.03, 5.5,  1.5, fine, hp, gr);
-    waveTrain(p, vec2(-0.3,-0.6 ), 0.02, 3.2,  1.9, fine, hp, gr);
+    // (the two short trains fade with distance)
+${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f(dy)}), ${f(st)}, ${f(wl)}, ${f(sp)}, ${wl < 8 ? 'fine' : '1.0'}, hp, gr);`).join('\n')}
     // the shoreline rings, same as the vertex shader moves the surface by
     vec4 ring = shoreRing(vPos.xz);
     hp = hp * (1.0 - 0.55 * ring.x) + 0.3 * ring.x * sin(ring.y);

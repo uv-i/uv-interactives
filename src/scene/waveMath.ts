@@ -31,6 +31,24 @@ function gerstnerY(px: number, py: number, dx: number, dy: number, steep: number
 }
 
 /**
+ * The open-sea wave trains: [dir x, dir y, steepness, wavelength, speed].
+ * Directions are in ocean-plane coords (x = world x, y = -world z).
+ * Ocean.tsx generates its GLSL from this list (surface AND shading), so the
+ * shader and the boats cannot disagree.
+ *
+ * The two long trains roll toward the hero camera (which sits at world +z,
+ * a touch left), so from there their crests lie ACROSS the screen, like surf
+ * seen from a beach. why: aimed sideways (+x, as before) the crests ran away
+ * from the viewer and read as vertical stripes.
+ */
+export const WAVE_TRAINS: [number, number, number, number, number][] = [
+  [-0.09, -1.0, 0.16, 14.0, 0.9],
+  [ 0.32, -1.0, 0.05,  9.0, 1.2],
+  [-0.55, -0.8, 0.03,  5.5, 1.5],
+  [ 0.8,  -0.4, 0.02,  3.2, 1.9],
+];
+
+/**
  * Islands as ellipses at the waterline: [centre x, centre z, radius x, radius z],
  * world units. Ocean.tsx builds its GLSL from this list, so shader and boats
  * always agree. Measured from islands.glb; the last is the volcano rock (an estimate).
@@ -67,10 +85,8 @@ function waveHeight(wx: number, wz: number, t: number): number {
   const warpZ = fbm(wx * 0.05 + 5.2, wz * 0.05 - t * 0.015);
   const gx = wx + (warpX - 0.5) * 8;
   const gz = wz + (warpZ - 0.5) * 8;
-  let h = gerstnerY(gx, gz,  1.0,  0.25, 0.16, 14.0, 0.9, t)
-        + gerstnerY(gx, gz, -0.7,  1.0,  0.05,  9.0, 1.2, t)
-        + gerstnerY(gx, gz,  0.6, -0.85, 0.03,  5.5, 1.5, t)
-        + gerstnerY(gx, gz, -0.3, -0.6,  0.02,  3.2, 1.9, t);
+  let h = 0;
+  for (const [dx, dy, steep, wl, speed] of WAVE_TRAINS) h += gerstnerY(gx, gz, dx, dy, steep, wl, speed, t);
   const chop = fbm(gx * 0.16 + t * 0.16, gz * 0.16 + t * 0.04) * 0.65
              + fbm(gx * 0.42 - t * 0.09, gz * 0.42 + t * 0.05) * 0.30;
   h += (chop - 0.5) * 0.5;

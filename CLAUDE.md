@@ -910,3 +910,15 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Close-up ripples (pass 9b):** within ~70 units of the camera (`near` in the Ocean
   fragment shader) the wind ripples get 1.7x stronger and two shorter trains (1.1 and 0.7
   units) fade in. The hero camera (78+ units out) barely sees them; the route cameras do.
+
+## Session — Storm pass 10: waves roll toward the hero camera (2026-12-26, branch `storm-hero`)
+- **`WAVE_TRAINS` in `waveMath.ts`** is now the ONE list of open-sea wave trains
+  ([dir x, dir y, steepness, wavelength, speed], ocean-plane coords). Ocean.tsx generates
+  both the vertex `gerstner(...)` lines and the fragment `waveTrain(...)` lines from it, and
+  `waveHeight` loops over it. Supersedes the "numbers must match in three places" notes.
+- The two long trains point at the hero camera (world +z), so distant crests lie across the
+  screen like surf seen from a beach. Aimed along +x (before) they read as vertical stripes.
+  Applies to dawn too. If the hero AZIMUTH changes, re-aim the first two entries.
+- Checked 2026-12-26 (in-app browser): dawn desktop home + /games, dawn and dusk at
+  375x812 — all 60 fps, boats afloat. Known, not fixed: on a phone at dawn the sky/fog fills
+  the upper half as a flat orange block and the orange hero button text is hard to read on it.
