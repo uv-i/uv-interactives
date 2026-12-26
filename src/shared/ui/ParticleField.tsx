@@ -18,6 +18,10 @@ export function ParticleField() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Dusk only. why: at dawn the dots read as dirt on the lens over the bright
+    // sky whatever their colour (tried dark, then cream; still reported as
+    // purple specks). The dawn scene has mist, gulls and sun rays instead.
+    if (!isDark) return;
     if (window.innerWidth < 768) return; // ponytail: no particle loop on mobile — saves rAF + compositing
 
     const isMobile = window.innerWidth < 768;
@@ -144,6 +148,7 @@ export function ParticleField() {
 
     return () => {
       cancelAnimationFrame(raf);
+      ctx.clearRect(0, 0, W, H);   // or the last frame stays on screen after a theme switch
       window.removeEventListener('mousemove',    onMove);
       window.removeEventListener('resize',       resize);
       document.removeEventListener('mouseleave', onLeave);

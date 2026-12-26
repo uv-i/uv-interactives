@@ -3,13 +3,18 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
+  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
+  IcosahedronGeometry,
+  MeshLambertMaterial,
   PlaneGeometry,
   ShaderMaterial,
   type Mesh,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { THEME_GRADE } from '@/scene/theme/grade';
 import { ARCH_STAGE } from '@/scene/archipelago/layout';
 import { useReveal } from '@/scene/reveal/revealStore';
 import { storm } from '@/scene/storm/stormState';
@@ -184,6 +189,138 @@ function Gulls() {
   );
 }
 
+/* ── Low-poly clouds and the sun shafts that fall from them ──────────────── */
+
+// Where each shaft lands (castle, green hill, west island, lighthouse rock).
+const SHAFT_TARGETS: [number, number, number][] = [[-3, 2.4, 4], [12, 3, -10], [-17, 1.5, 3], [27, 1, -3]];
+const SHAFT_LEN = 46;
+// Shafts run along the dawn sun's own direction, so they agree with the shadows.
+const SUN = (() => {
+  const [x, y, z] = THEME_GRADE.dawn.key.dir;
+  const l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l] as const;
+})();
+const SHAFT_TOPS = SHAFT_TARGETS.map(([x, y, z]) => [x + SUN[0] * SHAFT_LEN, y + SUN[1] * SHAFT_LEN, z + SUN[2] * SHAFT_LEN] as const);
+
+// [x, y, z, size]. One cloud sits on top of each shaft; the rest are scenery,
+// kept behind and beside the islands so none hangs between them and the camera.
+const CLOUDS: [number, number, number, number][] = [
+  ...SHAFT_TOPS.map(([x, y, z], i) => [x, y + 2.5, z, 1.25 + (i % 2) * 0.3] as [number, number, number, number]),
+  [-6, 26, -58, 1.6], [30, 23, -64, 1.3], [60, 27, -42, 1.4], [82, 22, -10, 1.0],
+  [-86, 27, -46, 1.6], [46, 29, -88, 1.8], [-26, 31, -90, 1.7], [-70, 21, 16, 1.0],
+];
+
+function Clouds() {
+  const mesh = useRef<Mesh>(null);
+  const geo = useMemo(() => {
+    const parts: BufferGeometry[] = [];
+    CLOUDS.forEach(([cx, cy, cz, s], ci) => {
+      for (let b = 0; b < 6; b++) {
+        const r = (1.7 + rnd(ci * 13 + b) * 1.6) * s * (b === 2 || b === 3 ? 1.25 : 1);
+        const g = new IcosahedronGeometry(r, 1);
+        const p = g.getAttribute('position');
+        // flat base, like a cumulus
+        for (let i = 0; i < p.count; i++) p.setY(i, Math.max(p.getY(i) * 0.7, -0.3 * r));
+        g.translate(cx + (b - 2.5) * 2.3 * s, cy + rnd(ci * 7 + b + 3) * 0.8 * s, cz + (rnd(ci * 5 + b + 9) - 0.5) * 3.4 * s);
+        g.computeVertexNormals();   // non-indexed, so this gives flat facets
+        parts.push(g);
+      }
+    });
+    const merged = mergeGeometries(parts, false)!;
+    parts.forEach((g) => g.dispose());
+    return merged;
+  }, []);
+  // why Lambert with a strong pale self-glow: the low sun only adds gold to
+  // the facets that face it; without the glow the rest went dull purple and
+  // sat behind the headline as dark blobs.
+  const mat = useMemo(() => new MeshLambertMaterial({
+    color: '#fff3e6', emissive: '#e6cfd6', emissiveIntensity: 0.6, transparent: true, opacity: 0,
+  }), []);
+  useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
+
+  useFrame(({ clock }) => {
+    const calm = 1 - storm.amount;
+    mat.opacity = calm;
+    if (!mesh.current) return;
+    mesh.current.visible = calm > 0.01;
+    mesh.current.position.y = Math.sin(clock.elapsedTime * 0.2) * 0.35;
+  });
+
+  // ONE draw call. Layer 2 keeps the clouds out of the ocean's foam prepass.
+  return <mesh ref={(m) => { mesh.current = m; if (m) m.layers.set(2); }} geometry={geo} material={mat} frustumCulled={false} />;
+}
+
+const shaftVert = /* glsl */ `
+  attribute vec3 aStart;
+  attribute vec3 aEnd;
+  attribute vec3 aUv;   // x: -1..1 across, y: 0 at the cloud .. 1 at the ground, z: seed
+  varying vec3 vUv;
+  void main() {
+    vec3 p = mix(aStart, aEnd, aUv.y);
+    // a ribbon that always turns its face to the camera, so it reads as a soft beam
+    vec3 side = normalize(cross(normalize(aEnd - aStart), cameraPosition - p));
+    p += side * aUv.x * mix(1.6, 5.0, aUv.y) * (0.7 + aUv.z * 0.7);
+    vUv = aUv;
+    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  }
+`;
+const shaftFrag = /* glsl */ `
+  uniform float uTime;
+  uniform float uAmount;
+  varying vec3 vUv;
+  void main() {
+    float across = 1.0 - abs(vUv.x);
+    float along = smoothstep(0.0, 0.2, vUv.y) * (1.0 - 0.55 * smoothstep(0.75, 1.0, vUv.y));
+    float breathe = 0.7 + 0.3 * sin(uTime * 0.45 + vUv.z * 6.28);
+    gl_FragColor = vec4(1.0, 0.84, 0.58, across * across * along * breathe * 0.2 * uAmount);
+    #include <colorspace_fragment>
+  }
+`;
+
+function SunShafts() {
+  const mesh = useRef<Mesh>(null);
+  const geo = useMemo(() => {
+    const start: number[] = [], end: number[] = [], uv: number[] = [];
+    const quad = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]];
+    SHAFT_TARGETS.forEach((t, i) => {
+      // two ribbons a little apart per shaft: reads as streaks, not one bar
+      for (let k = 0; k < 2; k++) {
+        const o = (k - 0.5) * 3.2, seed = rnd(i * 3 + k + 40);
+        quad.forEach(([x, y]) => {
+          start.push(SHAFT_TOPS[i][0] + o, SHAFT_TOPS[i][1], SHAFT_TOPS[i][2] + o * 0.6);
+          end.push(t[0] + o * 1.4, t[1], t[2] + o * 0.8);
+          uv.push(x, y, seed);
+        });
+      }
+    });
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(start), 3));
+    g.setAttribute('aStart', new BufferAttribute(new Float32Array(start), 3));
+    g.setAttribute('aEnd', new BufferAttribute(new Float32Array(end), 3));
+    g.setAttribute('aUv', new BufferAttribute(new Float32Array(uv), 3));
+    return g;
+  }, []);
+  const mat = useMemo(() => new ShaderMaterial({
+    vertexShader: shaftVert,
+    fragmentShader: shaftFrag,
+    uniforms: { uTime: { value: 0 }, uAmount: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    blending: AdditiveBlending,
+  }), []);
+  useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
+
+  useFrame((_, dt) => {
+    const calm = 1 - storm.amount;
+    mat.uniforms.uTime.value += dt;
+    mat.uniforms.uAmount.value = calm;
+    if (mesh.current) mesh.current.visible = calm > 0.01;
+  });
+
+  return <mesh ref={(m) => { mesh.current = m; if (m) m.layers.set(2); }} geometry={geo} material={mat} frustumCulled={false} renderOrder={4} />;
+}
+
 export function Dawn() {
   const ready = useReveal((s) => s.stage >= ARCH_STAGE.DOCK);
   const { camera } = useThree();
@@ -191,6 +328,8 @@ export function Dawn() {
   if (!ready) return null;
   return (
     <>
+      <Clouds />
+      <SunShafts />
       <Mist />
       <Gulls />
     </>

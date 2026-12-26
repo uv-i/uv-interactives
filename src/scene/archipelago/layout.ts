@@ -88,6 +88,19 @@ export function basePosFromR(R: number): [number, number, number] {
 }
 
 /**
+ * Sideways camera shift (world x, which is screen-right for the hero camera).
+ * why: on wide screens the ship anchors right of the lighthouse, so islands +
+ * ship as a group sat right of centre. Moving the camera and its target right
+ * moves the whole picture left. Fades out toward square windows, where the
+ * ship sits behind the islands instead (same blend as SHIP_WIDE / SHIP_TALL).
+ */
+const HERO_SHIFT = 8;
+export function heroShift(width: number, height: number): number {
+  if (!width || !height) return 0;
+  return HERO_SHIFT * Math.min(1, Math.max(0, (width / height - 1.25) / (16 / 9 - 1.25)));
+}
+
+/**
  * Extra fog distance for far cameras. The fog is tuned for a camera ~125 units
  * out; a phone sits up to 165 out and would see mostly fog without this.
  */

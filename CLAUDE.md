@@ -1125,3 +1125,21 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Measured (Intel UHD, dev): dawn hero 60 fps at 1366x768, 1920x1080, 375x812; /games 60.
 - Also this session, not recorded earlier: the surf band breaks into patches away from the
   waterline (`lace`, commit 471f4ab).
+
+## Session — Dawn sky with clouds and god rays; islands shifted left; no particle dots at dawn (2026-12-26, branch `storm-hero`)
+- **Dawn sky (`SkyDome.tsx`, `uStorm < 0.99` block):** blue overhead (`skyTop` #4a8fdc), violet
+  band, orange low down; scattered fluffy clouds from noise, lit on the sun side (the same
+  noise sampled a step toward the sun gives the lit/shaded side). The sky-to-fog blend at the
+  horizon is narrow at dawn (0.07, was 0.22): close-up pages only see the low sky. The old
+  one-sided "departing cloud bank" and horizon haze are gone.
+- **3D clouds + god rays (`dawn/Dawn.tsx`):** `Clouds` = low-poly puffs merged into ONE mesh
+  (`CLOUDS` list); `SunShafts` = camera-facing additive ribbons, ONE draw call, from a cloud
+  down to each `SHAFT_TARGETS` point, along the dawn key light direction (so they agree with
+  the shadows). Both fade with `1 - storm.amount`, layer 2. Scenery clouds are kept behind and
+  beside the islands; none between the islands and the hero camera.
+- **Islands shifted left on wide screens (both themes):** `heroShift(w, h)` in layout.ts moves
+  the hero camera and its target +8 on world x at 16:9, fading to 0 at 5:4 (same blend as the
+  ship's anchorage). Applied in `NarrativeCamera.tsx`. Route cameras are not shifted.
+- **`ParticleField` is dusk-only.** Twice reported as purple dots at dawn (first dark, then
+  cream). It now does not run at dawn and clears its canvas on a theme switch.
+- Measured (Intel UHD, dev): dawn hero 60 fps at 1366x768, 1920x1080, 375x812; dusk 1366x768 60.

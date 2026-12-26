@@ -31,7 +31,7 @@ export interface Grade {
 
 export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
   dawn: {
-    skyTop: '#7fb6dd',
+    skyTop: '#4a8fdc',
     skyBottom: '#ffdcb6',
     // Sun low on the LEFT of the hero view. why: its glitter path runs from the
     // horizon straight toward the viewer; on the right (was [40, 10, -90]) that

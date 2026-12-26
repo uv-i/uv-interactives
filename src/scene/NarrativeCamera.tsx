@@ -8,7 +8,7 @@ import { useScrollStore } from '@/animation/scrollStore';
 import { useCameraStore } from '@/scene/cameraStore';
 import {
   ARCH_CAMERA, ROUTE_CAMERAS,
-  responsiveR, basePosFromR, zoomPosFromR, targetFromR,
+  responsiveR, basePosFromR, zoomPosFromR, targetFromR, heroShift,
 } from '@/scene/archipelago/layout';
 
 // Mouse parallax strength (world units at pointer edge).
@@ -70,6 +70,8 @@ export function NarrativeCamera() {
     DYN_BASE.set(...basePosFromR(R));
     DYN_ZOOM.set(...zoomPosFromR(R));
     TARGET.set(...targetFromR(R));
+    const shift = heroShift(size.width, size.height);
+    DYN_BASE.x += shift; DYN_ZOOM.x += shift; TARGET.x += shift;
 
     if (zoomPhase === 'in' && routeTarget && ROUTE_CAMERAS[routeTarget]) {
       // Fast punch-in toward destination landmark before page switch

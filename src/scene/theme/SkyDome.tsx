@@ -78,35 +78,45 @@ export function SkyDome({
               // lightning lights the clouds from inside, unevenly
               sky += vec3(0.5, 0.58, 0.85) * uFlash * uStorm * (0.18 + 0.6 * n * n);
             }
-            // Dawn, the morning after: the last of the storm leaving on one
-            // side, sun rays through the gaps, pale haze on the horizon.
-            // Skipped entirely at dusk.
+            // Dawn: blue overhead, a violet band, orange low down, and scattered
+            // fluffy clouds lit on their sun side. Skipped entirely at dusk.
             if (uStorm < 0.99) {
               float calm = 1.0 - uStorm;
               vec3 d = normalize(vDir);
               vec3 sd = normalize(uSunDir);
               float toSun = max(dot(d, sd), 0.0);
-              // departing cloud bank: only on the side away from the sun,
-              // grey underneath, pink where the low sun catches it
-              vec2 q = d.xz / (abs(d.y) + 0.22) * 1.1 + vec2(uTime * 0.006, uTime * 0.002);
-              float n = vnoise(q) * 0.6 + vnoise(q * 2.3 + 7.0) * 0.4;
-              float bank = smoothstep(0.4, 0.78, n) * smoothstep(-0.15, 0.75, -d.x * sign(sd.x)) * smoothstep(-0.02, 0.25, d.y);
-              vec3 cloudCol = mix(vec3(0.42, 0.42, 0.55), vec3(1.0, 0.62, 0.5), smoothstep(0.3, 0.9, n) * (0.35 + 0.65 * toSun));
-              sky = mix(sky, cloudCol, bank * 0.8 * calm);
+              vec3 dawnSky = mix(vec3(1.0, 0.66, 0.4), vec3(0.74, 0.55, 0.82), smoothstep(0.02, 0.3, d.y));
+              dawnSky = mix(dawnSky, uTop, smoothstep(0.22, 0.75, d.y));
+              dawnSky += vec3(1.0, 0.55, 0.22) * pow(toSun, 6.0) * 0.4;
+              sky = mix(sky, dawnSky, calm);
+              // Clouds: noise on a flat ceiling. The same noise sampled a step
+              // toward the sun says which way each puff faces: where it thins
+              // out toward the sun it is a lit edge, otherwise a shaded belly.
+              vec2 q = d.xz / (abs(d.y) + 0.18) * 1.7 + vec2(uTime * 0.008, uTime * 0.003);
+              vec2 qs = q + normalize(sd.xz + 0.0001) * 0.3;
+              float body = vnoise(q) * 0.65 + vnoise(q * 2.2 + 7.0) * 0.35;
+              float n = body * 0.85 + vnoise(q * 4.6 + 3.0) * 0.15;
+              float lit = clamp(0.5 + (body - (vnoise(qs) * 0.65 + vnoise(qs * 2.2 + 7.0) * 0.35)) * 3.5, 0.0, 1.0);
+              float cover = smoothstep(0.5, 0.6, n) * smoothstep(0.012, 0.06, d.y);
+              vec3 cloudCol = mix(vec3(0.6, 0.5, 0.72), vec3(1.0, 0.94, 0.86), lit);
+              cloudCol += vec3(1.0, 0.55, 0.25) * pow(toSun, 4.0) * 0.45;
+              // bright rim where a cloud edge stands in front of the sun
+              cloudCol += vec3(1.0, 0.85, 0.6) * cover * (1.0 - cover) * 4.0 * pow(toSun, 3.0);
+              sky = mix(sky, cloudCol, cover * 0.94 * calm);
               // sun rays: streaks fanning out from the sun. The angle round the
               // sun is fed to the noise as a point on a circle, so there is no seam.
               vec3 r = d - sd * dot(d, sd);
               vec3 side = normalize(cross(sd, vec3(0.0, 1.0, 0.0)));
               float ang = atan(dot(r, side), dot(r, cross(side, sd)));
               float rays = smoothstep(0.42, 0.85, vnoise(vec2(cos(ang), sin(ang)) * 3.2 + uTime * 0.02));
-              sky += vec3(1.0, 0.8, 0.5) * rays * pow(toSun, 5.0) * (1.0 - pow(toSun, 80.0)) * 0.22 * calm;
-              // horizon haze
-              sky = mix(sky, vec3(1.0, 0.9, 0.8), (1.0 - smoothstep(0.0, 0.2, abs(d.y))) * 0.3 * calm);
+              sky += vec3(1.0, 0.8, 0.5) * rays * pow(toSun, 5.0) * (1.0 - pow(toSun, 80.0)) * 0.3 * calm;
             }
             // At and below the horizon the sky IS the fog colour. why: the far
             // sea fades to the fog colour, and where the sky behind it was any
             // other colour a hard line showed across the whole screen.
-            sky = mix(uFog, sky, smoothstep(0.0, 0.22, vDir.y));
+            // The band is narrow at dawn: the close-up pages only see the low
+            // sky, and a wide band left it one flat fog colour with no clouds.
+            sky = mix(uFog, sky, smoothstep(0.0, mix(0.07, 0.22, uStorm), vDir.y));
             gl_FragColor = vec4(sky, 1.0);
             #include <colorspace_fragment>
           }
