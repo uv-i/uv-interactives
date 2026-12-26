@@ -801,3 +801,25 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Bloom is on for every tier with a composer** at dusk. Measured on Intel UHD,
   1425×900, dev build: 58-60 fps dusk, 60 dawn.
 - **UI**: `.frost-panel` and the dusk NavBar are storm navy instead of pure violet.
+
+## Session — Storm pass 3: brick castle, one wide camera, 3D on phones (2026-12-26, branch `storm-hero`)
+- **Castle brick texture:** `tools/castle_bricks.py` (Blender, headless) imports
+  `structures.glb`, paints a 128px brick tile (`tools/castle_brick.png`), box-projects the
+  wall's UVs in world space, re-exports the glb. It does NOT touch `UVI_Harbour.blend`.
+  **Re-run it after every fresh export of structures.glb** or the wall goes flat red:
+  `blender -b --factory-startup --python tools/castle_bricks.py`. This is the first texture
+  in any stage glb (`M_RedBrick` only).
+- **emissiveIntensity gotcha:** three's default is 1. `intensity = base + small` is FULL
+  glow. `StormMaterials` now scales the emissive *colour* for the castle instead, and sets
+  `emissiveMap = map` so the glow shows bricks. This was the cause of the "washed-out red
+  castle" at dusk.
+- **Hero camera (layout.ts):** one look at every size — same angle (`AZIMUTH`,
+  `ELEVATION` 0.5), distance `responsiveR` = clamp(104 / aspect, 78, 165). It looks ABOVE
+  the islands (`targetFromR`, `LOOK_LIFT`) so they sit below the headline. Top of page =
+  `zoomPosFromR`; scrolling pulls back 12% (`basePosFromR`). `fogPush` moves the fog out
+  for far (phone) cameras; passed to `GradedAtmosphere` and `Ocean`.
+- **Phones now get the 3D scene** (`detectQuality`: mobile → `enable3D: true`, tier `low`):
+  no post-processing, no 3D rain; `SceneBackdrop` lays the CSS `.storm-rain` over the
+  canvas for low tier at dusk. Hero is `min-h-[100svh]` on phones so the islands show.
+  `MobileBackdrop` is now only for no-WebGL / reduced-motion. NOT tested on a real phone.
+- **Placards:** background alpha 0.50 → ~0.27 in both themes.

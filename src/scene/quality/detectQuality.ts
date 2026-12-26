@@ -55,9 +55,13 @@ export function detectQuality(): QualityProfile {
     return { tier: 'low', reducedMotion, enable3D: false, maxPixelRatio: 1 };
   }
 
-  // ponytail: mobile kills WebGL entirely — too much heat, no gameplay loss
+  // Phones get the 3D world on the cheapest settings: no post-processing, no
+  // 3D rain, coarse ocean, pixel ratio 1-1.25. (Until 2026-12 phones got no
+  // WebGL at all.) ponytail: by screen width, not by GPU — a 1-second
+  // frame-time probe that drops to MobileBackdrop is the upgrade if old
+  // phones turn out to struggle.
   if (isMobile) {
-    return { tier: 'low', reducedMotion, enable3D: false, maxPixelRatio: 1 };
+    return { tier: 'low', reducedMotion, enable3D: true, maxPixelRatio: 1.25 };
   }
 
   const weak = cores <= 4 || deviceMemory <= 4 || INTEGRATED_GPU.test(gpu);

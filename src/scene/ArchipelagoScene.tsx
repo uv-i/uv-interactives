@@ -20,7 +20,7 @@ import { useReveal } from '@/scene/reveal/revealStore';
 import { useTheme } from '@/scene/theme/themeStore';
 import { THEME_GRADE } from '@/scene/theme/grade';
 import { SkyDome } from '@/scene/theme/SkyDome';
-import { ARCH_MODELS, ARCH_STAGE } from '@/scene/archipelago/layout';
+import { ARCH_MODELS, ARCH_STAGE, fogPush } from '@/scene/archipelago/layout';
 import { mergeByMaterial, cheapenMaterials } from '@/scene/archipelago/merge';
 import { LighthouseBeam } from '@/scene/LighthouseBeam';
 import { BoatBuoyancy } from '@/scene/BoatBuoyancy2';
@@ -119,7 +119,7 @@ function StaggeredGroup({
 }
 
 /** Lights + fog + exposure crossfading toward the active theme grade (cached targets). */
-function GradedAtmosphere() {
+function GradedAtmosphere({ fogPush }: { fogPush: number }) {
   const theme = useTheme((s) => s.resolved);
   const { scene, gl } = useThree();
   const amb = useRef<AmbientLight>(null);
@@ -176,8 +176,8 @@ function GradedAtmosphere() {
     if (scene.fog) {
       const f = scene.fog as Fog;
       f.color.lerp(t.fog, k);
-      f.near += (g.fog.near - f.near) * k;
-      f.far += (g.fog.far - f.far) * k;
+      f.near += (g.fog.near + fogPush - f.near) * k;
+      f.far += (g.fog.far + fogPush - f.far) * k;
     }
     gl.toneMappingExposure += (g.exposure - gl.toneMappingExposure) * k;
   });
@@ -200,6 +200,8 @@ export function ArchipelagoScene() {
   const tier = useQualityStore((s) => s.tier);
   const theme = useTheme((s) => s.resolved);
   const g = THEME_GRADE[theme];
+  const size = useThree((s) => s.size);
+  const push = fogPush(size.width, size.height);
   const segments = tier === 'high' ? 90 : tier === 'medium' ? 64 : 40;
   const boatsReady = useReveal((s) => s.stage >= ARCH_STAGE.BOATS);
 
@@ -228,7 +230,7 @@ export function ArchipelagoScene() {
   return (
     <>
       <SkyDome />
-      <GradedAtmosphere />
+      <GradedAtmosphere fogPush={push} />
 
       <Reveal3D stage={ARCH_STAGE.ISLANDS} mode="rise" rise={9}>
         <ArchModel url={ARCH_MODELS.islands} />
@@ -259,8 +261,8 @@ export function ArchipelagoScene() {
         shallow={g.ocean.shallow}
         sunColor={g.ocean.sun}
         fogColor={g.fog.color}
-        fogNear={g.fog.near}
-        fogFar={g.fog.far}
+        fogNear={g.fog.near + push}
+        fogFar={g.fog.far + push}
       />
       <Landmarks />
       <BottlePulse />

@@ -204,6 +204,12 @@ function StormMaterials() {
         : kind === 'land' ? m.color.clone().multiply(NIGHT_TINT)
         : kind === 'castle' ? m.color.clone().multiply(CASTLE_NIGHT)
         : m.color.clone();
+      // The castle's self-glow goes through its own texture, so even the
+      // glow shows bricks instead of a flat colour.
+      if (kind === 'castle' && m.map && !m.emissiveMap) {
+        m.emissiveMap = m.map;
+        m.needsUpdate = true;
+      }
       graded.current.set(m.uuid, {
         m, kind, night,
         color: m.color.clone(),
@@ -222,8 +228,10 @@ function StormMaterials() {
         g.m.emissive.copy(LAVA);
         g.m.emissiveIntensity = 0.5 + a * 1.3; // glows by day too: it is lava
       } else if (g.kind === 'castle') {
-        g.m.emissive.copy(g.emissive).lerp(CASTLE_FLOOR, a);
-        g.m.emissiveIntensity = g.emissiveI + a * 0.04;
+        // Scale the colour, not emissiveIntensity: three's default intensity is
+        // 1, so `intensity + small` meant FULL glow — a flat red that hid all
+        // shading and, later, the brick texture.
+        g.m.emissive.copy(CASTLE_FLOOR).multiplyScalar(a * 0.3);
       }
     }
   });

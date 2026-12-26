@@ -7,8 +7,8 @@ import { useQualityStore } from '@/scene/quality/qualityStore';
 import { useScrollStore } from '@/animation/scrollStore';
 import { useCameraStore } from '@/scene/cameraStore';
 import {
-  ARCH_CAMERA, ARCH_ORBIT, ROUTE_CAMERAS,
-  responsiveR, basePosFromR, zoomPosFromR,
+  ARCH_CAMERA, ROUTE_CAMERAS,
+  responsiveR, basePosFromR, zoomPosFromR, targetFromR,
 } from '@/scene/archipelago/layout';
 
 // Mouse parallax strength (world units at pointer edge).
@@ -31,7 +31,7 @@ const LOOK     = new Vector3();
  * + scroll zoom.
  *
  * Modes (priority order):
- *   zoom-in   — page-switch punch: fast lerp to ARCH_ZOOM_TARGET
+ *   zoom-in   — page-switch punch: fast lerp to the destination landmark
  *   route     — cinematic slow lerp to per-page landmark camera
  *   home      — scroll-driven zoom BASE→ZOOM + mouse parallax
  *
@@ -68,6 +68,7 @@ export function NarrativeCamera() {
     const R = responsiveR(size.width, size.height);
     DYN_BASE.set(...basePosFromR(R));
     DYN_ZOOM.set(...zoomPosFromR(R));
+    TARGET.set(...targetFromR(R));
 
     if (zoomPhase === 'in' && routeTarget && ROUTE_CAMERAS[routeTarget]) {
       // Fast punch-in toward destination landmark before page switch

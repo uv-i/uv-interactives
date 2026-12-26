@@ -21,70 +21,73 @@ export const ARCH_STAGE = {
 
 export const MAX_STAGE = ARCH_STAGE.PLACARDS;
 
+// ─── Hero camera ─────────────────────────────────────────────────────────────
+// One look at every screen size: high and wide, the whole archipelago with sea
+// around it. The camera always sits on the same ray from the islands (same
+// angle); only its distance R changes with the screen's shape.
+
+const CENTER: [number, number, number] = [2.5, 5, 0];
+const AZIMUTH = 2.0;       // radians around the islands (front, slightly left)
+const ELEVATION = 0.5;     // height gained per unit of distance (~27° looking down)
+const R_MIN = 78;          // wide screens: limited by height, so this is the floor
+const R_MAX = 165;         // tall phones: capped, or the islands sink into the fog
+const R_PER_ASPECT = 104;  // narrow screens: R = this / (width / height)
+/** How far the camera pulls back as the page scrolls through the hero. */
+const SCROLL_PULLBACK = 1.12;
+
+/** Camera distance for a viewport. 811×977 (the reference shot) → ~125. */
+export function responsiveR(width: number, height: number): number {
+  if (!width || !height) return R_MIN;
+  return Math.min(Math.max(R_PER_ASPECT / (width / height), R_MIN), R_MAX);
+}
+
+function posAt(r: number): [number, number, number] {
+  return [
+    CENTER[0] + Math.cos(AZIMUTH) * r * 0.2,
+    CENTER[1] + ELEVATION * r,
+    CENTER[2] + Math.sin(AZIMUTH) * r,
+  ];
+}
+
+/**
+ * Where the hero camera looks. Above the islands, not at them: that pushes the
+ * islands into the lower part of the screen, clear of the headline and buttons.
+ */
+const LOOK_LIFT = 0.16;    // target height gained per unit of distance
+export function targetFromR(R: number): [number, number, number] {
+  return [CENTER[0], CENTER[1] + LOOK_LIFT * R, CENTER[2]];
+}
+
+/** Camera position at the top of the page. */
+export function zoomPosFromR(R: number): [number, number, number] {
+  return posAt(R);
+}
+
+/** Camera position once the hero has scrolled away (pulled back a little). */
+export function basePosFromR(R: number): [number, number, number] {
+  return posAt(R * SCROLL_PULLBACK);
+}
+
+/**
+ * Extra fog distance for far cameras. The fog is tuned for a camera ~125 units
+ * out; a phone sits up to 165 out and would see mostly fog without this.
+ */
+export function fogPush(width: number, height: number): number {
+  return Math.max(0, responsiveR(width, height) - 125);
+}
+
 export const ARCH_ORBIT = {
-  H: 15,
-  R: 60,
-  center: [2.5, 5, 0] as [number, number, number],
+  H: posAt(R_MIN)[1],
+  R: R_MIN,
+  center: CENTER,
   fov: 52,
 };
 
 export const ARCH_CAMERA = {
-  position: [
-    ARCH_ORBIT.center[0] + Math.cos(2.0) * ARCH_ORBIT.R * 0.2,
-    ARCH_ORBIT.H,
-    ARCH_ORBIT.center[2] + Math.sin(2.0) * ARCH_ORBIT.R,
-  ] as [number, number, number],
-  target: ARCH_ORBIT.center,
+  position: posAt(R_MIN),
+  target: targetFromR(R_MIN),
   fov: ARCH_ORBIT.fov,
 };
-
-// Scroll-zoom knobs — only two, don't add more.
-const ZOOM_R_FACTOR = 0.75;
-const ZOOM_H_DELTA  = -5;
-
-export const ARCH_ZOOM_TARGET: [number, number, number] = [
-  ARCH_ORBIT.center[0] + Math.cos(2.0) * ARCH_ORBIT.R * 0.2 * ZOOM_R_FACTOR,
-  ARCH_ORBIT.H + ZOOM_H_DELTA,
-  ARCH_ORBIT.center[2] + Math.sin(2.0) * ARCH_ORBIT.R * ZOOM_R_FACTOR,
-];
-
-// ─── Responsive camera helpers ───────────────────────────────────────────────
-
-const BASE_ASPECT = 16 / 9;
-
-/** Orbit radius that keeps the island filling the viewport at any aspect ratio. */
-export function responsiveR(width: number, height: number): number {
-  if (!width || !height) return ARCH_ORBIT.R;
-  const scale = BASE_ASPECT / (width / height);
-  // ponytail: clamp — 0.7× (ultrawide) to 3× (portrait phone)
-  return ARCH_ORBIT.R * Math.min(Math.max(scale, 0.7), 3.0);
-}
-
-/** Camera height lifted above base as R grows.
- *  At desktop (R=60) H=15. At portrait phone (R=180) H=135 → ~38° downward angle.
- *  ponytail: H_LIFT=1.0. Tune lower if view feels too top-down on tablets. */
-const H_LIFT = 0.75;
-function responsiveH(R: number, baseH: number): number {
-  return baseH + Math.max(0, R - ARCH_ORBIT.R) * H_LIFT;
-}
-
-/** Hero base camera position at a given R. */
-export function basePosFromR(R: number): [number, number, number] {
-  return [
-    ARCH_ORBIT.center[0] + Math.cos(2.0) * R * 0.2,
-    responsiveH(R, ARCH_ORBIT.H),
-    ARCH_ORBIT.center[2] + Math.sin(2.0) * R,
-  ];
-}
-
-/** Scroll zoom-in position at a given R. */
-export function zoomPosFromR(R: number): [number, number, number] {
-  return [
-    ARCH_ORBIT.center[0] + Math.cos(2.0) * R * 0.2 * ZOOM_R_FACTOR,
-    responsiveH(R, ARCH_ORBIT.H + ZOOM_H_DELTA),
-    ARCH_ORBIT.center[2] + Math.sin(2.0) * R * ZOOM_R_FACTOR,
-  ];
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 
