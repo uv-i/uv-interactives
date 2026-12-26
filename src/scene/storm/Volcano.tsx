@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   Color,
@@ -14,6 +13,7 @@ import {
 import { useReveal } from '@/scene/reveal/revealStore';
 import { ARCH_STAGE } from '@/scene/archipelago/layout';
 import { storm } from '@/scene/storm/stormState';
+import { SoftGlow } from '@/scene/storm/SoftGlow';
 
 /** Crater tops, read from peaks.glb (highest vertices of Plane.007 / Plane.008). */
 const CRATERS: [number, number, number][] = [
@@ -128,16 +128,14 @@ export function Volcanoes() {
       />
       {CRATERS.map((c, i) => (
         <group key={i} position={c}>
-          {/* molten cap */}
-          <mesh scale={[1, 0.45, 1]}>
-            <sphereGeometry args={[0.75, 10, 8]} />
-            <meshBasicMaterial color="#ff7a1c" toneMapped={false} />
+          {/* molten cap: small and low, sunk into the peak */}
+          <mesh position={[0, -0.12, 0]} scale={[1, 0.35, 1]}>
+            <sphereGeometry args={[0.5, 10, 8]} />
+            <meshBasicMaterial color="#ff8a2a" toneMapped={false} />
           </mesh>
-          {/* soft glow around it */}
-          <mesh ref={(self) => { if (self) self.layers.set(2); }}>
-            <sphereGeometry args={[2.2, 12, 10]} />
-            <meshBasicMaterial color="#ff5a10" transparent opacity={0.16} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
-          </mesh>
+          {/* heat haze above the crater: two soft balls, small bright + large faint */}
+          <SoftGlow radius={1.1} color="#ff6a18" opacity={0.7} position={[0, 0.25, 0]} />
+          <SoftGlow radius={2.6} color="#ff4a0c" opacity={0.28} position={[0, 0.9, 0]} />
           <pointLight
             ref={(el) => { lights.current[i] = el; }}
             position={[0, 1.2, 0]}

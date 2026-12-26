@@ -23,6 +23,7 @@ import { ARCH_MODELS, ARCH_STAGE } from '@/scene/archipelago/layout';
 import { cheapMaterials } from '@/scene/archipelago/merge';
 import { storm } from '@/scene/storm/stormState';
 import { Volcanoes } from '@/scene/storm/Volcano';
+import { SoftGlow } from '@/scene/storm/SoftGlow';
 
 /* ── Director: storm amount + lightning ───────────────────────────────────── */
 
@@ -168,7 +169,10 @@ const SMOKE = new Color('#3a3640');
  *  is what stops the grass from popping off a dark, blue scene. */
 // setRGB = linear values, i.e. the actual multipliers: red ×0.62, green ×0.5, blue ×0.85
 const NIGHT_TINT = new Color().setRGB(0.62, 0.5, 0.85);
-/** The castle keeps its own colour and gets this glow so it never goes black. */
+/** Castle at night: darker, deeper brick red (green and blue cut more than red). */
+const CASTLE_NIGHT = new Color().setRGB(0.6, 0.42, 0.45);
+/** A trace of self-glow so the castle never goes fully black. Kept tiny:
+ *  self-glow has no shading, so any more of it erases the wall detail. */
 const CASTLE_FLOOR = new Color('#8a2a20');
 
 interface Graded {
@@ -198,7 +202,7 @@ function StormMaterials() {
       const night =
         kind === 'smoke' ? SMOKE.clone()
         : kind === 'land' ? m.color.clone().multiply(NIGHT_TINT)
-        : kind === 'castle' ? m.color.clone().multiplyScalar(0.7) // dimmed, not blued: stays red
+        : kind === 'castle' ? m.color.clone().multiply(CASTLE_NIGHT)
         : m.color.clone();
       graded.current.set(m.uuid, {
         m, kind, night,
@@ -219,7 +223,7 @@ function StormMaterials() {
         g.m.emissiveIntensity = 0.5 + a * 1.3; // glows by day too: it is lava
       } else if (g.kind === 'castle') {
         g.m.emissive.copy(g.emissive).lerp(CASTLE_FLOOR, a);
-        g.m.emissiveIntensity = g.emissiveI + a * 0.18;
+        g.m.emissiveIntensity = g.emissiveI + a * 0.04;
       }
     }
   });
@@ -246,11 +250,7 @@ function Glow({
         <sphereGeometry args={[size, 10, 8]} />
         <meshBasicMaterial color={core} toneMapped={false} />
       </mesh>
-      {/* why a halo mesh: without bloom a lamp reads as a dot. One additive sphere. */}
-      <mesh>
-        <sphereGeometry args={[size * 4.5, 12, 10]} />
-        <meshBasicMaterial color={halo} transparent opacity={0.22} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
-      </mesh>
+      <SoftGlow radius={size * 5} color={halo} opacity={0.55} />
     </group>
   );
 }
@@ -284,7 +284,7 @@ function NightLights() {
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     // two sines out of step = an uneven flicker, like flame
-    if (castle.current) castle.current.intensity = 4.5 * (0.82 + 0.18 * Math.sin(t * 6.1) * Math.sin(t * 2.7));
+    if (castle.current) castle.current.intensity = 3.2 * (0.82 + 0.18 * Math.sin(t * 6.1) * Math.sin(t * 2.7));
   });
 
   if (!ready || !isDusk) return null;
@@ -297,12 +297,15 @@ function NightLights() {
         </>
       ) : null}
 
-      {TORCHES.map((p, i) => <Glow key={i} position={p} core="#ffb347" halo="#ff7a1c" size={0.14} />)}
+      {TORCHES.map((p, i) => <Glow key={i} position={p} core="#ffc878" halo="#ff8a2c" size={0.1} />)}
       {/* ONE real light for the whole castle front, placed out in front of the
           gate so it rakes the wall. why one: every point light is paid per
           pixel on every lit surface; three torches each with a light would
           triple that for no visible gain. */}
-      <pointLight ref={castle} position={[2.4, 4.6, 5.4]} color="#ff9440" distance={15} decay={2} />
+      {/* Off to one side and warm-white, not orange: a light dead ahead in the
+          wall's own colour lit every face equally and flattened the castle
+          into a red cut-out. From the side, faces differ and the shape reads. */}
+      <pointLight ref={castle} position={[-2.6, 5.4, 6.2]} color="#ffd9a8" distance={16} decay={2} />
     </>
   );
 }

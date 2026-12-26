@@ -27,13 +27,15 @@ const BERTHS: { pos: [number, number, number]; yaw: number }[] = [
 const E = 1.5;       // sample spacing for the tilt
 const TILT = 0.45;   // how much of the wave slope the hull follows
 
-// Big ship: sails a straight line toward the lighthouse and stops offshore.
-const LIGHTHOUSE: [number, number] = [29.5, -3];
+// Big ship: sails a straight line in toward the lighthouse and stops offshore.
 // Start/stop are chosen so the ship stays between the green volcano and the
 // DEV LAB placard for the whole run at the hero camera — tune with ?cam&debug.
 const SHIP_START: [number, number] = [38, -75];
-const SHIP_STOP_SHORT = 21;   // world units from the lighthouse
-const SHIP_SPEED = 0.15;      // units/second — about 6 minutes to arrive
+// Where it drops anchor. Must stay clear of the lighthouse island (centre
+// [29.5, -3]) by more than half the ship's length (23 after scaling) — the
+// first version stopped 21 away and the bow ran through the lighthouse.
+const SHIP_END: [number, number] = [36, -42];
+const SHIP_SPEED = 0.1;       // units/second — about 5.5 minutes to arrive
 const SHIP_SCALE = 1.35;
 // ponytail: on arrival the ship holds position (reads as "at anchor"). If it
 // should loop, fade it out in the fog and restart at SHIP_START.
@@ -68,10 +70,10 @@ export function BoatBuoyancy() {
   const travelled = useRef(0);
 
   const route = useMemo(() => {
-    const dx = LIGHTHOUSE[0] - SHIP_START[0];
-    const dz = LIGHTHOUSE[1] - SHIP_START[1];
+    const dx = SHIP_END[0] - SHIP_START[0];
+    const dz = SHIP_END[1] - SHIP_START[1];
     const len = Math.hypot(dx, dz);
-    return { ux: dx / len, uz: dz / len, max: len - SHIP_STOP_SHORT, yaw: Math.atan2(dx, dz) };
+    return { ux: dx / len, uz: dz / len, max: len, yaw: Math.atan2(dx, dz) };
   }, []);
 
   useFrame((_, dt) => {
