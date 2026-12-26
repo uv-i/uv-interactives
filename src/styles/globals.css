@@ -548,3 +548,7 @@ html[data-theme='dawn'] .shell-header {
 @media (prefers-reduced-motion: reduce) {
   .cloud-pass { display: none; }
 }
+
+/* Landmark shot: the page content and the placards fade out so the shot plays clean. */
+main, .landmark-overlay { transition: opacity 220ms ease; }
+html[data-shot] main, html[data-shot] .landmark-overlay { opacity: 0 !important; }

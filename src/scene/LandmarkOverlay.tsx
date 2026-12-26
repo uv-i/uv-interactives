@@ -177,6 +177,7 @@ export function LandmarkOverlay() {
   return (
     <div
       ref={wrapperRef}
+      className="landmark-overlay"
       style={{
         position: 'fixed', inset: 0,
         zIndex: isIsland ? 20 : 50,

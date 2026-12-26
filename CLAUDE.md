@@ -1223,3 +1223,9 @@ for BODY text rejected (readability/credibility) → hand accents only.
   screenshot: watch them once by eye.
 - Capturing the canvas from page JS goes black once calm mode is on (frameloop "demand"):
   use real screenshots for anything behind content.
+- **Cut tuning (same day):** during the landmark shot the page and placards fade out
+  (`html[data-shot]`, set in `SceneBackdrop`, styled in globals.css) and come back only when
+  the new pathname arrives (2.5 s failsafe). Before this the hero headline sat over the shot
+  and flashed back over the lightning at the cut. Both accents now SEEN frame by frame
+  (dusk Home -> Dev Lab / Contact, dawn Home -> Games, 1366x768) with an on-page clock +
+  spaced screenshots; the islands leave through the top within ~0.3 s of the cut.

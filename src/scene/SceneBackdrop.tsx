@@ -20,6 +20,18 @@ export function SceneBackdrop({ className }: { className?: string }) {
   // cloud: a brief white-out over the canvas. Mounted for one second per cut,
   // so a later theme switch cannot replay it.
   const cutId = useCameraStore((s) => s.cutId);
+  // While the landmark shot plays, the page and placards step aside (globals.css).
+  const inShot = useCameraStore((s) => s.zoomPhase === 'in');
+  // They come back when the new page arrives, not when the shot ends.
+  // why: the route switch lands a few frames after the cut, and the old page
+  // flashed back over the lightning in between.
+  useEffect(() => {
+    const el = document.documentElement;
+    if (inShot) { el.setAttribute('data-shot', ''); return; }
+    const id = setTimeout(() => el.removeAttribute('data-shot'), 2500); // failsafe: navigation never landed
+    return () => clearTimeout(id);
+  }, [inShot]);
+  useEffect(() => { document.documentElement.removeAttribute('data-shot'); }, [pathname]);
   const [pass, setPass] = useState(0);
   useEffect(() => {
     if (!cutId) return;
