@@ -11,12 +11,18 @@ type ZoomPhase = 'idle' | 'in';
  */
 export const openWater = { amount: 0 };
 
+/** How long the landmark shot (dock, lighthouse, beach) holds before the page switches, ms. */
+export const SHOT_MS = 700;
+
 interface CameraStore {
   routeTarget: string | null;
   zoomPhase: ZoomPhase;
   /** true while only calm sea is on screen: the canvas renders smaller and slower */
   calm: boolean;
   setCalm: (calm: boolean) => void;
+  /** Counts the cuts from a landmark shot to a page. The lightning (dusk) and
+   *  the cloud pass (dawn) fire when it changes. */
+  cutId: number;
   setRouteTarget: (route: string) => void;
   clearRouteTarget: () => void;
   startZoomIn: () => void;
@@ -27,9 +33,10 @@ export const useCameraStore = create<CameraStore>((set) => ({
   routeTarget: null,
   zoomPhase: 'idle',
   calm: false,
+  cutId: 0,
   setCalm: (calm) => set({ calm }),
   setRouteTarget: (route) => set({ routeTarget: route }),
   clearRouteTarget: () => set({ routeTarget: null, zoomPhase: 'idle' }),
   startZoomIn: () => set({ zoomPhase: 'in' }),
-  endZoom: () => set({ zoomPhase: 'idle' }),
+  endZoom: () => set((s) => ({ zoomPhase: 'idle', cutId: s.cutId + 1 })),
 }));

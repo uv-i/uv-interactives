@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useCameraStore } from '@/scene/cameraStore';
 import { usePathname } from 'next/navigation';
 import { useQuality } from '@/shared/providers/QualityProvider';
 import { useIslandStore } from '@/scene/islandStore';
@@ -14,6 +16,17 @@ export function SceneBackdrop({ className }: { className?: string }) {
   const isDusk = useTheme((s) => s.resolved === 'dusk');
   const isIsland = useIslandStore((s) => s.isIsland);
   const pathname = usePathname();
+  // Dawn: on a cut from a landmark shot to a page the drone passes through a
+  // cloud: a brief white-out over the canvas. Mounted for one second per cut,
+  // so a later theme switch cannot replay it.
+  const cutId = useCameraStore((s) => s.cutId);
+  const [pass, setPass] = useState(0);
+  useEffect(() => {
+    if (!cutId) return;
+    setPass(cutId);
+    const id = setTimeout(() => setPass(0), 1000);
+    return () => clearTimeout(id);
+  }, [cutId]);
 
   // Tutorial reading pages (/lab/<topic>...) are flat + fast: no WebGL, no mobile
   // fallback. /lab itself keeps the 3D backdrop (lighthouse camera). Body carries
@@ -31,6 +44,7 @@ export function SceneBackdrop({ className }: { className?: string }) {
       <SceneCanvas />
       {/* low tier (phones) has no 3D rain or window drops — CSS rain stands in */}
       {tier === 'low' && isDusk ? <div className="storm-rain pointer-events-none" /> : null}
+      {pass && !isDusk ? <div key={pass} className="cloud-pass" /> : null}
     </div>
   );
 }

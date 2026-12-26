@@ -6,10 +6,10 @@ import { useLandmarkStore, type ScreenPin } from '@/scene/landmarkStore';
 import { useIslandStore } from '@/scene/islandStore';
 import { useTheme } from '@/shared/state/themeStore';
 import { useReveal } from '@/scene/reveal/revealStore';
-import { useCameraStore } from '@/scene/cameraStore';
+import { useCameraStore, SHOT_MS } from '@/scene/cameraStore';
 import { ARCH_STAGE } from '@/scene/archipelago/layout';
 
-const ZOOM_DELAY = 480;
+const ZOOM_DELAY = SHOT_MS;
 const CARD_W = 148; // intrinsic card width
 
 // ponytail: zoom (not transform:scale) so DOM box shrinks too → correct translate + tighter gaps

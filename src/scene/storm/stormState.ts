@@ -11,6 +11,8 @@ export const storm = {
   amount: 0,
   /** Lightning brightness, 0..1. Decays within ~0.5s of a strike. */
   flash: 0,
+  /** 1 right after a cut to a page, decaying over ~1.5s: a sheet of rain runs down the glass. */
+  wash: 0,
 };
 
 /** Extra wave height at full storm. Ocean.tsx (GLSL) and BoatBuoyancy2.tsx (JS)

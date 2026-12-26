@@ -529,3 +529,22 @@ html[data-theme='dawn'] .shell-header {
   background-color: rgba(247, 244, 237, 0.7) !important;
   border-color: rgba(20, 16, 44, 0.1) !important;
 }
+
+/* Dawn page cut: the drone passes through a cloud (SceneBackdrop mounts this
+   for one second after a landmark shot). */
+.cloud-pass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 60%, rgba(255, 250, 242, 0.97) 0%, rgba(255, 244, 230, 0.92) 55%, rgba(255, 236, 214, 0.8) 100%);
+  opacity: 0;
+  animation: cloud-pass 900ms ease-out both;
+}
+@keyframes cloud-pass {
+  0%   { opacity: 0; }
+  25%  { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cloud-pass { display: none; }
+}

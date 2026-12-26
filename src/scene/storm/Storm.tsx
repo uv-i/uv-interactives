@@ -1,6 +1,6 @@
 'use client';
 
-import { openWater } from '@/scene/cameraStore';
+import { openWater, useCameraStore } from '@/scene/cameraStore';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
@@ -41,9 +41,20 @@ function StormDirector() {
   const light = useRef<AmbientLight>(null);
   const since = useRef(0); // seconds since the last strike
   const next = useRef(5);  // first strike comes early so a visitor sees one
+  const lastCut = useRef(useCameraStore.getState().cutId);
 
   useFrame((_, dt) => {
     storm.amount += ((isDusk ? 1 : 0) - storm.amount) * Math.min(1, dt * 1.8);
+
+    // A cut from a landmark shot to a page: lightning strikes on the cut and a
+    // sheet of rain runs down the glass (WindowDrops reads storm.wash).
+    const cutId = useCameraStore.getState().cutId;
+    if (cutId !== lastCut.current) {
+      lastCut.current = cutId;
+      if (isDusk) { since.current = 0; storm.wash = 1; }
+    }
+    storm.wash *= Math.exp(-dt * 1.6);
+    if (storm.wash < 0.004) storm.wash = 0;
 
     let flash = 0;
     if (isDusk) {

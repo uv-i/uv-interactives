@@ -104,8 +104,9 @@ export function WindowDrops() {
   const effect = useMemo(() => new WindowDropsEffect(), []);
   useFrame((_, dt) => {
     // behind page content the drops are only noise: nearly gone on open water
-    effect.uniforms.get('uAmount')!.value = storm.amount * (1 - 0.85 * openWater.amount);
-    effect.uniforms.get('uTime')!.value += dt;
+    // ...except during the wash after a cut, when they run down fast and heavy
+    effect.uniforms.get('uAmount')!.value = storm.amount * Math.max(1 - 0.85 * openWater.amount, storm.wash);
+    effect.uniforms.get('uTime')!.value += dt * (1 + 5 * storm.wash);
   });
   return <primitive object={effect} dispose={null} />;
 }

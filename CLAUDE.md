@@ -1205,3 +1205,21 @@ for BODY text rejected (readability/credibility) → hand accents only.
   `header.fixed nav` is now `nav[aria-label='Mobile']`: the bare selector also matched the
   desktop links and drew a cream box behind them.
 - Checked mid-scroll: dawn 1000x760 (30/50/70/85%), dusk 1366x768 and 375x812 (50%).
+
+## Session — Page cut: landmark shot, tilt to water, lightning / cloud pass (2026-12-26, branch `storm-hero`)
+- **Sequence from Home (placard or menu click):** landmark shot for `SHOT_MS` (700, in
+  `cameraStore.ts`; NavBar and LandmarkOverlay both use it) -> `endZoom()` (bumps `cutId`)
+  + `router.push` -> the look drops to the water in front of the drone (`LERP_TILT`) while
+  it drifts out to the shared open-water spot (`LERP_DRIFT`) -> the page rises 36px over
+  0.5 s (`app/PageTransition.tsx`).
+- **Accent on `cutId` change:** dusk = lightning strike + `storm.wash` (WindowDrops run
+  fast and heavy for ~1.5 s), in `StormDirector`. Dawn = `.cloud-pass` white-out div over
+  the canvas, mounted by `SceneBackdrop` for one second per cut (so a theme switch cannot
+  replay it).
+- Inner page -> inner page: no cut, no camera move. Deep link: starts on open water.
+  Browser back/forward from Home to an inner page: tilt to water, no landmark shot, no accent.
+- Verified by timing log only (click 206 ms, cloud pass on 923, off 1927, landed on
+  /contact). The white-out and the lightning frames themselves were NOT seen in a
+  screenshot: watch them once by eye.
+- Capturing the canvas from page JS goes black once calm mode is on (frameloop "demand"):
+  use real screenshots for anything behind content.

@@ -11,7 +11,7 @@ import { Container } from '@/shared/ui/Container';
 import { studioConfig } from '@/content/data/config';
 import { useTheme } from '@/shared/state/themeStore';
 import { useMagnetic } from '@/shared/hooks/useMagnetic';
-import { useCameraStore } from '@/scene/cameraStore';
+import { useCameraStore, SHOT_MS } from '@/scene/cameraStore';
 
 const ROUTED_LINKS = [
   { href: '/lab',     label: 'Dev Lab' },
@@ -19,7 +19,7 @@ const ROUTED_LINKS = [
   { href: '/contact', label: 'Contact' },
 ];
 
-const ZOOM_DELAY = 480; // ms — matches punch-in animation (~500ms to feel settled)
+const ZOOM_DELAY = SHOT_MS; // the landmark shot holds this long, then the page switches
 
 function MagneticLink({ href, label, active }: { href: string; label: string; active: boolean }) {
   const ref = useMagnetic(0.28);

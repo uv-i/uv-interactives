@@ -16,7 +16,8 @@ const PARALLAX_X = 10;
 const PARALLAX_Y = 7.5;
 // Lerp speeds
 const LERP_HOME   = 0.1;
-const LERP_ROUTE  = 0.05;  // landmark shot -> open water, after a page switch
+const LERP_TILT   = 0.1;   // after a page switch: the look drops to the water fast...
+const LERP_DRIFT  = 0.03;  // ...while the drone drifts out to the shared open-water spot
 const LERP_ZOOM   = 0.12;  // fast punch-in before page switch
 const LERP_ARRIVE = 0.035; // the push-in from open water when coming back to Home
 const ARRIVE_TIME = 2.5;   // seconds the push-in runs before scroll takes over
@@ -133,8 +134,11 @@ export function NarrativeCamera() {
       // between them does not move the camera at all.
       want = 1;
       wasRoute.current = true;
-      pos.current.lerp(DYN_FAR, LERP_ROUTE);
-      lookAt.current.lerp(waterLook(WATER, DYN_FAR), LERP_ROUTE);
+      // The look follows the drone's own position, so coming off a landmark
+      // shot it tilts straight down to the water in front of it, and the
+      // islands never sweep through the frame on the way out.
+      pos.current.lerp(DYN_FAR, LERP_DRIFT);
+      lookAt.current.lerp(waterLook(WATER, pos.current), LERP_TILT);
     } else {
       // Home. Back from an inner page: a slow push-in from the open water.
       if (wasRoute.current) { wasRoute.current = false; arrive.current = still ? 0 : ARRIVE_TIME; }
