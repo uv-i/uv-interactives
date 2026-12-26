@@ -51,6 +51,7 @@ const frag = /* glsl */`
     float alpha     = lenFade * edgeFade * oceanFade * nearFade * uOpacity;
     if (alpha < 0.002) discard;
     gl_FragColor = vec4(uColor, alpha);
+    #include <colorspace_fragment>
   }
 `;
 

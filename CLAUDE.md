@@ -922,3 +922,20 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Checked 2026-12-26 (in-app browser): dawn desktop home + /games, dawn and dusk at
   375x812 — all 60 fps, boats afloat. Known, not fixed: on a phone at dawn the sky/fog fills
   the upper half as a flat orange block and the orange hero button text is hard to read on it.
+
+## Session — Dawn pass + low-tier colour fix (2026-12-26, branch `storm-hero`)
+- **Low tier (phones) showed different colours from desktop — root cause:** custom
+  ShaderMaterials wrote linear colour straight to the screen. Tiers with the effect composer
+  got the conversion from the composer's last pass; the low tier (no composer) did not, so
+  the sky/sea were too dark and too saturated (the "orange block" at dawn, the very dark
+  phone dusk). Fix: `#include <colorspace_fragment>` after the final `gl_FragColor` in
+  Ocean, SkyDome (both shaders) and LighthouseBeam. RULE: every new ShaderMaterial that
+  draws to the screen ends with that include. Not yet added to the small additive shaders
+  (rain, spray, smoke, SoftGlow) — they are slightly dimmer on the low tier.
+- `GradedAtmosphere`: on the low tier only, renderer tone mapping = ACES at dusk, none at
+  dawn, to match what the composer tiers show.
+- **Dawn ghost buttons were orange on peach:** the dawn rule `[class*='text-gold']` also
+  matches `hover:text-gold`. Ghost buttons now carry `.btn-ghost`; dawn styles them as dark
+  ink on a cream glass pill (globals.css).
+- Checked at dawn: 1920x1080, 1366x768, 768x1024, 375x812 (emulated). Dawn theme concept
+  ideas were offered to the owner; none built yet.

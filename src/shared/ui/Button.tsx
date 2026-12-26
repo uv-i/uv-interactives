@@ -9,7 +9,7 @@ const base =
 
 const variants: Record<Variant, string> = {
   primary: 'bg-gold text-ink shadow-glow',
-  ghost: 'border border-white/15 text-pearl hover:border-gold hover:text-gold',
+  ghost: 'btn-ghost border border-white/15 text-pearl hover:border-gold hover:text-gold',
 };
 
 interface CommonProps {

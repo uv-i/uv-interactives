@@ -314,6 +314,23 @@ html[data-theme='dawn'] [class*='text-gold'] {
   color: #c47500;
 }
 
+/* Ghost buttons on dawn: dark ink on a cream glass pill.
+   why: the rule above matches "hover:text-gold" too, which turned every ghost
+   button orange — unreadable over the peach dawn sky. */
+html[data-theme='dawn'] a.btn-ghost,
+html[data-theme='dawn'] button.btn-ghost {
+  color: rgb(41 36 63);
+  background-color: rgba(250, 244, 230, 0.6);
+  border-color: rgba(41, 36, 63, 0.22);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+html[data-theme='dawn'] a.btn-ghost:hover,
+html[data-theme='dawn'] button.btn-ghost:hover {
+  color: #8a4f00;
+  border-color: #c47500;
+}
+
 /* Navbar flips light on dawn — scoped to fixed nav header only */
 html[data-theme='dawn'] header.fixed {
   background-color: rgba(247, 244, 237, 0.65) !important;

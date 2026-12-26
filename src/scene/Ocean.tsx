@@ -266,6 +266,10 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   col = mix(col, uFogColor, fogT);
 
   gl_FragColor = vec4(col, 1.0);
+  // Convert to the output colour space. Without this the colours were only right
+  // on tiers with the effect composer (it converts at the end); on the low tier
+  // they went to the screen unconverted: too dark and too saturated.
+  #include <colorspace_fragment>
 }
 `;
 

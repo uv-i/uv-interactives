@@ -68,6 +68,7 @@ export function SkyDome() {
               sky += vec3(0.5, 0.58, 0.85) * uFlash * uStorm * (0.18 + 0.6 * n * n);
             }
             gl_FragColor = vec4(sky, 1.0);
+            #include <colorspace_fragment>
           }
         `,
       }),
@@ -99,6 +100,7 @@ export function SkyDome() {
             float glow = smoothstep(0.5, 0.0, d);
             vec3 c = mix(uGlow, uCore, core);
             gl_FragColor = vec4(c, glow);
+            #include <colorspace_fragment>
           }
         `,
       }),

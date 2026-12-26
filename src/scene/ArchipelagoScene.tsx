@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import {
+  ACESFilmicToneMapping,
   Color,
+  NoToneMapping,
   Vector3,
   type AmbientLight,
   type DirectionalLight,
@@ -122,6 +124,7 @@ function StaggeredGroup({
 /** Lights + fog + exposure crossfading toward the active theme grade (cached targets). */
 function GradedAtmosphere({ fogPush }: { fogPush: number }) {
   const theme = useTheme((s) => s.resolved);
+  const lowTier = useQualityStore((s) => s.tier === 'low');
   const { scene, gl } = useThree();
   const amb = useRef<AmbientLight>(null);
   const hemi = useRef<HemisphereLight>(null);
@@ -181,6 +184,12 @@ function GradedAtmosphere({ fogPush }: { fogPush: number }) {
       f.far += (g.fog.far + fogPush - f.far) * k;
     }
     gl.toneMappingExposure += (g.exposure - gl.toneMappingExposure) * k;
+    // Low tier has no effect composer, so the renderer's own tone mapping is
+    // live there. Make it match what the composer tiers show: ACES at dusk,
+    // none at dawn. why: with ACES on, dawn on phones came out as a hard
+    // orange band over a near-black sea — a different picture from desktop.
+    // Not touched on other tiers: the composer owns tone mapping there.
+    if (lowTier) gl.toneMapping = theme === 'dawn' ? NoToneMapping : ACESFilmicToneMapping;
   });
 
   const d = THEME_GRADE.dusk;
