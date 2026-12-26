@@ -1089,3 +1089,20 @@ for BODY text rejected (readability/credibility) → hand accents only.
   per ripple, gone under 5) and their phase jitter is 4.5 units (was 2.5).
 - Checked: phone + tablet, Games / Dev Lab / Contact, both themes; hero phone, tablet,
   1366x768, 1920x1080 (60 fps dusk).
+
+## Session — More sea toward the top, sun/moon lifted off the water; production build measured (2026-12-26, branch `storm-hero`)
+- **Ocean.tsx horizon fog:** the sea keeps its colour further out than the land's fog
+  (`uFogNear * 1.3`, `uFogFar * 1.45`, ocean shader only) and the haze band at the horizon
+  is narrower (`abs(V.y)` 0.1, was 0.18). The sea used to fade out half way up the screen;
+  it now runs up behind the headline. `skyline` ends 0.035 rad below the disc's foot, so
+  the disc stands clear of the water.
+- **layout.ts `discElevation`:** wide screens +0.068 above the far sea edge (more and the
+  nav bar covers the disc at 1366x768). Tall/squarish: `DISC_SCREEN_Y` 0.27 (tablet,
+  square), `DISC_SCREEN_Y_PHONE` 0.35 (hero buttons end at 28% on phones).
+- **Production build** (`next build` + `next start`, Intel UHD): 60 fps at 375x812,
+  768x1024, 1366x768, 1920x1080 in both themes on the hero; /games 1920x1080 dusk 57.
+  Build check without stopping the dev server: `git worktree add --detach ../uv-i-buildcheck`,
+  junction `node_modules` into it, build there; REMOVE THE JUNCTION (`cmd /c rmdir`) before
+  `git worktree remove --force`, or it deletes the real node_modules.
+- /_vercel/insights and /_vercel/speed-insights scripts 404 on a local production server:
+  expected, they exist only on Vercel.

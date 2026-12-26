@@ -133,14 +133,20 @@ const SEA_EDGE = 750;
  * so the disc goes to a fixed height on SCREEN instead, just under the buttons.
  * `pitch` is the camera's own look angle (negative = looking down).
  */
-const DISC_SCREEN_Y = 0.37;   // tall screens: this far down the screen (0 = top)
+// tall screens: this far down the screen (0 = top). Phones: the buttons end at
+// 28% so the disc cannot go higher. Tablets and squarish windows: buttons end
+// at about 19%, so the disc sits higher and more sea shows under it.
+const DISC_SCREEN_Y_PHONE = 0.35;
+const DISC_SCREEN_Y = 0.27;
 // Squarish windows count as tall too: since lookLift tilts the camera down for
 // them, their real horizon is up behind the nav bar.
 const DISC_TALL_FROM = 1.35;
 export function discElevation(camY: number, pitch: number, width: number, height: number): number {
-  const horizon = -Math.atan(camY / SEA_EDGE) + 0.062;
+  const horizon = -Math.atan(camY / SEA_EDGE) + 0.068;   // more than this and the nav bar covers the disc at 1366x768
   if (!width || !height || width >= height * DISC_TALL_FROM) return horizon;
-  const onScreen = pitch + Math.atan((1 - 2 * DISC_SCREEN_Y) * Math.tan((ARCH_FOV * Math.PI) / 360));
+  const phone = Math.min(1, Math.max(0, (0.75 - width / height) / 0.25));   // 1 at 1:2, 0 from 3:4 up
+  const sy = DISC_SCREEN_Y + (DISC_SCREEN_Y_PHONE - DISC_SCREEN_Y) * phone;
+  const onScreen = pitch + Math.atan((1 - 2 * sy) * Math.tan((ARCH_FOV * Math.PI) / 360));
   const t = Math.min(1, (DISC_TALL_FROM - width / height) / 0.25);   // blends in between 1.35:1 and 1.1:1
   return horizon + (Math.min(onScreen, horizon) - horizon) * t;
 }
