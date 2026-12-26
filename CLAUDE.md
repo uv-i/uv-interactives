@@ -963,3 +963,8 @@ for BODY text rejected (readability/credibility) → hand accents only.
   falls on open water, not under the placards. The SkyDome cloud bank now sits on whichever
   side is away from the sun (`-d.x * sign(sd.x)`). On portrait phones the sun disc is
   off-screen to the left.
+- **Hard line across the top of the hero (the horizon):** the far sea fades to the FOG
+  colour, but the sky behind it was the sky gradient (already part-way to `skyTop`), so the
+  sea's far edge showed as a line at every screen size. SkyDome now takes `uFog` and blends
+  the sky into the fog colour at and below the horizon (`smoothstep(0.0, 0.22, vDir.y)`).
+  RULE: if fog colour or sky colours change, the horizon still matches because of this blend.

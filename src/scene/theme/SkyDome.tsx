@@ -38,6 +38,7 @@ export function SkyDome() {
           uFlash: { value: 0 },
           uTime: { value: 0 },
           uSunDir: { value: new Vector3(0, 0.1, -1) },
+          uFog: { value: new Color(THEME_GRADE.dusk.fog.color) },
         },
         vertexShader: /* glsl */ `
           varying vec3 vDir;
@@ -49,7 +50,7 @@ export function SkyDome() {
         fragmentShader: /* glsl */ `
           varying vec3 vDir;
           uniform vec3 uTop; uniform vec3 uBottom;
-          uniform float uStorm; uniform float uFlash; uniform float uTime; uniform vec3 uSunDir;
+          uniform float uStorm; uniform float uFlash; uniform float uTime; uniform vec3 uSunDir; uniform vec3 uFog;
           float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
           float vnoise(vec2 p){
             vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -93,6 +94,10 @@ export function SkyDome() {
               // horizon haze
               sky = mix(sky, vec3(1.0, 0.9, 0.8), (1.0 - smoothstep(0.0, 0.2, abs(d.y))) * 0.3 * calm);
             }
+            // At and below the horizon the sky IS the fog colour. why: the far
+            // sea fades to the fog colour, and where the sky behind it was any
+            // other colour a hard line showed across the whole screen.
+            sky = mix(uFog, sky, smoothstep(0.0, 0.22, vDir.y));
             gl_FragColor = vec4(sky, 1.0);
             #include <colorspace_fragment>
           }
@@ -139,6 +144,7 @@ export function SkyDome() {
     return {
       top: new Color(g.skyTop),
       bottom: new Color(g.skyBottom),
+      fog: new Color(g.fog.color),
       core: new Color(g.bodyColor),
       glow: new Color(g.bodyGlow),
       dir: new Vector3(...g.bodyDir).normalize().multiplyScalar(BODY_DIST),
@@ -157,6 +163,7 @@ export function SkyDome() {
     domeMat.uniforms.uTime.value += dt;
     (domeMat.uniforms.uTop.value as Color).lerp(t.top, k);
     (domeMat.uniforms.uBottom.value as Color).lerp(t.bottom, k);
+    (domeMat.uniforms.uFog.value as Color).lerp(t.fog, k);
     (bodyMat.uniforms.uCore.value as Color).lerp(t.core, k);
     (bodyMat.uniforms.uGlow.value as Color).lerp(t.glow, k);
     (domeMat.uniforms.uSunDir.value as Vector3).copy(t.dir).normalize();
