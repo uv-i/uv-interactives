@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { studioConfig } from '@/content/data/config';
-import { TOPICS, getAllPosts, getPostsByTopic, type LearnTopic } from '@/features/learn/learn';
+import { TOPICS, getAllPosts, getPostsByTopic, getSeriesList, type LearnTopic } from '@/features/learn/learn';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = studioConfig.siteUrl;
@@ -30,5 +30,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.8,
   }));
 
-  return [...staticEntries, ...topicEntries, ...postEntries];
+  const seriesEntries: MetadataRoute.Sitemap = getSeriesList().map((s) => ({
+    url: `${base}/lab/${s.topic}/${s.series}`,
+    lastModified: now,
+    changeFrequency: 'weekly',
+    priority: 0.8,
+  }));
+
+  return [...staticEntries, ...topicEntries, ...seriesEntries, ...postEntries];
 }

@@ -6,9 +6,11 @@ import { clsx } from 'clsx';
 export interface TocHeading {
   id: string;
   text: string;
+  /** 2 for `##`, 3 for `###`. */
+  depth: 2 | 3;
 }
 
-/** "On this page" — sticky section list with scroll-spy (lg+ only). */
+/** "On this page" — sticky two-level section list with scroll-spy (lg+ only). */
 export function PageToc({ headings }: { headings: TocHeading[] }) {
   const [active, setActive] = useState<string | null>(null);
 
@@ -40,7 +42,8 @@ export function PageToc({ headings }: { headings: TocHeading[] }) {
             <a
               href={`#${h.id}`}
               className={clsx(
-                '-ml-px block border-l-2 py-0.5 pl-3 transition-colors',
+                '-ml-px block border-l-2 py-0.5 transition-colors',
+                h.depth === 3 ? 'pl-6' : 'pl-3',
                 active === h.id
                   ? 'border-gold font-semibold text-gold'
                   : 'border-white/10 text-pearl/55 hover:text-pearl',

@@ -449,6 +449,8 @@ html[data-theme='dawn'] .instructor-notes-body li { color: #185fa5; }
   background: rgb(var(--c-pearl) / 0.03);
   border: 1px solid rgb(var(--c-pearl) / 0.1);
 }
+/* On a phone the drawing scrolls sideways instead of shrinking (each svg sets its own min-width). */
+.learn-diagram { overflow-x: auto; }
 .learn-diagram svg { width: 100%; height: auto; display: block; }
 
 /* Notebook checklist — GFM task lists get hand-drawn checkboxes */

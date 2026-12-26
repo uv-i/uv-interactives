@@ -72,7 +72,9 @@ export default async function LabTopicPage(
           {[...series.entries()].map(([name, chapters]) => (
             <div key={name}>
               <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest text-gold">
-                Series — {name.replace(/-/g, ' ')}
+                <Link href={`/lab/${topic}/${name}`} className="hover:underline">
+                  Series — {chapters.find((m) => m.seriesTitle)?.seriesTitle ?? name.replace(/-/g, ' ')} →
+                </Link>
               </h2>
               <div className="space-y-1">
                 {chapters

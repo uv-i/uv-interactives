@@ -19,6 +19,7 @@ export const TOPICS = {
   csharp: { label: 'C#',     blurb: 'Language fundamentals to patterns — taught through games.' },
   uefn:   { label: 'UEFN',   blurb: 'Unreal Editor for Fortnite — islands and devices.' },
   verse:  { label: 'Verse',  blurb: 'Fortnite’s Verse language, from zero.' },
+  unreal: { label: 'Unreal Engine', blurb: 'C++ and Blueprint, multiplayer first — built one playable step at a time.' },
   // Future product line: maths, science, english, java, typescript, system-design, dsa.
 } as const;
 
@@ -37,10 +38,25 @@ export interface LearnMeta {
   part?: number;
   level?: 'beginner' | 'intermediate' | 'advanced';
   unityVersion?: string;
+  /** Version of the topic's engine or language, e.g. '5.9'. Shown as "<topic label> 5.9". */
+  engineVersion?: string;
+  /** Banner image path under /public, e.g. '/learn/cry-tiger/u1-hero.jpg'. */
+  hero?: string;
+  /** Series landing page copy — set once, on chapter 0. */
+  seriesDescription?: string;
+  /** "Before you begin" list for the series landing page — set once, on chapter 0. */
+  prereqs?: string[];
   /** GitHub repo of the paired teaching package. */
   packageRepo?: string;
   updated: string; // ISO date
   draft?: boolean;
+}
+
+/** "Unreal Engine 5.9" / "Unity 6000.0+" — one label for the header, sidebar and landing. */
+export function versionLabel(m: LearnMeta): string | undefined {
+  if (m.engineVersion) return `${TOPICS[m.topic].label} ${m.engineVersion}`;
+  if (m.unityVersion) return `Unity ${m.unityVersion}`;
+  return undefined;
 }
 
 export interface LearnPost {
@@ -72,6 +88,10 @@ function readPost(topic: LearnTopic, relFile: string): LearnPost {
       part: typeof data.part === 'number' ? data.part : undefined,
       level: data.level,
       unityVersion: data.unityVersion ? String(data.unityVersion) : undefined,
+      engineVersion: data.engineVersion ? String(data.engineVersion) : undefined,
+      hero: data.hero ? String(data.hero) : undefined,
+      seriesDescription: data.seriesDescription ? String(data.seriesDescription) : undefined,
+      prereqs: Array.isArray(data.prereqs) ? data.prereqs.map(String) : undefined,
       packageRepo: data.packageRepo ? String(data.packageRepo) : undefined,
       updated: String(data.updated ?? new Date().toISOString().slice(0, 10)),
       draft: data.draft === true,
@@ -169,6 +189,39 @@ export function getSeriesList(): SeriesInfo[] {
       chapterRefs: sorted.map((m) => ({ part: m.part ?? 0, slug: m.slug, title: m.title })),
     };
   });
+}
+
+/** Chapters of one series in part order. Empty if the id is not a series in this topic. */
+export function getSeriesChapters(topic: LearnTopic, series: string): LearnMeta[] {
+  return getPostsByTopic(topic)
+    .filter((m) => m.series === series)
+    .sort((a, b) => (a.part ?? 0) - (b.part ?? 0));
+}
+
+export function seriesTitleOf(chapters: LearnMeta[]): string {
+  return chapters.find((m) => m.seriesTitle)?.seriesTitle
+    ?? chapters[0]?.series?.replace(/-/g, ' ') ?? '';
+}
+
+export interface SeriesNode {
+  series: string;
+  title: string;
+  chapters: { part: number; slug: string; title: string }[];
+}
+
+/** Every series in a topic with its chapters — the sidebar tree. */
+export function getTopicTree(topic: LearnTopic): SeriesNode[] {
+  const ids = [...new Set(getPostsByTopic(topic).map((m) => m.series).filter((s): s is string => !!s))];
+  return ids
+    .map((series) => {
+      const chapters = getSeriesChapters(topic, series);
+      return {
+        series,
+        title: seriesTitleOf(chapters),
+        chapters: chapters.map((m) => ({ part: m.part ?? 0, slug: m.slug, title: m.title })),
+      };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /** Prev/next chapter within the same series (by part order). */

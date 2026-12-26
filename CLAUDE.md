@@ -695,3 +695,46 @@ for BODY text rejected (readability/credibility) → hand accents only.
   trying to add the gotcha bullets above — see the strengthened warning at the top
   of this section. Recovered via `git show HEAD:CLAUDE.md` + a single Python
   read-modify-write script rather than piecemeal Edit calls.
+
+## Session — Learn shell upgrades, Epic-docs parity (2026-12-25, branch `learn-shell-upgrades`)
+- **Series landing page:** `/lab/<topic>/<series-id>` — same `[slug]` route as chapters; a
+  chapter slug wins on collision. `features/learn/SeriesLanding.tsx` (server) +
+  `SeriesProgress.tsx` (client: Start/Continue button, ticked chapter cards). Copy comes
+  from chapter 0 frontmatter; there is still no series metadata file.
+- **New optional frontmatter:** `engineVersion` (shown as "<topic label> 5.9"; `unityVersion`
+  still works), `hero` (banner image under /public; chapter page + landing page),
+  `seriesDescription` and `prereqs` (YAML list → "Before you begin"), both on chapter 0 only.
+- **New topic:** `unreal` in `TOPICS` (no content yet → no page until a chapter exists).
+- **ShellSidebar:** now a topic-wide tree (every series, collapsible, current one open),
+  "Filter by title" box, version label. Below xl: progress bar + native `<details>` drawer
+  holding the same tree. The small-screen block is `lg:col-span-2` so it cannot take the
+  article's grid column.
+- **PageToc:** two levels (`##` and `###`). `extractHeadings` strips fenced code first and
+  mirrors rehype-slug exactly: each space → hyphen ("A — B" → `a--b`), `_` kept, repeated
+  headings get `-1`, `-2`. Checked in the browser: every TOC link resolved to an element.
+- **New MDX components** (string props only): `<Callout type="note|tip|warning" title?>`,
+  `<Figure src alt caption? mark?>` — `mark="x,y,w,h"` in percent outlines what to look at,
+  `;` separates several boxes.
+- **Breadcrumb** now includes the series (md+). Sitemap lists series pages.
+- Existing series have no `seriesDescription`, so their landing pages show chapter 0's
+  description ("Chapter 0 — …"). Add the field to each chapter 0.
+
+## Session — Diagram layout fix + DiagramLint (2026-12-26, branch `learn-shell-upgrades`)
+- **Bug:** `StateDiagram` drew every transition label on one fixed row and every box at a
+  fixed 124 wide, so 5 states overlapped (castle-defense-03). `CycleDiagram` had the same
+  fixed-size flaw (castle-defense-09: six boxes of text on top of each other). `TreeDiagram`
+  silently dropped leaf sublabels (ember-hollow-03 thresholds were never shown).
+- **Fix (mdx-components.tsx):** nothing is a fixed size any more. Box widths and viewBox
+  width come from text-width estimates (`monoW`/`sansW`/`handW`, rounded up from measured
+  Chrome values). `StateDiagram`: arrows that pass over each other get separate lanes,
+  square-cornered routes on fixed per-lane columns, states spread until every label has a
+  slot clear of other arrows. `CycleDiagram`: folds into two rows (out along the top, back
+  underneath) when one row would exceed 720. `TreeDiagram`: leaves show `label|sub`.
+  Each svg sets `minWidth = width * 0.85`; `.learn-diagram` scrolls sideways on phones.
+- **Prevention — `features/learn/DiagramLint.tsx`:** dev-only, mounted on the chapter page.
+  Measures real glyph boxes in the browser and flags text-on-text, text outside the
+  drawing, text wider than its box, box-on-box, and a line drawn through text. Red outline
+  + console.error + `<html data-diagram-issues>`. RULE: after adding or editing any
+  diagram, open the chapter in `npm run dev` and check the console is free of
+  `[DiagramLint]`. It does not run in the production build (no browser test runner here).
+- Verified 2026-12-26: all 13 diagram pages report zero issues at 1400px and 375px.
