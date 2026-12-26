@@ -57,18 +57,19 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
   // must look right without it.
   dusk: {
     skyTop: '#060a18',
-    skyBottom: '#1b2542',
+    skyBottom: '#222e52',
     bodyDir: [40, 12, -100],     // moon, hazy behind cloud
     bodyColor: '#aeb9dc',
     bodyGlow: '#4a5a8c',
     bodySize: 9,
-    fog: { color: '#18213c', near: 40, far: 210 },
-    ambient: { color: '#7084c0', intensity: 0.05 },
-    hemi:    { sky: '#5a6cb0', ground: '#161a30', intensity: 0.32 },
-    key:  { color: '#b4c6ff', intensity: 1.5, dir: [-25, 40, -55] },
-    fill: { color: '#44589c', intensity: 0.9, dir: [35, 25, 45] },
+    // near/far sized for the hero camera, which sits 85-185 units out
+    fog: { color: '#1c2747', near: 95, far: 340 },
+    ambient: { color: '#7084c0', intensity: 0.14 },
+    hemi:    { sky: '#5a6cb0', ground: '#161a30', intensity: 0.5 },
+    key:  { color: '#b4c6ff', intensity: 2.2, dir: [-25, 40, -55] },   // moonlight
+    fill: { color: '#44589c', intensity: 1.3, dir: [35, 25, 45] },
     rim:  { color: '#8a7ae0', intensity: 0.8, dir: [45, 20, -30] },
-    ocean: { deep: '#050b1a', shallow: '#1a3358', sun: '#c4d4ff' },
+    ocean: { deep: '#0a1830', shallow: '#27508a', sun: '#c4d4ff' },
     stars: 0,
     exposure: 1,
   },

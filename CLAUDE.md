@@ -845,3 +845,16 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Mouse parallax** no longer stops on the low tier (only reduced motion stops it).
   `QualityProvider` re-detects when the window crosses 768px — a desktop window that was
   narrow at load used to stay on the phone tier.
+
+## Session — Storm pass 5: proportions, brighter night, thinner fog (2026-12-26, branch `storm-hero`)
+- **World scale:** a person would be ~0.5 units tall (castle wall 3.5, lighthouse 6.4, jetty
+  ~11 long). `SHIP_SCALE` 0.65 (22 long, a ~65 m coaster), `BOAT_SCALE` 0.85 (3.9 long).
+  The ship at 1.1 was longer than a whole island.
+- **Dusk grade brightened** (`grade.ts`): moonlight key 2.2, fill 1.3, hemi 0.5, ambient
+  0.14, lighter ocean colours. **Fog** near 95 / far 340 (was 40 / 210, sized for the old
+  60-unit camera). Ocean shader fog no longer starts at `uFogNear * 0.4`.
+- **Moon sheen on water** (Ocean.tsx, storm only): normal roughened per pixel with noise,
+  so the sheen breaks into moving glitter — the mesh is too coarse to show ripples itself.
+  Strength = the `sheen * 0.22` line. Shore foam is brighter and reaches further in the storm.
+- **Phone detection** = width ≤ 768 AND `(pointer: coarse)`. A narrow desktop window now
+  keeps bloom, window drops and 3D rain. Real phones still get none of those.

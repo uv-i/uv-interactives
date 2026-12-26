@@ -47,7 +47,10 @@ export function detectQuality(): QualityProfile {
 
   const gpu = gpuName();
   const webgl = gpu !== null;
-  const isMobile = window.matchMedia('(max-width: 768px)').matches;
+  // A phone = small screen AND a finger. Width alone also caught narrow
+  // desktop windows, which then lost bloom, window drops and 3D rain.
+  const isMobile =
+    window.matchMedia('(max-width: 768px)').matches && window.matchMedia('(pointer: coarse)').matches;
   const cores = navigator.hardwareConcurrency ?? 4;
   const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
 

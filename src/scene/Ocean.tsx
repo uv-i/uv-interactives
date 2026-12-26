@@ -129,13 +129,24 @@ void main(){
   float spec = pow(max(dot(R, V), 0.0), 120.0);
   col += uSunColor * spec * 0.9;
 
-  // Wave-crest foam
   float fn = fbm2(vPos.xz * 0.35 + vec2(uTime * 0.04, -uTime * 0.03));
+  // Moonlight on the water (storm only). The mesh is too coarse to show
+  // ripples, so the normal is roughened per pixel with noise that is mostly
+  // already paid for (fn); the sheen then breaks into moving glitter, which
+  // is what makes the waves readable at night.
+  if (uStorm > 0.01) {
+    float fz = vnoise(vPos.xz * 0.6 + vec2(-uTime * 0.07, uTime * 0.05));
+    vec3 nr = normalize(n + vec3(fn - 0.5, 0.0, fz - 0.5) * 0.9);
+    float sheen = pow(max(dot(reflect(-normalize(uSunDir), nr), V), 0.0), 14.0);
+    col += uSunColor * sheen * 0.22 * uStorm;
+  }
+
+  // Wave-crest foam
   // storm waves are taller, so the crest line rises with them (more foam, not all foam)
   float crest = smoothstep(0.14 + uStorm * 0.08, 0.32 + uStorm * 0.2, vH + (fn - 0.5) * 0.22);
   float foamPatch = smoothstep(0.55, 0.9, fn);
   // foam is unlit, so at night it must be dimmed by hand or it glows
-  vec3 foamCol = vec3(0.9, 0.95, 1.0) * (1.0 - uStorm * 0.55 + uFlash * 0.5);
+  vec3 foamCol = vec3(0.9, 0.95, 1.0) * (1.0 - uStorm * 0.3 + uFlash * 0.5);
   col = mix(col, foamCol, crest * foamPatch * (0.35 + uStorm * 0.2));
   // lightning: the whole sea surface catches the flash, crests most
   col += vec3(0.45, 0.55, 0.8) * uFlash * (0.06 + 0.2 * h + 0.25 * fres);
@@ -157,17 +168,20 @@ void main(){
   if (enc > 0.001) {
     float terrainY = enc * 30.0 - 10.0;
     float pulse = 0.5 + 0.5 * sin(uTime * 1.4 + vPos.x * 0.22 + vPos.z * 0.17);
-    float band = 0.45 + pulse * 0.75;
+    // in the storm the surf reaches further up the shore on each pulse
+    float band = 0.45 + pulse * (0.75 + uStorm * 0.7);
     // Soft inner edge: smoothstep from band→-0.3 so no hard wall at center
     float proximity = smoothstep(band, -0.3, abs(terrainY));
     float foamN = fbm2(vPos.xz * 0.45 + vec2(uTime * 0.18, -uTime * 0.12));
     float shoreFoam = proximity * (0.4 + foamN * 0.4);
-    col = mix(col, foamCol, clamp(shoreFoam, 0.0, 1.0) * 0.55);
+    col = mix(col, foamCol, clamp(shoreFoam, 0.0, 1.0) * (0.55 + uStorm * 0.25));
   }
 
   // Horizon fog
   float dist = length(cameraPosition.xz - vPos.xz);
-  float distFog = smoothstep(uFogNear * 0.4, uFogFar, dist);
+  // was uFogNear * 0.4, tuned for a camera 60 units out; the camera now sits
+  // 85-185 out and the water round the islands was half fog colour
+  float distFog = smoothstep(uFogNear, uFogFar, dist);
   float horizonFog = 1.0 - smoothstep(0.0, 0.18, abs(V.y));
   float fogT = clamp(distFog + horizonFog * (1.0 - distFog), 0.0, 1.0);
   col = mix(col, uFogColor, fogT);

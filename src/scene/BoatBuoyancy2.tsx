@@ -37,11 +37,15 @@ const FREEBOARD = 0.08; // boats ride this much higher than the exact surface
 // it heads in toward the lighthouse. Where it anchors depends on the screen's
 // shape: wide screens have empty sea to the RIGHT of the lighthouse; tall
 // screens have it ABOVE (= behind) the islands.
-const SHIP_WIDE: [number, number] = [56, -10];   // aspect ≥ 16:9 — right of the lighthouse
-const SHIP_TALL: [number, number] = [18, -46];   // aspect ≤ 1    — behind the islands
+const SHIP_WIDE: [number, number] = [47, -7];    // aspect ≥ 16:9 — right of the lighthouse
+const SHIP_TALL: [number, number] = [20, -34];   // aspect ≤ 1    — behind the islands
 const SHIP_YAW = -Math.PI / 2;
-const SHIP_SCALE = 1.1;                          // 37 units long
-const SHIP_RUN_IN = 10;      // starts this far out (already in view) and closes in
+// World scale: a person here would stand ~0.5 units tall (castle wall 3.5,
+// lighthouse 6.4). At 0.65 the ship is 22 long and about as tall as the
+// lighthouse — a ~65 m coaster. At 1.1 it was longer than a whole island.
+const SHIP_SCALE = 0.65;
+const BOAT_SCALE = 0.85;                         // 3.9 long: a ~14 m fishing boat
+const SHIP_RUN_IN = 6;       // starts this far out (already in view) and closes in
 const SHIP_SPEED = 0.08;     // units/second — about two minutes to its anchorage
 // ponytail: on arrival the ship holds position (reads as "at anchor"). If it
 // should loop, fade it out in the fog and restart the run-in.
@@ -123,7 +127,7 @@ export function BoatBuoyancy() {
     <>
       {BERTHS.map((b, i) => (
         <group key={i} position={b.pos} rotation={[0, b.yaw, 0]}>
-          <group ref={(el) => { boats.current[i] = el; }}>
+          <group ref={(el) => { boats.current[i] = el; }} scale={BOAT_SCALE}>
             <mesh geometry={boat.body} material={bodyMat} />
             <mesh geometry={boat.lights} material={lightMat} />
           </group>
