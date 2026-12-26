@@ -10,7 +10,7 @@ import { ARCH_STAGE } from '@/scene/archipelago/layout';
 // ponytail: tweak LIGHTHOUSE_TOP to match your geometry
 const LIGHTHOUSE_TOP: [number, number, number] = [29.5, 7, -3];
 const BEAM_LEN   = 55;
-const BEAM_END_R = 10;
+const BEAM_END_R = 6.5; // was 10 — with two beams, a wide cone aimed at the camera whites out the island
 const BEAM_SPEED = 0.7; // rad/s
 
 const vert = /* glsl */`
@@ -69,7 +69,7 @@ export function LighthouseBeam() {
     blending:    AdditiveBlending,
   }), []);
 
-  mat.uniforms.uOpacity.value = isDusk ? 0.55 : 0.1;
+  mat.uniforms.uOpacity.value = isDusk ? 0.4 : 0.1;
 
   useFrame(({ clock }) => {
     if (!ready || !rotRef.current) return;
@@ -81,21 +81,25 @@ export function LighthouseBeam() {
   return (
     <>
       <group ref={rotRef} position={LIGHTHOUSE_TOP}>
-        <mesh
-          ref={(self) => { if (self) self.layers.set(2); }}
-          position={[0, 0, BEAM_LEN / 2]}
-          rotation={[Math.PI / 2, 0, 0]}
-          renderOrder={5}
-        >
-          <cylinderGeometry args={[BEAM_END_R, 0.05, BEAM_LEN, 32, 16, true]} />
-          <primitive object={mat} attach="material" />
-        </mesh>
+        {/* Two beams, back to back, like a real rotating lens. Same material. */}
+        {[1, -1].map((dir) => (
+          <mesh
+            key={dir}
+            ref={(self) => { if (self) self.layers.set(2); }}
+            position={[0, 0, (dir * BEAM_LEN) / 2]}
+            rotation={[(dir * Math.PI) / 2, 0, 0]}
+            renderOrder={5}
+          >
+            <cylinderGeometry args={[BEAM_END_R, 0.05, BEAM_LEN, 32, 16, true]} />
+            <primitive object={mat} attach="material" />
+          </mesh>
+        ))}
       </group>
 
       <pointLight
         position={LIGHTHOUSE_TOP}
         color="#fff4a0"
-        intensity={isDusk ? 10 : 5}
+        intensity={isDusk ? 6 : 5}
         distance={50}
         decay={2}
       />

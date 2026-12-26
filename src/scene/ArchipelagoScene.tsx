@@ -26,6 +26,7 @@ import { LighthouseBeam } from '@/scene/LighthouseBeam';
 import { BoatBuoyancy } from '@/scene/BoatBuoyancy2';
 import { Landmarks } from '@/scene/Landmarks';
 import { BottlePulse } from '@/scene/BottlePulse';
+import { Storm } from '@/scene/storm/Storm';
 import { easeOutBack } from '@/scene/reveal/easing';
 
 const LERP = 1.8;
@@ -249,6 +250,7 @@ export function ArchipelagoScene() {
       <Landmarks />
       <BottlePulse />
       <LighthouseBeam />
+      <Storm />
       <Effects />
     </>
   );

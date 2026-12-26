@@ -738,3 +738,38 @@ for BODY text rejected (readability/credibility) → hand accents only.
   diagram, open the chapter in `npm run dev` and check the console is free of
   `[DiagramLint]`. It does not run in the production build (no browser test runner here).
 - Verified 2026-12-26: all 13 diagram pages report zero issues at 1400px and 375px.
+
+## Session — Storm night theme (2026-12-26, branch `storm-hero`, cut from `learn-shell-upgrades`)
+- **Dusk is now a storm night.** Same low-poly world; the atmosphere changed. All of it
+  lives in `src/scene/storm/` and is dusk-only (dawn pays nothing):
+  - `stormState.ts` — plain module object `{ amount, flash }` mutated once per frame by
+    `StormDirector`; read by sky, ocean, boats, rain, window drops. NOT a zustand store
+    (per-frame values). `STORM_WAVE_GAIN` is shared by `Ocean.tsx` (GLSL) and
+    `BoatBuoyancy2.tsx` (JS) — change one without the other and boats leave the water.
+  - `Storm.tsx` — `StormDirector` (theme lerp + lightning every 8-18s, two soft pulses),
+    `Rain` (ONE draw call of line segments wrapped in a camera-following box, layer 2),
+    `WarmLights` (lighthouse `windows*` materials go emissive; dock `DG_Lamp_Post` gets a
+    point light + fake halo).
+  - `WindowDrops.tsx` — post-process effect: water beads + running drops that refract
+    the scene ("looking through a window"). Must be the FIRST effect in the composer.
+- **`grade.ts` dusk regraded** to exposure 1 with small light intensities (was exposure
+  0.2 with intensities of 10). Reason: `EffectComposer` sets the renderer to
+  `NoToneMapping`, so exposure is ignored whenever the composer is mounted. Dusk now uses
+  a `<ToneMapping>` effect instead. Dawn still has no tone mapping under the composer
+  (pre-existing, left alone).
+- **`Effects.tsx`**: dusk = WindowDrops + Bloom (high tier only) + Vignette + ToneMapping
+  on 8-bit buffers. Bloom threshold 0.72 is in 0-1 terms because of the 8-bit buffers.
+- **`SkyDome`**: storm cloud deck (3 noise octaves, skipped when `uStorm` is 0) and
+  lightning lighting the clouds. Stars are off at dusk.
+- **`LighthouseBeam`**: two back-to-back beams, narrower (`BEAM_END_R` 6.5).
+- **`detectQuality.ts`**: Intel UHD/HD/Iris, SwiftShader and llvmpipe now count as
+  `medium` tier. Core count and RAM said `high` for a 20-core laptop on integrated graphics.
+- **Ocean fragment shader** now uses `fbm2` (2 octaves) and a 5-tap foam blur; 4-octave
+  `fbm` is vertex-only. The old "NO per-pixel fbm" note above was not true before this.
+- **Mobile / no-WebGL**: `MobileBackdrop` and `body::before` are storm navy; dusk adds a
+  CSS-only rain layer (`.storm-rain`, transform-animated SVG tile).
+- **Measured** (Intel UHD, 1430×1050, dev build, in-app browser): old dusk 55 fps; storm
+  with half-float + bloom 41; final (medium tier: 8-bit, no bloom) 56. Discrete-GPU
+  (high tier, with bloom) was NOT measured.
+- **Gotcha:** never name two files that differ only by case (`storm.ts` / `Storm.tsx`) —
+  works on Windows, breaks tsc and the Linux build on Vercel.

@@ -3,7 +3,7 @@ import type { ThemeName } from '@/scene/theme/themeStore';
 /**
  * Art-directed colour grade per theme.
  *   dawn = golden sunrise
- *   dusk = moonlit night
+ *   dusk = storm night (rain, lightning, lit windows — see scene/storm/)
  *
  * bodyDir  — sky-body (sun/moon disc) position in SkyDome. Keep shallow for realism.
  * keyDir   — actual key light position. Decoupled so we can use a steep angle
@@ -50,24 +50,26 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
     stars: 0,
     exposure: 1.0,
   },
+  // Storm night. Low-key: one cold moonlight from BEHIND the islands (key),
+  // a weak fill so fronts are not pure black, deep fog that swallows the horizon.
+  // why exposure 1 with small intensities (was 0.2 with intensities of 10): the
+  // post-processing composer turns the renderer's exposure off, so the grade
+  // must look right without it.
   dusk: {
-    skyTop: '#121a44',
-    skyBottom: '#41306e',
-    bodyDir: [40, 12, -100],     // moon disc stays near horizon
-    bodyColor: '#eef2ff',
-    bodyGlow: '#aab8ec',
-    bodySize: 7,
-    fog: { color: '#41306e', near: 85, far: 250 },
-    ambient: { color: '#8090cc', intensity: 0.2 },
-    hemi:    { sky: '#6070c8', ground: '#2c2e52', intensity: 1.2 },
-    // Key: cold moonlight from upper-left, steep enough to light castle walls
-    key:  { color: '#c8d8ff', intensity: 1.0, dir: [30, 55, 25] },
-    // Fill: softer blue-violet fill from front-right
-    fill: { color: '#5068b8', intensity: 10.0, dir: [35, 25, 45] },
-    // Rim: purple backlight
-    rim:  { color: '#9e80ee', intensity: 10.0, dir: [10, 20, -55] },
-    ocean: { deep: '#12274e', shallow: '#356096', sun: '#d6e4ff' },
-    stars: 1,
-    exposure: .2,
+    skyTop: '#060a18',
+    skyBottom: '#1b2542',
+    bodyDir: [40, 12, -100],     // moon, hazy behind cloud
+    bodyColor: '#aeb9dc',
+    bodyGlow: '#4a5a8c',
+    bodySize: 9,
+    fog: { color: '#18213c', near: 40, far: 210 },
+    ambient: { color: '#7084c0', intensity: 0.05 },
+    hemi:    { sky: '#5a6cb0', ground: '#161a30', intensity: 0.32 },
+    key:  { color: '#b4c6ff', intensity: 1.5, dir: [-25, 40, -55] },
+    fill: { color: '#44589c', intensity: 0.9, dir: [35, 25, 45] },
+    rim:  { color: '#8a7ae0', intensity: 0.8, dir: [45, 20, -30] },
+    ocean: { deep: '#050b1a', shallow: '#1a3358', sun: '#c4d4ff' },
+    stars: 0,
+    exposure: 1,
   },
 };

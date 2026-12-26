@@ -15,6 +15,7 @@ import {
 } from 'three';
 import { useTheme } from '@/scene/theme/themeStore';
 import { THEME_GRADE } from '@/scene/theme/grade';
+import { storm } from '@/scene/storm/stormState';
 
 const DOME_R = 460;
 const BODY_DIST = 400;
@@ -33,6 +34,9 @@ export function SkyDome() {
         uniforms: {
           uTop: { value: new Color(THEME_GRADE.dusk.skyTop) },
           uBottom: { value: new Color(THEME_GRADE.dusk.skyBottom) },
+          uStorm: { value: 0 },
+          uFlash: { value: 0 },
+          uTime: { value: 0 },
         },
         vertexShader: /* glsl */ `
           varying vec3 vDir;
@@ -44,9 +48,26 @@ export function SkyDome() {
         fragmentShader: /* glsl */ `
           varying vec3 vDir;
           uniform vec3 uTop; uniform vec3 uBottom;
+          uniform float uStorm; uniform float uFlash; uniform float uTime;
+          float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
+          float vnoise(vec2 p){
+            vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+            return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x), mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x), f.y);
+          }
           void main(){
             float t = smoothstep(-0.18, 0.55, vDir.y);
-            gl_FragColor = vec4(mix(uBottom, uTop, t), 1.0);
+            vec3 sky = mix(uBottom, uTop, t);
+            // Storm cloud deck: 3 octaves of noise on a flat ceiling above the
+            // camera. Skipped entirely when calm (dawn pays nothing).
+            if (uStorm > 0.01) {
+              vec2 q = vDir.xz / (abs(vDir.y) + 0.22) * 1.3 + vec2(uTime * 0.012, uTime * 0.005);
+              float n = vnoise(q) * 0.55 + vnoise(q * 2.1 + 7.0) * 0.3 + vnoise(q * 4.3 + 3.0) * 0.15;
+              float cloud = smoothstep(0.38, 0.75, n) * smoothstep(-0.02, 0.2, vDir.y);
+              sky = mix(sky, uBottom * 1.35 + 0.012, cloud * 0.75 * uStorm);
+              // lightning lights the clouds from inside, unevenly
+              sky += vec3(0.5, 0.58, 0.85) * uFlash * uStorm * (0.18 + 0.6 * n * n);
+            }
+            gl_FragColor = vec4(sky, 1.0);
           }
         `,
       }),
@@ -103,6 +124,9 @@ export function SkyDome() {
 
   useFrame((_, dt) => {
     const k = Math.min(1, dt * LERP);
+    domeMat.uniforms.uStorm.value = storm.amount;
+    domeMat.uniforms.uFlash.value = storm.flash;
+    domeMat.uniforms.uTime.value += dt;
     (domeMat.uniforms.uTop.value as Color).lerp(t.top, k);
     (domeMat.uniforms.uBottom.value as Color).lerp(t.bottom, k);
     (bodyMat.uniforms.uCore.value as Color).lerp(t.core, k);

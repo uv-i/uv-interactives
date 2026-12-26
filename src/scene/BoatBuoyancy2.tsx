@@ -7,6 +7,7 @@ import { Group, Vector3, Quaternion, Mesh, Material, type Object3D } from 'three
 import { ARCH_MODELS, ARCH_STAGE } from './archipelago/layout';
 import { useReveal } from './reveal/revealStore';
 import { cheapMaterial } from './archipelago/merge';
+import { storm, STORM_WAVE_GAIN } from './storm/stormState';
 
 // ── Wave math: mirrors Ocean.tsx GLSL ─────────────────────────────────────────
 function fract(x: number) { return x - Math.floor(x); }
@@ -45,7 +46,7 @@ function waveHeight(wx: number, wz: number, t: number): number {
   const chop = fbm(gx * 0.16 + t * 0.16, gz * 0.16 + t * 0.04) * 0.65
              + fbm(gx * 0.42 - t * 0.09, gz * 0.42 + t * 0.05) * 0.30;
   h += (chop - 0.5) * 0.5;
-  return h;
+  return h * (1 + storm.amount * STORM_WAVE_GAIN); // mirrors Ocean.tsx storm gain
 }
 // ─────────────────────────────────────────────────────────────────────────────
 

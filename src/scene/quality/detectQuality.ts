@@ -18,18 +18,24 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function hasWebGL(): boolean {
-  if (typeof document === 'undefined') return false;
+/** null = no WebGL; otherwise the GPU name ('' when the browser hides it). */
+function gpuName(): string | null {
+  if (typeof document === 'undefined') return null;
   try {
-    const canvas = document.createElement('canvas');
-    return Boolean(
-      window.WebGLRenderingContext &&
-        (canvas.getContext('webgl') || canvas.getContext('experimental-webgl')),
-    );
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return null;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
   } catch {
-    return false;
+    return null;
   }
 }
+
+// why: core count and RAM say nothing about fill-rate. A 20-core laptop on
+// Intel UHD graphics was detected as 'high' and lost 10 fps to bloom.
+// ponytail: one regex for the common integrated chips; unknown GPUs keep the
+// old cores/memory rule. Upgrade path: a 1-second frame-time probe at startup.
+const INTEGRATED_GPU = /Intel.*(UHD|HD Graphics|Iris)|SwiftShader|llvmpipe/i;
 
 export function detectQuality(): QualityProfile {
   const reducedMotion = prefersReducedMotion();
@@ -39,7 +45,8 @@ export function detectQuality(): QualityProfile {
     return { tier: 'high', reducedMotion: false, enable3D: true, maxPixelRatio: 2 };
   }
 
-  const webgl = hasWebGL();
+  const gpu = gpuName();
+  const webgl = gpu !== null;
   const isMobile = window.matchMedia('(max-width: 768px)').matches;
   const cores = navigator.hardwareConcurrency ?? 4;
   const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4;
@@ -53,7 +60,7 @@ export function detectQuality(): QualityProfile {
     return { tier: 'low', reducedMotion, enable3D: false, maxPixelRatio: 1 };
   }
 
-  const weak = cores <= 4 || deviceMemory <= 4;
+  const weak = cores <= 4 || deviceMemory <= 4 || INTEGRATED_GPU.test(gpu);
 
   if (weak) {
     return { tier: 'medium', reducedMotion, enable3D: true, maxPixelRatio: 1.5 };

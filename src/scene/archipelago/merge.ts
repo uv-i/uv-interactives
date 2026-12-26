@@ -18,6 +18,7 @@ export function cheapMaterial(src: Material): Material {
   if (hit) return hit;
   const s = src as MeshStandardMaterial;
   const m = new MeshLambertMaterial({
+    name: s.name, // kept so storm/WarmLights can find the window materials
     color: s.color ? s.color.clone() : undefined,
     map: s.map ?? null,
     vertexColors: s.vertexColors,
@@ -30,6 +31,11 @@ export function cheapMaterial(src: Material): Material {
   });
   cheapCache.set(src.uuid, m);
   return m;
+}
+
+/** Every cheap material made so far (grows as glbs load). */
+export function cheapMaterials(): IterableIterator<Material> {
+  return cheapCache.values();
 }
 
 /** Replace every mesh material in a subtree with its cheap Lambert equivalent. */
