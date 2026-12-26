@@ -189,9 +189,19 @@ void main(){
     float rip = 1.0 - smoothstep(60.0, 240.0, length(cameraPosition - vPos));
     vec2 pr = p + (fn - 0.5) * 2.5;
     float hr = 0.0;
+    // close-up views (the route cameras sit 15-40 units from the water): the
+    // ripples above are wide on screen there, so they get stronger and two
+    // shorter trains fade in. Gone by 70 units, where they would only shimmer.
+    float near = 1.0 - smoothstep(18.0, 70.0, length(cameraPosition - vPos));
+    rip *= 1.0 + 0.7 * near;
     waveTrain(pr, vec2( 0.9, 0.5), 0.11, 2.6, 2.2, rip, hr, gr);
     waveTrain(pr, vec2(-0.4, 1.0), 0.10, 1.8, 2.6, rip, hr, gr);
     waveTrain(pr, vec2( 0.7,-0.8), 0.09, 3.7, 2.0, rip, hr, gr);
+    if (near > 0.0) {
+      vec2 pn = p + (fn - 0.5) * 1.2;
+      waveTrain(pn, vec2(-0.8, 0.45), 0.16, 1.1, 3.0, near, hr, gr);
+      waveTrain(pn, vec2( 0.3,-1.0 ), 0.14, 0.7, 3.4, near, hr, gr);
+    }
     nw = normalize(vec3(-gr.x, 1.0, gr.y));
   }
   float tone = mix(h, 0.34 + hn * 0.18 + (fn - 0.5) * 0.2, uStorm);

@@ -907,3 +907,6 @@ for BODY text rejected (readability/credibility) → hand accents only.
   swell, so the sea shaded as long smooth folds. Three short crossing "wind ripple" trains
   (1.8-3.7 units, slope only, noise-jittered phase, faded out by 240 units from the camera)
   now tilt the per-pixel normal; the moon highlight is tight (pow 60) so it lands as glints.
+- **Close-up ripples (pass 9b):** within ~70 units of the camera (`near` in the Ocean
+  fragment shader) the wind ripples get 1.7x stronger and two shorter trains (1.1 and 0.7
+  units) fade in. The hero camera (78+ units out) barely sees them; the route cameras do.
