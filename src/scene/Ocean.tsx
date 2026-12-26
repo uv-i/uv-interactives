@@ -9,6 +9,7 @@ import {
 } from 'three';
 import { useReveal } from '@/scene/reveal/revealStore';
 import { storm, STORM_WAVE_GAIN } from '@/scene/storm/stormState';
+import { OCEAN_SIZE, oceanClock } from '@/scene/waveMath';
 
 // ponytail: 1024×1024 world-space top-down terrain map, every 8th frame
 const DEPTH_SIZE = 1024;
@@ -176,7 +177,7 @@ void main(){
 `;
 
 export function Ocean({
-  size = 1500,
+  size = OCEAN_SIZE,
   segments = 150,
   sunDir = [40, 16, 20] as [number, number, number],
   deep = '#0c3d54',
@@ -270,6 +271,7 @@ export function Ocean({
     frameRef.current++;
 
     material.uniforms.uTime.value += dt;
+    oceanClock.t = material.uniforms.uTime.value; // boats ride the same clock
     material.uniforms.uStorm.value = storm.amount;
     material.uniforms.uFlash.value = storm.flash;
     const target  = current >= 0 ? 1 : 0;

@@ -823,3 +823,25 @@ for BODY text rejected (readability/credibility) → hand accents only.
   canvas for low tier at dusk. Hero is `min-h-[100svh]` on phones so the islands show.
   `MobileBackdrop` is now only for no-WebGL / reduced-motion. NOT tested on a real phone.
 - **Placards:** background alpha 0.50 → ~0.27 in both themes.
+
+## Session — Storm pass 4: floating fix, mouse camera, detailed vessels, side-on ship (2026-12-26, branch `storm-hero`)
+- **Why boats sank:** the ocean mesh is coarse (a vertex every 17-37 units, `OCEAN_SIZE`
+  1500 / `oceanSegments(tier)`). The shader only moves those vertices; between them the
+  water is a flat triangle. Boats used the exact wave formula at their own position, which
+  can be a metre off that triangle. `waveMath.surfaceHeight(x, z, segments)` now computes
+  the same vertex heights as the GPU and interpolates across the same triangle (PlaneGeometry
+  splits each cell along the b-d diagonal). `oceanClock.t` (written by Ocean.tsx) is the
+  shared clock — boats used to run their own, started later. Plane local y = -world z.
+- **Berths (`BERTHS` in BoatBuoyancy2.tsx):** four boats; the three at the jetty were
+  checked for clearance against a top-down raster of `DG_Pier_Jetty`. The old catamaran
+  spots overlap the jetty with the longer boats.
+- **Ship:** side-on to the hero camera, bow toward -x. Anchorage blends by aspect ratio
+  between `SHIP_WIDE` (right of the lighthouse, ≥16:9) and `SHIP_TALL` (behind the islands,
+  ≤1:1) and eases there on resize. It starts `SHIP_RUN_IN` units out and closes in.
+- **Vessel detail (`shipModels.ts`):** `paint` now colours per FACE (hard-edged bands);
+  `rod` and `railing` helpers; hulls have anti-fouling/stripe/rail bands; ship has deck
+  roofs, window bands, railings, lifeboats, radar mast, containers, a string of lamps.
+  Still two draw calls per vessel.
+- **Mouse parallax** no longer stops on the low tier (only reduced motion stops it).
+  `QualityProvider` re-detects when the window crosses 768px — a desktop window that was
+  narrow at load used to stay on the phone tier.

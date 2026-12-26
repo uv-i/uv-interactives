@@ -30,8 +30,8 @@ function gerstnerY(px: number, py: number, dx: number, dy: number, steep: number
   return (steep / k) * Math.sin(f);
 }
 
-/** Water surface height at world (x, z). `t` must advance like the ocean's uTime. */
-export function waveHeight(wx: number, wz: number, t: number): number {
+/** Wave height at the ocean plane's local (x, y) — exactly what the vertex shader computes for a vertex there. */
+function waveHeight(wx: number, wz: number, t: number): number {
   const warpX = fbm(wx * 0.05,       wz * 0.05 + t * 0.02);
   const warpZ = fbm(wx * 0.05 + 5.2, wz * 0.05 - t * 0.015);
   const gx = wx + (warpX - 0.5) * 8;
@@ -44,4 +44,59 @@ export function waveHeight(wx: number, wz: number, t: number): number {
              + fbm(gx * 0.42 - t * 0.09, gz * 0.42 + t * 0.05) * 0.30;
   h += (chop - 0.5) * 0.5;
   return h * (1 + storm.amount * STORM_WAVE_GAIN); // mirrors Ocean.tsx storm gain
+}
+
+/* ── The ocean as it is actually drawn ───────────────────────────────────── */
+
+/** Ocean plane edge length, world units. */
+export const OCEAN_SIZE = 1500;
+
+/** Ocean mesh resolution per quality tier. Shared with ArchipelagoScene. */
+export function oceanSegments(tier: 'high' | 'medium' | 'low'): number {
+  return tier === 'high' ? 90 : tier === 'medium' ? 64 : 40;
+}
+
+/** The ocean shader's clock. Ocean.tsx writes it every frame; floating things read it. */
+export const oceanClock = { t: 0 };
+
+// one frame's vertex heights, so the 3-4 samples a boat takes share their corners
+const cornerCache = new Map<number, number>();
+let cacheT = -1;
+
+/**
+ * Height of the DRAWN water surface at world (x, z).
+ *
+ * why not just waveHeight(x, z): the ocean mesh is coarse (a vertex every
+ * 17-37 units). The shader moves only those vertices; between them the surface
+ * is a flat triangle. The exact wave formula at a boat's position can be a
+ * metre above or below that triangle — boats sank or hovered. So: compute the
+ * same vertex heights the GPU does and interpolate across the same triangle.
+ */
+export function surfaceHeight(wx: number, wz: number, segments: number): number {
+  const t = oceanClock.t;
+  if (t !== cacheT) { cornerCache.clear(); cacheT = t; }
+  const cell = OCEAN_SIZE / segments;
+  const half = OCEAN_SIZE / 2;
+  // plane local coords: x = world x, y = -world z (the mesh is rotated -90° about X)
+  const fx = (wx + half) / cell;
+  const fy = (half + wz) / cell;
+  const ix = Math.floor(fx), iy = Math.floor(fy);
+  const u = fx - ix, v = fy - iy;
+  const corner = (cx: number, cy: number) => {
+    const key = cx * 4096 + cy;
+    let h = cornerCache.get(key);
+    if (h === undefined) {
+      h = waveHeight(-half + cx * cell, half - cy * cell, t);
+      cornerCache.set(key, h);
+    }
+    return h;
+  };
+  // PlaneGeometry splits each cell along the b-d diagonal: (a,b,d) and (b,c,d)
+  const b = corner(ix, iy + 1), d = corner(ix + 1, iy);
+  if (u + v <= 1) {
+    const a = corner(ix, iy);
+    return a + u * (d - a) + v * (b - a);
+  }
+  const c = corner(ix + 1, iy + 1);
+  return c + (1 - u) * (b - c) + (1 - v) * (d - c);
 }

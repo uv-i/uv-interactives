@@ -28,8 +28,15 @@ export function QualityProvider({ children }: { children: ReactNode }) {
         setProfile(next);
         useQualityStore.getState().apply(next);
       };
+      // Also re-detect when the window crosses the phone width: a desktop
+      // window that was narrow at load used to stay on the phone tier forever.
+      const narrow = window.matchMedia('(max-width: 768px)');
       mq.addEventListener?.('change', onChange);
-      return () => mq.removeEventListener?.('change', onChange);
+      narrow.addEventListener?.('change', onChange);
+      return () => {
+        mq.removeEventListener?.('change', onChange);
+        narrow.removeEventListener?.('change', onChange);
+      };
     }
   }, []);
 

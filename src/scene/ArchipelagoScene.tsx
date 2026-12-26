@@ -28,6 +28,7 @@ import { Landmarks } from '@/scene/Landmarks';
 import { BottlePulse } from '@/scene/BottlePulse';
 import { Storm } from '@/scene/storm/Storm';
 import { storm } from '@/scene/storm/stormState';
+import { oceanSegments } from '@/scene/waveMath';
 import { easeOutBack } from '@/scene/reveal/easing';
 
 const LERP = 1.8;
@@ -202,7 +203,7 @@ export function ArchipelagoScene() {
   const g = THEME_GRADE[theme];
   const size = useThree((s) => s.size);
   const push = fogPush(size.width, size.height);
-  const segments = tier === 'high' ? 90 : tier === 'medium' ? 64 : 40;
+  const segments = oceanSegments(tier);
   const boatsReady = useReveal((s) => s.stage >= ARCH_STAGE.BOATS);
 
   useEffect(() => {

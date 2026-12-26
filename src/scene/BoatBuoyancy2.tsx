@@ -1,44 +1,50 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Color, DoubleSide, MeshBasicMaterial, MeshLambertMaterial, type Group } from 'three';
-import { waveHeight } from '@/scene/waveMath';
+import { oceanSegments, surfaceHeight } from '@/scene/waveMath';
 import { buildBoat, buildShip } from '@/scene/storm/shipModels';
 import { storm } from '@/scene/storm/stormState';
+import { useQualityStore } from '@/scene/quality/qualityStore';
 
 /**
- * Everything that floats: three small fishing boats at the dock and one big
- * ship coming in from the open sea. All of them ride the same wave maths the
- * ocean shader uses (scene/waveMath.ts).
+ * Everything that floats: fishing boats moored round the dock and one big
+ * ship offshore. All of them sit on the water surface as it is actually drawn
+ * (scene/waveMath.ts → surfaceHeight).
  *
  * The dock glb still contains the old catamarans; ArchipelagoScene skips them
- * (`BOAT_RE`) and these code-built boats take their berths.
+ * (`BOAT_RE`) and these code-built boats replace them.
  */
 
-// Berths = where the old catamarans sat (centres of their bounding boxes).
-// yaw is rotation about y; 0 = bow toward +z.
+// Moorings. yaw is rotation about y; 0 = bow toward +z. A boat is 4.6 × 1.7.
+// The first three lie alongside the jetty with 0.6-1.5 units of clear water,
+// checked against a top-down raster of DG_Pier_Jetty. The old catamaran spots
+// overlapped it (2 cm clearance) once the boats got longer.
 const BERTHS: { pos: [number, number, number]; yaw: number }[] = [
-  { pos: [12.1, 0, 19.5],  yaw: Math.PI / 2 },
-  { pos: [26.45, 0, 12.2], yaw: 0 },
-  { pos: [10.25, 0, 15.3], yaw: Math.PI / 2 - 0.55 },
+  { pos: [9.9, 0, 16.5],   yaw: 0.333 },        // along the jetty's west side
+  { pos: [14.5, 0, 21.2],  yaw: Math.PI / 2 },  // across the end of the jetty
+  { pos: [17.25, 0, 17.8], yaw: 2.28 },         // along the south-east edge
+  { pos: [26.45, 0, 12.2], yaw: 0.2 },          // at anchor off the lighthouse
 ];
 
-const E = 1.5;       // sample spacing for the tilt
-const TILT = 0.45;   // how much of the wave slope the hull follows
+const E = 1.2;       // sample spacing for the tilt
+const TILT = 0.6;    // how much of the wave slope the hull follows
+const FREEBOARD = 0.08; // boats ride this much higher than the exact surface
 
-// Big ship: sails a straight line in toward the lighthouse and stops offshore.
-// Start/stop are chosen so the ship stays between the green volcano and the
-// DEV LAB placard for the whole run at the hero camera — tune with ?cam&debug.
-const SHIP_START: [number, number] = [38, -75];
-// Where it drops anchor. Must stay clear of the lighthouse island (centre
-// [29.5, -3]) by more than half the ship's length (23 after scaling) — the
-// first version stopped 21 away and the bow ran through the lighthouse.
-const SHIP_END: [number, number] = [36, -42];
-const SHIP_SPEED = 0.1;       // units/second — about 5.5 minutes to arrive
-const SHIP_SCALE = 1.35;
+// ── Big ship ────────────────────────────────────────────────────────────────
+// Shown side-on to the hero camera (which looks along -z), bow toward -x, so
+// it heads in toward the lighthouse. Where it anchors depends on the screen's
+// shape: wide screens have empty sea to the RIGHT of the lighthouse; tall
+// screens have it ABOVE (= behind) the islands.
+const SHIP_WIDE: [number, number] = [56, -10];   // aspect ≥ 16:9 — right of the lighthouse
+const SHIP_TALL: [number, number] = [18, -46];   // aspect ≤ 1    — behind the islands
+const SHIP_YAW = -Math.PI / 2;
+const SHIP_SCALE = 1.1;                          // 37 units long
+const SHIP_RUN_IN = 10;      // starts this far out (already in view) and closes in
+const SHIP_SPEED = 0.08;     // units/second — about two minutes to its anchorage
 // ponytail: on arrival the ship holds position (reads as "at anchor"). If it
-// should loop, fade it out in the fog and restart at SHIP_START.
+// should loop, fade it out in the fog and restart the run-in.
 
 const GLASS_DARK = new Color('#2c3742'); // unlit window by day
 const GLASS_LIT = new Color('#ffffff');  // vertex colours show through at night
@@ -46,6 +52,8 @@ const GLASS_LIT = new Color('#ffffff');  // vertex colours show through at night
 export function BoatBuoyancy() {
   const boat = useMemo(buildBoat, []);
   const ship = useMemo(buildShip, []);
+  const segments = oceanSegments(useQualityStore((s) => s.tier));
+  const size = useThree((s) => s.size);
 
   const bodyMat = useMemo(
     () => new MeshLambertMaterial({ vertexColors: true, flatShading: true }),
@@ -67,14 +75,8 @@ export function BoatBuoyancy() {
   const boats = useRef<(Group | null)[]>([]);
   const shipRef = useRef<Group>(null);
   const shipInner = useRef<Group>(null);
-  const travelled = useRef(0);
-
-  const route = useMemo(() => {
-    const dx = SHIP_END[0] - SHIP_START[0];
-    const dz = SHIP_END[1] - SHIP_START[1];
-    const len = Math.hypot(dx, dz);
-    return { ux: dx / len, uz: dz / len, max: len, yaw: Math.atan2(dx, dz) };
-  }, []);
+  const runIn = useRef(SHIP_RUN_IN);
+  const anchor = useRef<[number, number] | null>(null);
 
   useFrame((_, dt) => {
     time.current += dt;
@@ -84,22 +86,36 @@ export function BoatBuoyancy() {
     boats.current.forEach((g, i) => {
       if (!g) return;
       const [x, , z] = BERTHS[i].pos;
-      const h = waveHeight(x, z, t);
-      g.position.y = h + 0.05;
-      g.rotation.x = Math.atan2(waveHeight(x, z + E, t) - h, E) * TILT;
-      g.rotation.z = Math.atan2(waveHeight(x + E, z, t) - h, E) * TILT;
+      const h = surfaceHeight(x, z, segments);
+      g.position.y = h + FREEBOARD;
+      // The drawn surface is nearly flat over a boat's length, so most of the
+      // motion is a gentle rock of its own, stronger in the storm.
+      const rock = 0.03 + 0.05 * storm.amount;
+      g.rotation.x = Math.atan2(surfaceHeight(x, z + E, segments) - h, E) * TILT + Math.sin(t * 1.3 + i * 2.1) * rock;
+      g.rotation.z = Math.atan2(surfaceHeight(x + E, z, segments) - h, E) * TILT + Math.sin(t * 0.9 + i * 1.3) * rock * 1.4;
     });
 
     if (shipRef.current && shipInner.current) {
-      travelled.current = Math.min(route.max, travelled.current + dt * SHIP_SPEED);
-      const x = SHIP_START[0] + route.ux * travelled.current;
-      const z = SHIP_START[1] + route.uz * travelled.current;
+      // 0 = tall screen, 1 = wide screen
+      const k = Math.min(1, Math.max(0, (size.width / size.height - 1) / (16 / 9 - 1)));
+      const ax = SHIP_TALL[0] + (SHIP_WIDE[0] - SHIP_TALL[0]) * k;
+      const az = SHIP_TALL[1] + (SHIP_WIDE[1] - SHIP_TALL[1]) * k;
+      // first frame: start at the anchorage; after that glide there, so a
+      // window resize moves the ship instead of teleporting it
+      if (!anchor.current) anchor.current = [ax, az];
+      const ease = Math.min(1, dt * 0.8);
+      anchor.current[0] += (ax - anchor.current[0]) * ease;
+      anchor.current[1] += (az - anchor.current[1]) * ease;
+
+      runIn.current = Math.max(0, runIn.current - dt * SHIP_SPEED);
+      const x = anchor.current[0] + runIn.current; // bow points -x, so it closes from +x
+      const z = anchor.current[1];
       shipRef.current.position.set(x, 0, z);
       // A big hull averages the waves: follow a fraction of the height, and
       // roll/pitch slowly instead of snapping to every crest.
-      shipInner.current.position.y = waveHeight(x, z, t) * 0.3;
-      shipInner.current.rotation.x = Math.sin(t * 0.45) * 0.018 * (1 + storm.amount);
-      shipInner.current.rotation.z = Math.sin(t * 0.31 + 1.3) * 0.03 * (1 + storm.amount);
+      shipInner.current.position.y = surfaceHeight(x, z, segments) * 0.3;
+      shipInner.current.rotation.x = Math.sin(t * 0.45) * 0.012 * (1 + storm.amount);
+      shipInner.current.rotation.z = Math.sin(t * 0.31 + 1.3) * 0.025 * (1 + storm.amount);
     }
   });
 
@@ -114,7 +130,7 @@ export function BoatBuoyancy() {
         </group>
       ))}
 
-      <group ref={shipRef} position={[SHIP_START[0], 0, SHIP_START[1]]} rotation={[0, route.yaw, 0]}>
+      <group ref={shipRef} rotation={[0, SHIP_YAW, 0]}>
         <group ref={shipInner} scale={SHIP_SCALE}>
           <mesh geometry={ship.body} material={bodyMat} />
           <mesh geometry={ship.lights} material={lightMat} />

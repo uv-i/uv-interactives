@@ -40,7 +40,7 @@ const LOOK     = new Vector3();
  */
 export function NarrativeCamera() {
   const { camera, size } = useThree();
-  const { tier, reducedMotion } = useQualityStore();
+  const reducedMotion = useQualityStore((s) => s.reducedMotion);
   const heroProgress = useScrollStore((s) => s.heroProgress);
   const routeTarget  = useCameraStore((s) => s.routeTarget);
   const zoomPhase    = useCameraStore((s) => s.zoomPhase);
@@ -61,7 +61,8 @@ export function NarrativeCamera() {
   }, []);
 
   useFrame(() => {
-    const still = reducedMotion || tier === 'low';
+    // Mouse parallax runs on every tier (it costs nothing); only reduced motion stops it.
+    const still = reducedMotion;
 
     // Recompute base/zoom for current viewport every frame — cheap, handles
     // live resize and orientation change with automatic lerp transition.
