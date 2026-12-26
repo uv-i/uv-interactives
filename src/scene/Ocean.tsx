@@ -12,6 +12,7 @@ import { storm, STORM_WAVE_GAIN } from '@/scene/storm/stormState';
 import { OCEAN_SIZE, SHORES, WAVE_TRAINS, oceanClock, oceanWarp } from '@/scene/waveMath';
 
 const f = (v: number) => v.toFixed(2);
+const LOOK_TMP = new Vector3();
 
 // ponytail: 1024×1024 world-space top-down terrain map, every 8th frame
 const DEPTH_SIZE = 1024;
@@ -332,7 +333,7 @@ export function Ocean({
   segments?: number;
   sunDir?: [number, number, number];
   /** angle of the sun/moon disc above eye level for a camera height; trims the moon reflection */
-  discElevation?: (camY: number) => number;
+  discElevation?: (camY: number, pitch: number) => number;
   deep?: string;
   shallow?: string;
   sunColor?: string;
@@ -410,7 +411,9 @@ export function Ocean({
 
   useFrame(({ gl, scene, camera }, dt) => {
     // sine of the angle of the moon's lower edge (disc radius ~0.045 rad)
-    material.uniforms.uMoonFoot.value = discElevation ? Math.sin(discElevation(camera.position.y) - 0.045) : 1;
+    material.uniforms.uMoonFoot.value = discElevation
+      ? Math.sin(discElevation(camera.position.y, Math.asin(camera.getWorldDirection(LOOK_TMP).y)) - 0.045)
+      : 1;
     // World-Y prepass: render scene from above with ortho cam into color RT
     if (frameRef.current % PREPASS_EVERY === 0 && meshRef.current) {
       meshRef.current.visible = false;

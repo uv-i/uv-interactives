@@ -30,7 +30,7 @@ export function SkyDome({
   /** compass direction of the sun/moon (defaults to the grade's) */
   bodyDir?: [number, number, number];
   /** if given: angle of the disc above the camera's eye level, for that camera height */
-  discElevation?: (camY: number) => number;
+  discElevation?: (camY: number, pitch: number) => number;
 }) {
   const theme = useTheme((s) => s.resolved);
 
@@ -182,7 +182,7 @@ export function SkyDome({
       if (discElevation) {
         // a real sky object: placed from the camera, so it keeps its height
         // above the sea however high the camera sits
-        const e = discElevation(camera.position.y);
+        const e = discElevation(camera.position.y, Math.asin(camera.getWorldDirection(TMP).y));
         TMP.set(t.dir.x, 0, t.dir.z).normalize().multiplyScalar(Math.cos(e));
         TMP.y = Math.sin(e);
         discAt.current.lerp(TMP, k);

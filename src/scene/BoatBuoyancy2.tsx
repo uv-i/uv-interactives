@@ -46,6 +46,11 @@ const SHIP_YAW = -Math.PI / 2;
 const SHIP_SCALE = 0.65;
 const BOAT_SCALE = 0.85;                         // 3.9 long: a ~14 m fishing boat
 const SHIP_RUN_IN = 6;       // starts this far out (already in view) and closes in
+// On load the ship sails in from off-screen (every other piece of the world
+// rises out of the sea; a ship popping into place read as a glitch). It starts
+// this far out along its heading and slows as it nears the anchorage.
+const SHIP_ENTRY = 70;
+const SHIP_ENTRY_RATE = 0.3;   // per second; ~63% of the remaining distance every 3.3 s
 const SHIP_SPEED = 0.08;     // units/second — about two minutes to its anchorage
 // ponytail: on arrival the ship holds position (reads as "at anchor"). If it
 // should loop, fade it out in the fog and restart the run-in.
@@ -80,6 +85,8 @@ export function BoatBuoyancy() {
   const shipRef = useRef<Group>(null);
   const shipInner = useRef<Group>(null);
   const runIn = useRef(SHIP_RUN_IN);
+  // reduced motion: no sail-in, the ship is simply there
+  const entry = useRef(useQualityStore.getState().reducedMotion ? 0 : SHIP_ENTRY);
   const anchor = useRef<[number, number] | null>(null);
 
   useFrame((_, dt) => {
@@ -112,7 +119,8 @@ export function BoatBuoyancy() {
       anchor.current[1] += (az - anchor.current[1]) * ease;
 
       runIn.current = Math.max(0, runIn.current - dt * SHIP_SPEED);
-      const x = anchor.current[0] + runIn.current; // bow points -x, so it closes from +x
+      entry.current *= Math.exp(-dt * SHIP_ENTRY_RATE);
+      const x = anchor.current[0] + runIn.current + entry.current; // bow points -x, so it closes from +x
       const z = anchor.current[1];
       shipRef.current.position.set(x, 0, z);
       // A big hull averages the waves: follow a fraction of the height, and

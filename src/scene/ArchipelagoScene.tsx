@@ -215,7 +215,7 @@ export function ArchipelagoScene() {
   const push = fogPush(size.width, size.height);
   // same fitted sun/moon direction as the SkyDome, so reflections sit under the disc
   const bodyDir = useMemo(() => fitBodyDir(g.bodyDir, size.width, size.height), [g, size.width, size.height]);
-  const discElev = useMemo(() => (camY: number) => discElevation(camY, size.width, size.height), [size.width, size.height]);
+  const discElev = useMemo(() => (camY: number, pitch: number) => discElevation(camY, pitch, size.width, size.height), [size.width, size.height]);
   const segments = oceanSegments(tier);
   const boatsReady = useReveal((s) => s.stage >= ARCH_STAGE.BOATS);
 

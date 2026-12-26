@@ -32,8 +32,13 @@ const ELEVATION = 0.5;     // height gained per unit of distance (~27° looking 
 const R_MIN = 78;          // wide screens: limited by height, so this is the floor
 const R_MAX = 165;         // tall phones: capped, or the islands sink into the fog
 const R_PER_ASPECT = 104;  // narrow screens: R = this / (width / height)
-/** How far the camera pulls back as the page scrolls through the hero. */
-const SCROLL_PULLBACK = 1.12;
+/**
+ * The hero starts closer than R and pulls back past it as the page scrolls, so
+ * scrolling reads as the scene dropping away below. R itself (the framing every
+ * other number here is tuned for) is passed about a third of the way through.
+ */
+const HERO_ZOOM = 0.93;   // 0.88 pushed the dock under the footer at 1366x768
+const SCROLL_PULLBACK = 1.24;
 
 /** Camera distance for a viewport. 811×977 (the reference shot) → ~125. */
 export function responsiveR(width: number, height: number): number {
@@ -60,7 +65,7 @@ export function targetFromR(R: number): [number, number, number] {
 
 /** Camera position at the top of the page. */
 export function zoomPosFromR(R: number): [number, number, number] {
-  return posAt(R);
+  return posAt(R * HERO_ZOOM);
 }
 
 /** Camera position once the hero has scrolled away (pulled back a little). */
@@ -106,16 +111,21 @@ const SEA_EDGE = 750;
 
 /**
  * How high to DRAW the sun/moon disc, as an angle above the camera's eye level
- * (radians, negative = below). It is measured from the sea's far edge as that
- * camera sees it, so the disc sits just above the water at every camera height.
- * why: a fixed world position (before) put it half under the waterline for high
- * cameras and behind the headline for others.
- * Tall screens get it lower still: there the far sea is all fog and the disc
- * would otherwise land behind the hero buttons.
+ * (radians, negative = below).
+ * Wide screens: just above the sea's far edge as that camera sees it, so the
+ * disc sits on the horizon at every camera height (a fixed world position put
+ * it half under the waterline for high cameras).
+ * Tall screens: the hero text fills the upper third and the far sea is all fog,
+ * so the disc goes to a fixed height on SCREEN instead, just under the buttons.
+ * `pitch` is the camera's own look angle (negative = looking down).
  */
-export function discElevation(camY: number, width: number, height: number): number {
-  const tall = width && height ? Math.min(1, Math.max(0, (1 - width / height) / 0.54)) : 0;
-  return -Math.atan(camY / SEA_EDGE) + 0.062 - 0.13 * tall;
+const DISC_SCREEN_Y = 0.37;   // tall screens: this far down the screen (0 = top)
+export function discElevation(camY: number, pitch: number, width: number, height: number): number {
+  const horizon = -Math.atan(camY / SEA_EDGE) + 0.062;
+  if (!width || !height || width >= height) return horizon;
+  const onScreen = pitch + Math.atan((1 - 2 * DISC_SCREEN_Y) * Math.tan((ARCH_FOV * Math.PI) / 360));
+  const t = Math.min(1, (1 - width / height) / 0.2);   // blends in between square and 4:5
+  return horizon + (Math.min(onScreen, horizon) - horizon) * t;
 }
 
 const ARCH_FOV = 52;

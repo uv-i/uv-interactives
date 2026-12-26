@@ -1009,3 +1009,14 @@ for BODY text rejected (readability/credibility) → hand accents only.
   the moon's lower edge (`uMoonFoot`). Earlier attempts — mirror highlight (invisible) and a
   flat lit wedge (read as a pale rectangle) — are noted in the shader comment.
 - Known: on 768x1024 at dawn the sun sits partly behind the quote line and left button.
+
+## Session — Ship sails in, closer hero start, disc under the hero text on tall screens (2026-12-26, branch `storm-hero`)
+- **Ship entry (`BoatBuoyancy2.tsx`):** starts `SHIP_ENTRY` (70) units out along +x and eases
+  to its anchorage (`SHIP_ENTRY_RATE`), about 10 s. Skipped under reduced motion.
+- **Hero camera (`layout.ts`):** top of page = `R * HERO_ZOOM` (0.93), scrolling pulls back to
+  `R * SCROLL_PULLBACK` (1.24), so the scene drops away and rises as you scroll. 0.88 pushed
+  the dock under the footer at 1366x768 — check that size before going closer.
+- **`discElevation(camY, pitch, w, h)`** now takes the camera's look angle. Wide screens:
+  disc on the horizon (unchanged). Tall screens (w < h): disc at a fixed height on SCREEN
+  (`DISC_SCREEN_Y` 0.37 from the top), which is just under the hero buttons; blends in
+  between 1:1 and 4:5. Fixes the dawn sun behind the hero text at 768x1024.
