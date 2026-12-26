@@ -983,3 +983,13 @@ for BODY text rejected (readability/credibility) → hand accents only.
   judging whether they are on screen.
 - Measured this pass (Intel UHD, dev build): 60 fps at 375x812 both themes, ~50 at 1230x1051
   dusk, 37-39 at 1920x1080 both themes (dawn code was not touched, so that is not this change).
+
+## Session — Pixel budget for the 3D canvas (2026-12-26, branch `storm-hero`)
+- **Finding:** the scene is fill-rate bound. Intel UHD, dusk, dev build: 1.04 MP -> 58 fps,
+  1.43 MP -> 47, 2.06 MP (1920x1080) -> 35. About 14 ms per million pixels, linear.
+- **Fix (`SceneCanvas.tsx`):** `PIXEL_BUDGET` per tier (low 1.0 MP, medium 1.1, high 3.2).
+  Above the budget the canvas `dpr` drops below 1 and the browser scales the canvas up; DOM
+  text is unaffected. 1920x1080 on medium renders 1387x786 -> 60 fps in both themes.
+  1366x768 and smaller are untouched (already under budget).
+- `high` budget is a guess (no discrete GPU measured). Any new full-screen effect raises the
+  ms-per-megapixel cost: re-measure at 1920x1080 and lower the budget if it drops under 60.
