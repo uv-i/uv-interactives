@@ -1027,3 +1027,19 @@ for BODY text rejected (readability/credibility) → hand accents only.
   jetty, islands and each other — re-pick `from` by eye if a berth moves. Skipped under
   reduced motion. Measured after this (Intel UHD, dev): 1920x1080 dusk 58 fps, dawn 59-60;
   375x812 dusk 60.
+
+## Session — Shore foam rework: no more slabs of foam in open water (2026-12-26, branch `storm-hero`)
+- **Three causes of the straight-edged foam patch (Contact camera), all in the foam prepass:**
+  1. peaks.glb carries the old Blender water plane (`Plane.004`, material `plane.001`), an
+     88-unit quad ~4 units under the sea. Now skipped (`skipWaterPlane`, ArchipelagoScene).
+  2. The shader averaged terrain HEIGHTS over taps 18 units apart and tested the average, so
+     a hill next to a submerged shelf read as "ground at sea level". It now averages the foam
+     itself (`shoreProx` per tap, taps 3 units apart).
+  3. The islands' underwater skirts are a few big flat triangles, so an even foam fill shows
+     straight edges. Foam is now solid at the waterline and lacy further out (`lace`).
+- Foam now depends on sea-bed depth below the waterline (`band` = how deep still foams).
+  Shore foam is thinner than before on the hero and /games. A faint straight boundary can
+  still show on the Contact view at the peak of a foam pulse — it is the skirt's triangle edge.
+- `skip` props for ArchModel are module-level functions (`skipBoats`, `skipWaterPlane`): an
+  inline arrow re-merged the whole glb on every render of ArchipelagoScene.
+- RULE: no backticks in GLSL comments inside template strings (third time this broke the build).

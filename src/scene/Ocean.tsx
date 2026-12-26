@@ -150,6 +150,17 @@ void waveTrain(vec2 p, vec2 dir, float steep, float wl, float speed, float w, in
   h += w * steep / k * sin(f);
   gr += d * (w * steep * cos(f));
 }
+// Shore foam strength at one point of the top-down terrain map: 1 at the
+// waterline, fading out as the sea bed drops to reach units deep. The band's
+// width therefore follows the real slope of each shore.
+float shoreProx(vec2 uv, float reach) {
+  float enc = texture2D(tWorldY, uv).r;
+  if (enc <= 0.001) return 0.0;                 // no ground here
+  float y = enc * 30.0 - 10.0;
+  float f = y > 0.0 ? 1.0 - smoothstep(0.0, 0.6, y) : 1.0 - smoothstep(0.0, reach, -y);
+  return f * f;
+}
+
 void main(){
   vec3 n = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vPos);
@@ -278,23 +289,29 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     vnoise(vPos.xz * 0.11 + vec2(uTime * 0.14, 0.0)) - 0.5,
     vnoise(vPos.xz * 0.11 + vec2(0.0, -uTime * 0.11)) - 0.5
   ) * 0.006;
-  // 5-tap blur on terrain mask (bs=0.012 = ~12px in 1024 RT) — softens hard edges.
-  // why 5 not 9: the diagonal taps were invisible after the foam noise is applied.
-  float bs = 0.012;
-  float enc = texture2D(tWorldY, worldUV + waveOff).r                * 0.4
-            + texture2D(tWorldY, worldUV + waveOff + vec2( bs, 0.0)).r * 0.15
-            + texture2D(tWorldY, worldUV + waveOff + vec2(-bs, 0.0)).r * 0.15
-            + texture2D(tWorldY, worldUV + waveOff + vec2(0.0,  bs)).r * 0.15
-            + texture2D(tWorldY, worldUV + waveOff + vec2(0.0, -bs)).r * 0.15;
-  if (enc > 0.001) {
-    float terrainY = enc * 30.0 - 10.0;
-    float pulse = 0.5 + 0.5 * sin(uTime * 1.4 + vPos.x * 0.22 + vPos.z * 0.17);
-    // in the storm the surf reaches further up the shore on each pulse
-    float band = 0.45 + pulse * (0.75 + uStorm * 0.3);
-    // Soft inner edge: smoothstep from band→-0.3 so no hard wall at center
-    float proximity = smoothstep(band, -0.3, abs(terrainY));
+  float pulse = 0.5 + 0.5 * sin(uTime * 1.4 + vPos.x * 0.22 + vPos.z * 0.17);
+  // in the storm the surf reaches further up the shore on each pulse
+  float band = 0.5 + pulse * (0.7 + uStorm * 0.3);   // how deep the sea bed can be and still foam
+  // 5-tap blur of the FOAM (how close each sample's ground is to sea level).
+  // why not blur the heights and test the average (before): a hill 18 units
+  // away averaged with a submerged shelf came out as "ground at sea level" and
+  // drew a straight-sided slab of foam in open water (Contact camera). A sample
+  // with no ground, or ground well above/below the sea, now adds nothing.
+  // bs = 0.002 is about 2 texels of the 1024 map, 3 world units: softening only.
+  float bs = 0.002;
+  vec2 fuv = worldUV + waveOff;
+  float proximity = shoreProx(fuv, band) * 0.4
+                  + shoreProx(fuv + vec2( bs, 0.0), band) * 0.15
+                  + shoreProx(fuv + vec2(-bs, 0.0), band) * 0.15
+                  + shoreProx(fuv + vec2(0.0,  bs), band) * 0.15
+                  + shoreProx(fuv + vec2(0.0, -bs), band) * 0.15;
+  if (proximity > 0.001) {
     float foamN = fbm2(vPos.xz * 0.45 + vec2(uTime * 0.18, -uTime * 0.12));
-    float shoreFoam = proximity * (0.4 + foamN * 0.4);
+    // Solid at the waterline, breaking into lacy patches further out.
+    // why: the islands' underwater skirts are a few big flat triangles, so an
+    // even fill showed their straight edges as a slab of foam.
+    float lace = smoothstep(0.75 - 0.6 * proximity, 1.05 - 0.6 * proximity, foamN + 0.35);
+    float shoreFoam = proximity * lace * 0.8;
     col = mix(col, foamCol, clamp(shoreFoam, 0.0, 1.0) * (0.55 + uStorm * 0.1));
   }
 

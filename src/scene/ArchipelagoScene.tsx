@@ -37,6 +37,17 @@ import { easeOutBack } from '@/scene/reveal/easing';
 const LERP = 1.8;
 
 const BOAT_RE = /DG_Boat_Catamaran/;
+// Module-level so their identity is stable: ArchModel re-merges its whole glb
+// whenever `skip` changes, and an inline arrow is a new function every render.
+const skipBoats = (o: Object3D) => BOAT_RE.test(o.name);
+// peaks.glb carries the old Blender water plane ("Plane.004", material
+// plane.001): an 88-unit tilted quad about 4 units under the sea. The opaque
+// ocean hides it, but the shore-foam prepass saw it as ground near sea level
+// and drew a straight-edged slab of foam along its high edge (seen from the
+// Contact camera). three strips the dot from the node name.
+// why skip here and not re-export: no Blender round trip, and the plane stays
+// in the .blend for anyone who wants it.
+const skipWaterPlane = (o: Object3D) => /^Plane\.?004$/.test(o.name);
 
 /** Loads a group glb and clones it (world transforms baked -> mount at origin). */
 function ArchModel({ url, skip }: { url: string; skip?: (o: Object3D) => boolean }) {
@@ -251,7 +262,7 @@ export function ArchipelagoScene() {
       </Reveal3D>
 
       <Reveal3D stage={ARCH_STAGE.PEAKS} mode="rise" rise={13}>
-        <ArchModel url={ARCH_MODELS.peaks} />
+        <ArchModel url={ARCH_MODELS.peaks} skip={skipWaterPlane} />
       </Reveal3D>
 
       {/* Flora (vegetation) before structures (buildings) */}
@@ -262,7 +273,7 @@ export function ArchipelagoScene() {
       </Reveal3D>
 
       <Reveal3D stage={ARCH_STAGE.DOCK} mode="rise" rise={2}>
-        <ArchModel url={ARCH_MODELS.dock} skip={(o) => BOAT_RE.test(o.name)} />
+        <ArchModel url={ARCH_MODELS.dock} skip={skipBoats} />
       </Reveal3D>
 
       {/* Boats only mount after BOATS stage — prevents them rendering at scene start */}
