@@ -24,6 +24,7 @@ import { cheapMaterials } from '@/scene/archipelago/merge';
 import { storm } from '@/scene/storm/stormState';
 import { Volcanoes } from '@/scene/storm/Volcano';
 import { SoftGlow } from '@/scene/storm/SoftGlow';
+import { Spray } from '@/scene/storm/Spray';
 
 /* ── Director: storm amount + lightning ───────────────────────────────────── */
 
@@ -332,6 +333,7 @@ export function Storm() {
       <StormMaterials />
       <NightLights />
       <Volcanoes />
+      <Spray />
       {isDusk && rain > 0 ? <Rain count={rain} /> : null}
     </>
   );

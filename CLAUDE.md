@@ -858,3 +858,16 @@ for BODY text rejected (readability/credibility) → hand accents only.
   Strength = the `sheen * 0.22` line. Shore foam is brighter and reaches further in the storm.
 - **Phone detection** = width ≤ 768 AND `(pointer: coarse)`. A narrow desktop window now
   keeps bloom, window drops and 3D rain. Real phones still get none of those.
+
+## Session — Storm pass 6: spray bursts, no more banded sea (2026-12-26, branch `storm-hero`)
+- **`storm/Spray.tsx`:** bursts of droplets from each island's waterline, ONE `points`
+  draw call (layer 2). Shoreline points are found at runtime from `islands.glb` (farthest
+  low vertex per compass slice, far side and points inside a neighbour skipped). Bursts are
+  timed to the shore-foam pulse in Ocean.tsx (`sin(uTime * 1.4 + x * 0.22 + z * 0.17)`) on
+  `oceanClock.t` — change one and change the other. Scaled by `storm.amount` (none at dawn).
+  Islands only: volcano rocks and the dock get no spray.
+- **Silk / zebra sea — cause and fix:** the ocean mesh is coarse, so anything driven by the
+  swell height or the mesh normal (`vH`, `vNormal`) shows as long smooth stripes. In the
+  storm the fragment shader now takes colour, whitecaps and sheen from per-pixel noise and
+  barely from `vH`; the hard sun glint and fresnel tint fade out with `uStorm`. RULE: do not
+  drive visible detail from `vH`/`vNormal` unless the mesh gets much finer. Dawn unchanged.

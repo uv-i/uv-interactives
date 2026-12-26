@@ -69,7 +69,7 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
     key:  { color: '#b4c6ff', intensity: 2.2, dir: [-25, 40, -55] },   // moonlight
     fill: { color: '#44589c', intensity: 1.3, dir: [35, 25, 45] },
     rim:  { color: '#8a7ae0', intensity: 0.8, dir: [45, 20, -30] },
-    ocean: { deep: '#0a1830', shallow: '#27508a', sun: '#c4d4ff' },
+    ocean: { deep: '#0a1830', shallow: '#1f4274', sun: '#c4d4ff' },
     stars: 0,
     exposure: 1,
   },

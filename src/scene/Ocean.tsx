@@ -123,27 +123,40 @@ void main(){
   vec3 V = normalize(cameraPosition - vPos);
   float fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);
   float h = clamp(vH * 1.5 + 0.5, 0.0, 1.0);
-  vec3 col = mix(uDeep, uShallow, h);
-  col = mix(col, uShallow, fres * 0.3);
+  float fn = fbm2(vPos.xz * 0.35 + vec2(uTime * 0.04, -uTime * 0.03));
+  // Storm: colour comes mostly from per-pixel noise, hardly at all from the
+  // swell height. why: the mesh has a vertex only every 17-37 units, so the
+  // swell shows up as long smooth stripes of light and dark sliding across
+  // the sea (silk / zebra). Small broken patches read as choppy water.
+  float tone = mix(h, 0.38 + (h - 0.5) * 0.12 + (fn - 0.5) * 0.7, uStorm);
+  vec3 col = mix(uDeep, uShallow, clamp(tone, 0.0, 1.0));
+  col = mix(col, uShallow, fres * 0.3 * (1.0 - uStorm * 0.7));
   vec3 R = reflect(-normalize(uSunDir), n);
   float spec = pow(max(dot(R, V), 0.0), 120.0);
-  col += uSunColor * spec * 0.9;
+  col += uSunColor * spec * 0.9 * (1.0 - uStorm);   // the hard glint follows the coarse swell too
 
-  float fn = fbm2(vPos.xz * 0.35 + vec2(uTime * 0.04, -uTime * 0.03));
   // Moonlight on the water (storm only). The mesh is too coarse to show
   // ripples, so the normal is roughened per pixel with noise that is mostly
   // already paid for (fn); the sheen then breaks into moving glitter, which
   // is what makes the waves readable at night.
   if (uStorm > 0.01) {
     float fz = vnoise(vPos.xz * 0.6 + vec2(-uTime * 0.07, uTime * 0.05));
-    vec3 nr = normalize(n + vec3(fn - 0.5, 0.0, fz - 0.5) * 0.9);
+    // built on straight-up, not on the mesh normal: the mesh normal carries
+    // the same long stripes
+    vec3 nr = normalize(vec3(0.0, 1.0, 0.0) + vec3(fn - 0.5, 0.0, fz - 0.5) * 0.9);
     float sheen = pow(max(dot(reflect(-normalize(uSunDir), nr), V), 0.0), 14.0);
-    col += uSunColor * sheen * 0.22 * uStorm;
+    col += uSunColor * sheen * 0.2 * uStorm;
+    // short wavelets running with the wind, bent by the noise so they never line up
+    float wl = sin(vPos.x * 0.9 + vPos.z * 0.35 + fn * 7.0 + uTime * 1.3)
+             * sin(vPos.x * 0.31 - vPos.z * 0.83 + fz * 5.0 - uTime * 0.9);
+    col += uShallow * smoothstep(0.55, 1.0, wl) * 0.2 * uStorm;
   }
 
   // Wave-crest foam
   // storm waves are taller, so the crest line rises with them (more foam, not all foam)
-  float crest = smoothstep(0.14 + uStorm * 0.08, 0.32 + uStorm * 0.2, vH + (fn - 0.5) * 0.22);
+  // in the storm whitecaps are scattered by noise rather than lined up on the swell
+  float crest = smoothstep(0.14 + uStorm * 0.08, 0.32 + uStorm * 0.2,
+                           vH * (1.0 - uStorm * 0.75) + (fn - 0.5) * (0.22 + uStorm * 0.55));
   float foamPatch = smoothstep(0.55, 0.9, fn);
   // foam is unlit, so at night it must be dimmed by hand or it glows
   vec3 foamCol = vec3(0.9, 0.95, 1.0) * (1.0 - uStorm * 0.3 + uFlash * 0.5);
@@ -169,12 +182,12 @@ void main(){
     float terrainY = enc * 30.0 - 10.0;
     float pulse = 0.5 + 0.5 * sin(uTime * 1.4 + vPos.x * 0.22 + vPos.z * 0.17);
     // in the storm the surf reaches further up the shore on each pulse
-    float band = 0.45 + pulse * (0.75 + uStorm * 0.7);
+    float band = 0.45 + pulse * (0.75 + uStorm * 0.3);
     // Soft inner edge: smoothstep from band→-0.3 so no hard wall at center
     float proximity = smoothstep(band, -0.3, abs(terrainY));
     float foamN = fbm2(vPos.xz * 0.45 + vec2(uTime * 0.18, -uTime * 0.12));
     float shoreFoam = proximity * (0.4 + foamN * 0.4);
-    col = mix(col, foamCol, clamp(shoreFoam, 0.0, 1.0) * (0.55 + uStorm * 0.25));
+    col = mix(col, foamCol, clamp(shoreFoam, 0.0, 1.0) * (0.55 + uStorm * 0.1));
   }
 
   // Horizon fog
