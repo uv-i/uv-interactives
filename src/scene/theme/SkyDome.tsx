@@ -17,6 +17,10 @@ import { useTheme } from '@/scene/theme/themeStore';
 import { THEME_GRADE } from '@/scene/theme/grade';
 import { storm } from '@/scene/storm/stormState';
 
+/** Unit direction from the camera to the sun/moon disc as drawn. Written every
+ *  frame; read by the dawn sun shafts so they start at the disc. */
+export const discDirection = new Vector3(0, 0.1, -1);
+
 const DOME_R = 460;
 const BODY_DIST = 400;
 const TMP = new Vector3();
@@ -87,7 +91,8 @@ export function SkyDome({
               float toSun = max(dot(d, sd), 0.0);
               vec3 dawnSky = mix(vec3(1.0, 0.66, 0.4), vec3(0.74, 0.55, 0.82), smoothstep(0.02, 0.3, d.y));
               dawnSky = mix(dawnSky, uTop, smoothstep(0.22, 0.75, d.y));
-              dawnSky += vec3(1.0, 0.55, 0.22) * pow(toSun, 6.0) * 0.4;
+              // wide warm bloom round the sun, so the disc sits in its own light
+              dawnSky += vec3(1.0, 0.55, 0.22) * pow(toSun, 6.0) * 0.4 + vec3(1.0, 0.7, 0.4) * pow(toSun, 2.2) * 0.22;
               sky = mix(sky, dawnSky, calm);
               // Clouds: noise on a flat ceiling. The same noise sampled a step
               // toward the sun says which way each puff faces: where it thins
@@ -95,14 +100,17 @@ export function SkyDome({
               vec2 q = d.xz / (abs(d.y) + 0.18) * 1.7 + vec2(uTime * 0.008, uTime * 0.003);
               vec2 qs = q + normalize(sd.xz + 0.0001) * 0.3;
               float body = vnoise(q) * 0.65 + vnoise(q * 2.2 + 7.0) * 0.35;
-              float n = body * 0.85 + vnoise(q * 4.6 + 3.0) * 0.15;
-              float lit = clamp(0.5 + (body - (vnoise(qs) * 0.65 + vnoise(qs * 2.2 + 7.0) * 0.35)) * 3.5, 0.0, 1.0);
-              float cover = smoothstep(0.5, 0.6, n) * smoothstep(0.012, 0.06, d.y);
-              vec3 cloudCol = mix(vec3(0.6, 0.5, 0.72), vec3(1.0, 0.94, 0.86), lit);
-              cloudCol += vec3(1.0, 0.55, 0.25) * pow(toSun, 4.0) * 0.45;
-              // bright rim where a cloud edge stands in front of the sun
-              cloudCol += vec3(1.0, 0.85, 0.6) * cover * (1.0 - cover) * 4.0 * pow(toSun, 3.0);
-              sky = mix(sky, cloudCol, cover * 0.94 * calm);
+              float cover = smoothstep(0.5, 0.6, body) * smoothstep(0.012, 0.06, d.y);
+              // the lighting samples are only paid for inside a cloud: clear sky
+              // is most of the screen on the close-up pages (measured: 5 fps)
+              if (cover > 0.001) {
+                float lit = clamp(0.5 + (body - (vnoise(qs) * 0.65 + vnoise(qs * 2.2 + 7.0) * 0.35)) * 3.5, 0.0, 1.0);
+                vec3 cloudCol = mix(vec3(0.6, 0.5, 0.72), vec3(1.0, 0.94, 0.86), lit);
+                cloudCol += vec3(1.0, 0.55, 0.25) * pow(toSun, 4.0) * 0.45;
+                // bright rim where a cloud edge stands in front of the sun
+                cloudCol += vec3(1.0, 0.85, 0.6) * cover * (1.0 - cover) * 4.0 * pow(toSun, 3.0);
+                sky = mix(sky, cloudCol, cover * 0.94 * calm);
+              }
               // sun rays: streaks fanning out from the sun. The angle round the
               // sun is fed to the noise as a point on a circle, so there is no seam.
               vec3 r = d - sd * dot(d, sd);
@@ -140,6 +148,7 @@ export function SkyDome({
         uniforms: {
           uCore: { value: new Color(THEME_GRADE.dusk.bodyColor) },
           uGlow: { value: new Color(THEME_GRADE.dusk.bodyGlow) },
+          uSoft: { value: 0 },
         },
         vertexShader: /* glsl */ `
           varying vec2 vUv;
@@ -147,10 +156,12 @@ export function SkyDome({
         `,
         fragmentShader: /* glsl */ `
           varying vec2 vUv;
-          uniform vec3 uCore; uniform vec3 uGlow;
+          uniform vec3 uCore; uniform vec3 uGlow; uniform float uSoft;
           void main(){
             float d = distance(vUv, vec2(0.5));
-            float core = smoothstep(0.32, 0.16, d);
+            // uSoft (dawn): no hard rim, the sun melts into the haze round it.
+            // The moon keeps its crisp edge.
+            float core = smoothstep(0.32, mix(0.16, 0.03, uSoft), d);
             float glow = smoothstep(0.5, 0.0, d);
             vec3 c = mix(uGlow, uCore, core);
             gl_FragColor = vec4(c, glow);
@@ -191,6 +202,7 @@ export function SkyDome({
     (bodyMat.uniforms.uCore.value as Color).lerp(t.core, k);
     (bodyMat.uniforms.uGlow.value as Color).lerp(t.glow, k);
     (domeMat.uniforms.uSunDir.value as Vector3).copy(t.dir).normalize();
+    bodyMat.uniforms.uSoft.value = 1 - storm.amount;
 
     if (body.current) {
       if (discElevation) {
@@ -200,6 +212,7 @@ export function SkyDome({
         TMP.set(t.dir.x, 0, t.dir.z).normalize().multiplyScalar(Math.cos(e));
         TMP.y = Math.sin(e);
         discAt.current.lerp(TMP, k);
+        discDirection.copy(discAt.current).normalize();
         body.current.position.copy(discAt.current).multiplyScalar(BODY_DIST).add(camera.position);
         body.current.lookAt(camera.position);
       } else {

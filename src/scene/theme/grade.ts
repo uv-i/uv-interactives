@@ -53,9 +53,12 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
     hemi:    { sky: '#b8d6ff', ground: '#c9925c', intensity: 0.55 },
     // Key: the low sun, from the left and a little behind. ~25 degrees up, so
     // shadows run about twice an object's height, toward the right.
-    key:  { color: '#ffc68a', intensity: 2.1, dir: [-60, 30, -18] },
+    // Azimuth is between "side" and the sun disc's own bearing (back-left):
+    // shadows and the sun rays then point the same way on screen. Fully from
+    // behind was rejected: every wall facing the camera went into shade.
+    key:  { color: '#ffc68a', intensity: 2.1, dir: [-55, 30, -45] },
     // Fill: cool sky, from the camera's side, so shaded faces stay readable
-    fill: { color: '#a6c6ff', intensity: 0.5, dir: [35, 30, 45] },
+    fill: { color: '#a6c6ff', intensity: 0.65, dir: [35, 30, 45] },
     // Rim: thin cool edge from behind
     rim:  { color: '#9ec5ff', intensity: 0.25, dir: [15, 30, -60] },
     ocean: { deep: '#0c3d54', shallow: '#2f86a6', sun: '#ffe7b3' },

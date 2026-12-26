@@ -28,7 +28,10 @@ export const MAX_STAGE = ARCH_STAGE.PLACARDS;
 
 const CENTER: [number, number, number] = [2.5, 5, 0];
 const AZIMUTH = 2.0;       // radians around the islands (front, slightly left)
-const ELEVATION = 0.5;     // height gained per unit of distance (~27° looking down)
+// why 0.43 (was 0.5): a lower camera looks less steeply down, so the horizon
+// and some sky come into the top of the frame and the sun and clouds sit in
+// the picture instead of above it.
+const ELEVATION = 0.43;    // height gained per unit of distance (~23° looking down)
 const R_MIN = 78;          // wide screens: limited by height, so this is the floor
 const R_MAX = 165;         // tall phones: capped, or the islands sink into the fog
 const R_PER_ASPECT = 104;  // narrow screens: R = this / (width / height)

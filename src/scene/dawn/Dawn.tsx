@@ -11,8 +11,10 @@ import {
   MeshLambertMaterial,
   PlaneGeometry,
   ShaderMaterial,
+  Vector3,
   type Mesh,
 } from 'three';
+import { discDirection } from '@/scene/theme/SkyDome';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { THEME_GRADE } from '@/scene/theme/grade';
 import { ARCH_STAGE } from '@/scene/archipelago/layout';
@@ -189,26 +191,35 @@ function Gulls() {
   );
 }
 
-/* ── Low-poly clouds and the sun shafts that fall from them ──────────────── */
+/* ── Low-poly clouds and the sun shafts that fan out from the sun ────────── */
 
-// Where each shaft lands (castle, green hill, west island, lighthouse rock).
-const SHAFT_TARGETS: [number, number, number][] = [[-3, 2.4, 4], [12, 3, -10], [-17, 1.5, 3], [27, 1, -3]];
-const SHAFT_LEN = 46;
-// Shafts run along the dawn sun's own direction, so they agree with the shadows.
-const SUN = (() => {
-  const [x, y, z] = THEME_GRADE.dawn.key.dir;
-  const l = Math.hypot(x, y, z);
-  return [x / l, y / l, z / l] as const;
-})();
-const SHAFT_TOPS = SHAFT_TARGETS.map(([x, y, z]) => [x + SUN[0] * SHAFT_LEN, y + SUN[1] * SHAFT_LEN, z + SUN[2] * SHAFT_LEN] as const);
+// Where the shafts land: castle, green hill, west island, lighthouse rock, then open water.
+const SHAFT_TARGETS: [number, number, number][] = [
+  [-3, 2.4, 4], [12, 3, -10], [-17, 1.5, 3], [27, 1, -3],
+  [-40, 0, 22], [-50, 0, -8], [6, 0, 28], [46, 0, 14], [-22, 0, -24],
+];
+const SUN_FAR = 170;   // how far along the sun's direction the shafts start (beyond the islands)
 
-// [x, y, z, size]. One cloud sits on top of each shaft; the rest are scenery,
-// kept behind and beside the islands so none hangs between them and the camera.
+// [x, y, z, size]. Kept behind and beside the islands so none hangs between
+// them and the hero camera.
 const CLOUDS: [number, number, number, number][] = [
-  ...SHAFT_TOPS.map(([x, y, z], i) => [x, y + 2.5, z, 1.25 + (i % 2) * 0.3] as [number, number, number, number]),
+  [-43, 25, -8, 1.25], [-28, 26, -22, 1.55], [-57, 24, -9, 1.25], [-13, 23, -15, 1.55],
   [-6, 26, -58, 1.6], [30, 23, -64, 1.3], [60, 27, -42, 1.4], [82, 22, -10, 1.0],
   [-86, 27, -46, 1.6], [46, 29, -88, 1.8], [-26, 31, -90, 1.7], [-70, 21, 16, 1.0],
 ];
+
+// Each cloud's shadow on the water: thrown along the dawn light, away from the sun.
+const LIGHT = (() => {
+  const [x, y, z] = THEME_GRADE.dawn.key.dir;
+  const h = Math.hypot(x, z);
+  return { dir: [-x / h, -z / h] as [number, number], run: h / y };   // run: ground distance per unit of height
+})();
+export const CLOUD_SHADE_DIR = LIGHT.dir;
+// The ocean shader takes six: the ones that fall nearest the islands.
+export const CLOUD_SHADES: [number, number, number][] = CLOUDS
+  .map(([x, y, z, s]): [number, number, number] => [x + LIGHT.dir[0] * LIGHT.run * y, z + LIGHT.dir[1] * LIGHT.run * y, 9 * s])
+  .sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))
+  .slice(0, 6);
 
 function Clouds() {
   const mesh = useRef<Mesh>(null);
@@ -230,11 +241,12 @@ function Clouds() {
     parts.forEach((g) => g.dispose());
     return merged;
   }, []);
-  // why Lambert with a strong pale self-glow: the low sun only adds gold to
-  // the facets that face it; without the glow the rest went dull purple and
-  // sat behind the headline as dark blobs.
+  // Lit by the scene's own sun and fog: gold on the facets that face the sun,
+  // a lilac-grey self-glow (close to the sea haze) on the rest. why not a
+  // near-white glow: the clouds then ignored the light and looked pasted on.
+  // They also cast into the frozen shadow map, so land under them is shaded.
   const mat = useMemo(() => new MeshLambertMaterial({
-    color: '#fff3e6', emissive: '#e6cfd6', emissiveIntensity: 0.6, transparent: true, opacity: 0,
+    color: '#fff1e2', emissive: '#c4b4cf', emissiveIntensity: 0.5, transparent: true, opacity: 0,
   }), []);
   useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
 
@@ -247,19 +259,21 @@ function Clouds() {
   });
 
   // ONE draw call. Layer 2 keeps the clouds out of the ocean's foam prepass.
-  return <mesh ref={(m) => { mesh.current = m; if (m) m.layers.set(2); }} geometry={geo} material={mat} frustumCulled={false} />;
+  return <mesh ref={(m) => { mesh.current = m; if (m) m.layers.set(2); }} geometry={geo} material={mat} frustumCulled={false} castShadow />;
 }
 
 const shaftVert = /* glsl */ `
-  attribute vec3 aStart;
+  uniform vec3 uSun;    // a point far along the direction of the sun disc
   attribute vec3 aEnd;
   attribute vec3 aUv;   // x: -1..1 across, y: 0 at the cloud .. 1 at the ground, z: seed
   varying vec3 vUv;
   void main() {
-    vec3 p = mix(aStart, aEnd, aUv.y);
+    // every shaft starts at the sun and ends on its own spot, so on screen
+    // they fan out from the disc
+    vec3 p = mix(uSun, aEnd, aUv.y);
     // a ribbon that always turns its face to the camera, so it reads as a soft beam
-    vec3 side = normalize(cross(normalize(aEnd - aStart), cameraPosition - p));
-    p += side * aUv.x * mix(1.6, 5.0, aUv.y) * (0.7 + aUv.z * 0.7);
+    vec3 side = normalize(cross(normalize(aEnd - uSun), cameraPosition - p));
+    p += side * aUv.x * mix(0.8, 5.5, aUv.y) * (0.7 + aUv.z * 0.7);
     vUv = aUv;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   }
@@ -270,7 +284,8 @@ const shaftFrag = /* glsl */ `
   varying vec3 vUv;
   void main() {
     float across = 1.0 - abs(vUv.x);
-    float along = smoothstep(0.0, 0.2, vUv.y) * (1.0 - 0.55 * smoothstep(0.75, 1.0, vUv.y));
+    // nothing right at the sun (it would bar the headline), full by the clouds
+    float along = smoothstep(0.12, 0.5, vUv.y) * (1.0 - 0.55 * smoothstep(0.8, 1.0, vUv.y));
     float breathe = 0.7 + 0.3 * sin(uTime * 0.45 + vUv.z * 6.28);
     gl_FragColor = vec4(1.0, 0.84, 0.58, across * across * along * breathe * 0.2 * uAmount);
     #include <colorspace_fragment>
@@ -280,22 +295,14 @@ const shaftFrag = /* glsl */ `
 function SunShafts() {
   const mesh = useRef<Mesh>(null);
   const geo = useMemo(() => {
-    const start: number[] = [], end: number[] = [], uv: number[] = [];
+    const end: number[] = [], uv: number[] = [];
     const quad = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]];
     SHAFT_TARGETS.forEach((t, i) => {
-      // two ribbons a little apart per shaft: reads as streaks, not one bar
-      for (let k = 0; k < 2; k++) {
-        const o = (k - 0.5) * 3.2, seed = rnd(i * 3 + k + 40);
-        quad.forEach(([x, y]) => {
-          start.push(SHAFT_TOPS[i][0] + o, SHAFT_TOPS[i][1], SHAFT_TOPS[i][2] + o * 0.6);
-          end.push(t[0] + o * 1.4, t[1], t[2] + o * 0.8);
-          uv.push(x, y, seed);
-        });
-      }
+      const seed = rnd(i * 3 + 40);
+      quad.forEach(([x, y]) => { end.push(...t); uv.push(x, y, seed); });
     });
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(start), 3));
-    g.setAttribute('aStart', new BufferAttribute(new Float32Array(start), 3));
+    g.setAttribute('position', new BufferAttribute(new Float32Array(end), 3));
     g.setAttribute('aEnd', new BufferAttribute(new Float32Array(end), 3));
     g.setAttribute('aUv', new BufferAttribute(new Float32Array(uv), 3));
     return g;
@@ -303,7 +310,7 @@ function SunShafts() {
   const mat = useMemo(() => new ShaderMaterial({
     vertexShader: shaftVert,
     fragmentShader: shaftFrag,
-    uniforms: { uTime: { value: 0 }, uAmount: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uAmount: { value: 0 }, uSun: { value: new Vector3() } },
     transparent: true,
     depthWrite: false,
     side: DoubleSide,
@@ -311,10 +318,11 @@ function SunShafts() {
   }), []);
   useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const calm = 1 - storm.amount;
     mat.uniforms.uTime.value += dt;
     mat.uniforms.uAmount.value = calm;
+    (mat.uniforms.uSun.value as Vector3).copy(discDirection).multiplyScalar(SUN_FAR).add(state.camera.position);
     if (mesh.current) mesh.current.visible = calm > 0.01;
   });
 

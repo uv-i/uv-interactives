@@ -1143,3 +1143,23 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **`ParticleField` is dusk-only.** Twice reported as purple dots at dawn (first dark, then
   cream). It now does not run at dawn and clears its canvas on a theme switch.
 - Measured (Intel UHD, dev): dawn hero 60 fps at 1366x768, 1920x1080, 375x812; dusk 1366x768 60.
+
+## Session — God rays from the sun disc, clouds tied into the scene, lower hero camera (2026-12-26, branch `storm-hero`)
+- **Hero camera lower:** `ELEVATION` 0.5 -> 0.43 in layout.ts (both themes). The horizon and a
+  band of sky now sit behind the headline. Every disc/skyline number was left as is.
+- **Sun shafts start at the disc:** `SkyDome.tsx` exports `discDirection` (unit vector camera ->
+  disc, written every frame). `SunShafts` in `dawn/Dawn.tsx` runs each ribbon from a point
+  170 units along it to its `SHAFT_TARGETS` entry, so on screen they fan out from the sun.
+- **Dawn key light** dir [-55, 30, -45] (was [-60, 30, -18]): between side light and the
+  disc's bearing, so shadows and shafts point the same way. Fill 0.65.
+- **Clouds belong to the scene:** lilac-grey self-glow + gold from the key light (a near-white
+  glow made them look pasted on); they cast into the frozen shadow map; `CLOUD_SHADES` (the 6
+  shadows nearest the islands) darken the water in Ocean.tsx (`uShade[6]`, `uShadeDir`, dawn
+  block only). Sun disc has a soft edge at dawn (`uSoft`) and a wide warm bloom in the sky.
+- **Cost notes:** 12 water shadows with a square root each cost ~5 fps at 1920x1080 (hero);
+  6 with squared distances cost nothing measurable. Sky cloud lighting is only computed
+  inside a cloud (`if (cover > 0.001)`).
+- **Frame rate NOT settled:** at the end of this session the machine measured 43-45 fps on
+  /games at 1920x1080 in BOTH themes (dusk was 57 earlier the same day and was not touched),
+  so those readings are not comparable. Hero dawn 1920x1080 read 60 after the shadow trim.
+  Re-measure on a fresh start before trusting any number from this pass.
