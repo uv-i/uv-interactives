@@ -1229,3 +1229,16 @@ for BODY text rejected (readability/credibility) → hand accents only.
   and flashed back over the lightning at the cut. Both accents now SEEN frame by frame
   (dusk Home -> Dev Lab / Contact, dawn Home -> Games, 1366x768) with an on-page clock +
   spaced screenshots; the islands leave through the top within ~0.3 s of the cut.
+
+## Session — Flat panels, sideways drift between inner pages (2026-12-26, branch `storm-hero`)
+- **`.frost-panel` has NO backdrop blur any more** (both themes): flat tint, dusk
+  `rgba(13,15,40,0.8)`, dawn `rgba(244,238,224,0.86)`. Only calm water sits behind content,
+  so the blur hid nothing and cost a canvas blur per frame. The name stays (dozens of uses).
+  NavBar, Leo and the `/lab/...` shell headers still blur (small, or no 3D behind them).
+  The "backdrop-filter creates a containing block for fixed children" gotcha no longer
+  applies to `.frost-panel`.
+- **`app/PageTransition.tsx`:** inner page -> inner page = sideways drift with a slight roll,
+  direction from the nav order (`ORDER`: lab 1, games 2, contact 3). To/from Home = rise, as
+  before. A new top-level page needs an entry in `ORDER` or it just rises.
+  `main { overflow-x: clip }` stops the drift widening the page.
+- Checked 1366x768: dusk Games -> Contact (60 fps after), dawn Dev Lab, dawn Home mid-scroll.

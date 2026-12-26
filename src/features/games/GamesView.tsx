@@ -89,7 +89,7 @@ function PartnerCard({ game, onClick }: { game: Game; onClick: () => void }) {
       <TiltWrapper>
         <article
           onClick={onClick}
-          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur-md transition-all duration-300 hover:border-gold/40 hover:bg-white/[0.06] hover:shadow-[0_0_32px_rgba(255,196,0,0.08)]"
+          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] transition-all duration-300 hover:border-gold/40 hover:bg-white/[0.06] hover:shadow-[0_0_32px_rgba(255,196,0,0.08)]"
         >
           {/* Hover shimmer */}
           <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-gold via-orange-400 to-transparent opacity-0 transition-opacity group-hover:opacity-100" />

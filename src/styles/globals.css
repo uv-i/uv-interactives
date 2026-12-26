@@ -201,9 +201,10 @@ html.theme-transitioning *::after {
 .frost-panel {
   position: relative;
   /* storm navy with a trace of the brand violet (was pure violet 22,11,50) */
-  background-color: rgba(13, 15, 40, 0.6);
-  backdrop-filter: blur(16px) saturate(1.6);
-  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  /* Flat tint, no backdrop blur. why: only calm open water sits behind content
+     now, so the blur had nothing to hide, and blurring a live WebGL canvas
+     every frame is the costliest thing the page did outside the canvas. */
+  background-color: rgba(13, 15, 40, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.08);
   overflow: hidden;
 }
@@ -257,9 +258,7 @@ html:not([data-theme='dawn']) header.fixed {
  *   gold-tinted border, amber catch-light, warm blob gradients.
  */
 html[data-theme='dawn'] .frost-panel {
-  background-color: rgba(242, 235, 218, 0.65);
-  backdrop-filter: blur(22px) saturate(1.5);
-  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  background-color: rgba(244, 238, 224, 0.86);
   border: 1px solid rgba(175, 135, 55, 0.28);
   box-shadow: none;
 }
@@ -552,3 +551,7 @@ html[data-theme='dawn'] .shell-header {
 /* Landmark shot: the page content and the placards fade out so the shot plays clean. */
 main, .landmark-overlay { transition: opacity 220ms ease; }
 html[data-shot] main, html[data-shot] .landmark-overlay { opacity: 0 !important; }
+
+/* The sideways page drift (PageTransition) must not widen the page. clip, not
+   hidden: hidden would make main a scroll container and break sticky children. */
+main { overflow-x: clip; }
