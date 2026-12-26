@@ -58,9 +58,23 @@ function posAt(r: number): [number, number, number] {
  * Where the hero camera looks. Above the islands, not at them: that pushes the
  * islands into the lower part of the screen, clear of the headline and buttons.
  */
-const LOOK_LIFT = 0.16;    // target height gained per unit of distance
+const LOOK_LIFT = 0.16;        // target height gained per unit of distance (wide screens)
+const LOOK_LIFT_TALL = 0.035;  // squarish and tablet-shaped windows: islands sit higher
+const LOOK_LIFT_PHONE = 0.1;   // narrow phones: no Leo panel, keep clear of the sun/moon
+/**
+ * why it varies: the Leo teaser panel is pinned bottom-right (md and up). On a
+ * wide screen the islands sit left of it; on a squarish or portrait window the
+ * islands fill the width and the panel covered the dock and lighthouse. Looking
+ * lower raises the islands into the empty band under the hero buttons.
+ * R stands in for the window shape (R = 104 / aspect, clamped 78..165).
+ */
+function lookLift(R: number): number {
+  const k = (a: number, b: number) => Math.min(1, Math.max(0, (R - a) / (b - a)));
+  const tall = LOOK_LIFT + (LOOK_LIFT_TALL - LOOK_LIFT) * k(80, 104);
+  return tall + (LOOK_LIFT_PHONE - LOOK_LIFT_TALL) * k(145, 165);
+}
 export function targetFromR(R: number): [number, number, number] {
-  return [CENTER[0], CENTER[1] + LOOK_LIFT * R, CENTER[2]];
+  return [CENTER[0], CENTER[1] + lookLift(R) * R, CENTER[2]];
 }
 
 /** Camera position at the top of the page. */

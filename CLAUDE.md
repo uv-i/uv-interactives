@@ -1050,3 +1050,14 @@ for BODY text rejected (readability/credibility) → hand accents only.
   props are module-level functions: an inline arrow re-merged the glb on every render.
 - RULE: no backticks in GLSL comments inside template strings (broke the build three times).
 - Measured after this (Intel UHD, dev): 1920x1080 dusk 56 fps; 1366x768 60 on all pages.
+
+## Session — Islands lifted clear of the Leo panel on square and portrait windows (2026-12-26, branch `storm-hero`)
+- `lookLift(R)` in `archipelago/layout.ts` replaces the fixed `LOOK_LIFT`: wide screens
+  0.16 (unchanged), square/tablet-shaped 0.035 (islands sit higher, in the band under the
+  hero buttons), narrow phones 0.1 (no Leo teaser there; keeps clear of the sun/moon).
+  R stands in for the window shape (R = 104 / aspect).
+- Checked: 704x930, 900x900, 768x1024, 375x812, 1366x768, 1920x1080.
+- NOT fixed: landscape windows between about 4:3 and 3:2 (1024x768, iPad landscape). The
+  islands fill the width and the hero buttons leave no room to lift them, so the Leo teaser
+  still covers the lighthouse corner. The fix there belongs on the teaser (Leo.tsx), not
+  the camera. At 1366x768 the anchored ship sits behind the teaser.
