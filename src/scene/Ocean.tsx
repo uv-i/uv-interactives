@@ -310,7 +310,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   if (proximity > 0.001) {
     float foamN = fbm2(vPos.xz * 0.45 + vec2(uTime * 0.18, -uTime * 0.12));
     // Solid at the waterline, breaking into lacy patches further out.
-    float lace = smoothstep(0.75 - 0.6 * proximity, 1.05 - 0.6 * proximity, foamN + 0.35);
+    float lace = smoothstep(1.0 - 0.62 * proximity, 1.3 - 0.62 * proximity, foamN + 0.35);
     float shoreFoam = proximity * lace * 0.8;
     col = mix(col, foamCol, clamp(shoreFoam, 0.0, 1.0) * (0.55 + uStorm * 0.1));
   }
