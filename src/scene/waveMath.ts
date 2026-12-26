@@ -56,6 +56,30 @@ export function oceanSegments(tier: 'high' | 'medium' | 'low'): number {
   return tier === 'high' ? 90 : tier === 'medium' ? 64 : 40;
 }
 
+/**
+ * The ocean mesh is NOT an even grid: rows and columns are packed tight round
+ * the islands (a vertex every ~2-5 units, enough to show the 9-14 unit swell
+ * as real geometry) and stretch out toward the horizon, where it is all fog.
+ * why not just more segments: an even grid that fine is ~500k vertices, and
+ * the vertex shader is the expensive one.
+ *
+ * Maps an even-grid coordinate (-half..half) to where that row/column sits.
+ */
+const WARP_LINEAR = 0.12;
+export function oceanWarp(c: number): number {
+  const u = c / (OCEAN_SIZE / 2);
+  return (OCEAN_SIZE / 2) * (WARP_LINEAR * u + (1 - WARP_LINEAR) * u * u * u * u * u);
+}
+/** Inverse of oceanWarp (bisection — it is monotonic). */
+function oceanUnwarp(x: number): number {
+  let lo = -OCEAN_SIZE / 2, hi = OCEAN_SIZE / 2;
+  for (let i = 0; i < 32; i++) {
+    const mid = (lo + hi) / 2;
+    if (oceanWarp(mid) < x) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
 /** The ocean shader's clock. Ocean.tsx writes it every frame; floating things read it. */
 export const oceanClock = { t: 0 };
 
@@ -66,8 +90,8 @@ let cacheT = -1;
 /**
  * Height of the DRAWN water surface at world (x, z).
  *
- * why not just waveHeight(x, z): the ocean mesh is coarse (a vertex every
- * 17-37 units). The shader moves only those vertices; between them the surface
+ * why not just waveHeight(x, z): the ocean mesh is only so fine (a vertex
+ * every 2-5 units near the islands, far more further out). The shader moves only those vertices; between them the surface
  * is a flat triangle. The exact wave formula at a boat's position can be a
  * metre above or below that triangle — boats sank or hovered. So: compute the
  * same vertex heights the GPU does and interpolate across the same triangle.
@@ -78,15 +102,19 @@ export function surfaceHeight(wx: number, wz: number, segments: number): number 
   const cell = OCEAN_SIZE / segments;
   const half = OCEAN_SIZE / 2;
   // plane local coords: x = world x, y = -world z (the mesh is rotated -90° about X)
-  const fx = (wx + half) / cell;
-  const fy = (half + wz) / cell;
-  const ix = Math.floor(fx), iy = Math.floor(fy);
-  const u = fx - ix, v = fy - iy;
+  const ix = Math.min(segments - 1, Math.max(0, Math.floor((oceanUnwarp(wx) + half) / cell)));
+  const iy = Math.min(segments - 1, Math.max(0, Math.floor((half - oceanUnwarp(-wz)) / cell)));
+  // where this cell's edges really are, after the warp
+  const colX = (cx: number) => oceanWarp(-half + cx * cell);
+  const rowY = (cy: number) => oceanWarp(half - cy * cell);
+  const x0 = colX(ix), y0 = rowY(iy);
+  const u = (wx - x0) / (colX(ix + 1) - x0);
+  const v = (y0 + wz) / (y0 - rowY(iy + 1));
   const corner = (cx: number, cy: number) => {
     const key = cx * 4096 + cy;
     let h = cornerCache.get(key);
     if (h === undefined) {
-      h = waveHeight(-half + cx * cell, half - cy * cell, t);
+      h = waveHeight(colX(cx), rowY(cy), t);
       cornerCache.set(key, h);
     }
     return h;
@@ -99,4 +127,12 @@ export function surfaceHeight(wx: number, wz: number, segments: number): number 
   }
   const c = corner(ix + 1, iy + 1);
   return c + (1 - u) * (b - c) + (1 - v) * (d - c);
+}
+
+/** Self-check: throws if oceanWarp and its inverse disagree. Call it from a dev console or a scratch script. */
+export function checkOceanWarp() {
+  for (const x of [-700, -120, -33, -1.5, 0, 0.7, 12, 29, 300, 749]) {
+    const back = oceanWarp(oceanUnwarp(x));
+    if (Math.abs(back - x) > 1e-3) throw new Error(`oceanWarp round trip failed at ${x}: ${back}`);
+  }
 }

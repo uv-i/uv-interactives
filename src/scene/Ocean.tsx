@@ -1,15 +1,15 @@
 'use client';
 
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   ShaderMaterial, Color, Vector3,
-  WebGLRenderTarget, OrthographicCamera,
+  WebGLRenderTarget, OrthographicCamera, PlaneGeometry,
   type Mesh,
 } from 'three';
 import { useReveal } from '@/scene/reveal/revealStore';
 import { storm, STORM_WAVE_GAIN } from '@/scene/storm/stormState';
-import { OCEAN_SIZE, oceanClock } from '@/scene/waveMath';
+import { OCEAN_SIZE, oceanClock, oceanWarp } from '@/scene/waveMath';
 
 // ponytail: 1024×1024 world-space top-down terrain map, every 8th frame
 const DEPTH_SIZE = 1024;
@@ -126,6 +126,16 @@ void waveTrain(vec2 p, vec2 dir, float steep, float wl, float speed, float w, in
   h += w * steep / k * sin(f);
   gr += d * (w * steep * cos(f));
 }
+// Islands as ellipses at the waterline: (centre x, centre z, radius x, radius z).
+// Measured from islands.glb; the last is the volcano rock (an estimate).
+// ponytail: hand-copied numbers — re-measure if the islands are re-exported or
+// moved. Upgrade path: a baked distance-to-shore texture.
+// Finds the nearest shore: its distance and the direction pointing out to sea.
+void shore(vec2 p, vec4 e, inout float dMin, inout vec2 dir){
+  vec2 q = (p - e.xy) / e.zw;
+  float d = (length(q) - 1.0) * min(e.z, e.w);
+  if (d < dMin) { dMin = d; dir = q / e.zw; }
+}
 void main(){
   vec3 n = normalize(vNormal);
   vec3 V = normalize(cameraPosition - vPos);
@@ -153,6 +163,26 @@ void main(){
     waveTrain(p, vec2(-0.7, 1.0 ), 0.05, 9.0,  1.2, 1.0,  hp, gr);
     waveTrain(p, vec2( 0.6,-0.85), 0.03, 5.5,  1.5, fine, hp, gr);
     waveTrain(p, vec2(-0.3,-0.6 ), 0.02, 3.2,  1.9, fine, hp, gr);
+    // Waves that hit an island bounce back: rings spreading out from each
+    // shoreline, strongest at the shore, gone ~25 units out. Near the shore
+    // they take over from the open-sea trains.
+    float dS = 1000.0;
+    vec2 dirS = vec2(1.0, 0.0);
+    shore(vPos.xz, vec4( 12.2,  -6.2,  7.2,  5.1), dS, dirS);
+    shore(vPos.xz, vec4( 20.5, -11.2,  5.0,  5.0), dS, dirS);
+    shore(vPos.xz, vec4(  3.4,   3.4, 10.7,  9.6), dS, dirS);
+    shore(vPos.xz, vec4(-15.7,   3.9, 11.5,  8.7), dS, dirS);
+    shore(vPos.xz, vec4( 29.0,   0.1,  4.0,  3.3), dS, dirS);
+    shore(vPos.xz, vec4(-28.2,  -2.0,  5.9,  4.8), dS, dirS);
+    shore(vPos.xz, vec4(  2.7,  -6.0,  5.9,  4.9), dS, dirS);
+    shore(vPos.xz, vec4(-15.4, -28.4,  8.0,  8.0), dS, dirS);
+    if (dS < 30.0) {
+      float w = exp(-max(dS, 0.0) / 9.0) * smoothstep(30.0, 20.0, dS);
+      float ph = 1.25 * dS - uTime * 1.7 + (fn - 0.5) * 3.0;   // moves outward
+      dirS = normalize(dirS);
+      hp = hp * (1.0 - 0.55 * w) + 0.3 * w * sin(ph);
+      gr = gr * (1.0 - 0.55 * w) + vec2(dirS.x, -dirS.y) * (0.36 * w * cos(ph));
+    }
     hn = hp / 0.46;
     gr *= 1.0 + uStorm * ${STORM_WAVE_GAIN.toFixed(2)};
     nw = normalize(vec3(-gr.x, 1.0, gr.y));
@@ -265,6 +295,15 @@ export function Ocean({
     return { worldYTarget: t, worldYMat: m, prepassCam: c };
   }, [size]);
 
+  // Rows and columns packed tight round the islands — see oceanWarp.
+  const geometry = useMemo(() => {
+    const g = new PlaneGeometry(size, size, segments, segments);
+    const pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) pos.setXY(i, oceanWarp(pos.getX(i)), oceanWarp(pos.getY(i)));
+    return g;
+  }, [size, segments]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
   const material = useMemo(
     () =>
       new ShaderMaterial({
@@ -339,7 +378,7 @@ export function Ocean({
 
   return (
     <mesh ref={meshRef} rotation={[-Math.PI / 2, 0, 0]} material={material}>
-      <planeGeometry args={[size, size, segments, segments]} />
+      <primitive object={geometry} attach="geometry" />
     </mesh>
   );
 }

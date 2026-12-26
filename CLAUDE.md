@@ -883,3 +883,16 @@ for BODY text rejected (readability/credibility) → hand accents only.
   which read as a maze. The geometry itself is still coarse — only the shading matches.
 - **Spray** now also covers the volcano rocks (peaks.glb waterline verts within 18 units of
   a `CRATERS` entry) and the jetty (`/Pier_Jetty/` in dock.glb).
+
+## Session — Storm pass 8: dense ocean mesh near the islands, shoreline ring waves (2026-12-26, branch `storm-hero`)
+- **Ocean mesh is no longer an even grid.** `waveMath.oceanWarp` packs rows/columns round
+  the origin (vertex every 2-3 units at the islands on high tier, 3-5 medium, 4.5-8 low) and
+  stretches them toward the horizon. Same vertex count as before. `Ocean.tsx` builds the
+  warped `PlaneGeometry`; `surfaceHeight` uses the same warp (and its inverse) so boats still
+  sit on the drawn triangles. Change `WARP_LINEAR` or the curve in ONE place only (`oceanWarp`).
+  `checkOceanWarp()` is the self-check. This supersedes every "mesh is 17-37 units" note above.
+- **Shoreline rings (Ocean.tsx fragment, storm only):** islands are 8 hand-measured ellipses
+  in the `shore(...)` calls; waves spread outward from the nearest one and fade ~25 units out,
+  taking over from the open-sea trains near land. Shading only — not in the vertex shader or
+  `waveMath`, so boats do not ride them. Re-measure the ellipses if islands move or are
+  re-exported (the volcano-rock one is an estimate).
