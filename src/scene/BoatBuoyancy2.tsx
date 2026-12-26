@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Color, DoubleSide, MeshBasicMaterial, MeshLambertMaterial, type Group } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, MeshLambertMaterial, type Group, type Mesh } from 'three';
 import { oceanSegments, surfaceHeight } from '@/scene/waveMath';
 import { buildBoat, buildShip } from '@/scene/storm/shipModels';
 import { storm } from '@/scene/storm/stormState';
@@ -36,7 +36,12 @@ const BERTHS: { pos: [number, number, number]; yaw: number; from: [number, numbe
   { pos: [17.25, 0, 17.8], yaw: 2.28 + Math.PI,  from: [42, -10], delay: 2 },   // along the south-east edge, in from the north-east
   { pos: [26.45, 0, 12.2], yaw: 0.2 + Math.PI,   from: [6, 42],   delay: 8 },   // at anchor off the lighthouse, in from the south
 ];
-const BOAT_ENTRY_TIME = 14;   // seconds from setting off to moored
+const BOAT_ENTRY_TIME = 14;
+
+// Layer 2 keeps a mesh out of the ocean's top-down foam map. why: a boat is
+// not shore, and its outline drew a wiry ring of foam that followed it around.
+// The main camera sees layer 2 (LighthouseBeam and others enable it).
+const offFoamMap = (m: Mesh | null) => { if (m) m.layers.set(2); };   // seconds from setting off to moored
 
 const E = 1.2;       // sample spacing for the tilt
 const TILT = 0.6;    // how much of the wave slope the hull follows
@@ -160,16 +165,16 @@ export function BoatBuoyancy() {
       {BERTHS.map((_, i) => (
         <group key={i} ref={(el) => { moorings.current[i] = el; }}>
           <group ref={(el) => { boats.current[i] = el; }} scale={BOAT_SCALE}>
-            <mesh geometry={boat.body} material={bodyMat} />
-            <mesh geometry={boat.lights} material={lightMat} />
+            <mesh ref={offFoamMap} geometry={boat.body} material={bodyMat} />
+            <mesh ref={offFoamMap} geometry={boat.lights} material={lightMat} />
           </group>
         </group>
       ))}
 
       <group ref={shipRef} rotation={[0, SHIP_YAW, 0]}>
         <group ref={shipInner} scale={SHIP_SCALE}>
-          <mesh geometry={ship.body} material={bodyMat} />
-          <mesh geometry={ship.lights} material={lightMat} />
+          <mesh ref={offFoamMap} geometry={ship.body} material={bodyMat} />
+          <mesh ref={offFoamMap} geometry={ship.lights} material={lightMat} />
         </group>
       </group>
     </>

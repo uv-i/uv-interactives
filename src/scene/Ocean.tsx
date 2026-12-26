@@ -150,16 +150,14 @@ void waveTrain(vec2 p, vec2 dir, float steep, float wl, float speed, float w, in
   h += w * steep / k * sin(f);
   gr += d * (w * steep * cos(f));
 }
-// Shore foam strength at one point of the top-down terrain map: 1 at the
-// waterline, fading out as the sea bed drops to reach units deep. The band's
-// width therefore follows the real slope of each shore.
-float shoreProx(vec2 uv, float reach) {
+// Height of the ground at one point of the top-down terrain map (world y);
+// -10 where there is none.
+float groundY(vec2 uv) {
   float enc = texture2D(tWorldY, uv).r;
-  if (enc <= 0.001) return 0.0;                 // no ground here
-  float y = enc * 30.0 - 10.0;
-  float f = y > 0.0 ? 1.0 - smoothstep(0.0, 0.6, y) : 1.0 - smoothstep(0.0, reach, -y);
-  return f * f;
+  return enc <= 0.001 ? -10.0 : enc * 30.0 - 10.0;
 }
+// 1 where the ground reaches the waterline or stands above it
+float landAt(vec2 uv) { return step(-0.25, groundY(uv)); }
 
 void main(){
   vec3 n = normalize(vNormal);
@@ -284,32 +282,34 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   col += vec3(0.45, 0.55, 0.8) * uFlash * (0.06 + 0.2 * h + 0.25 * fres);
 
   // Shore foam: soft-blurred world-space terrain sample
-  vec2 worldUV = vPos.xz / uSize + 0.5;
+  // The foam camera looks straight down with its top edge toward -z, so the
+  // map's v axis runs opposite to world z. why: with +z here the whole map was
+  // mirrored front to back and every shoreline was drawn on the far side of the
+  // scene (the slab on Contact, the arcs on Games were other islands' shores).
+  vec2 worldUV = vec2(vPos.x, -vPos.z) / uSize + 0.5;
   vec2 waveOff = vec2(
     vnoise(vPos.xz * 0.11 + vec2(uTime * 0.14, 0.0)) - 0.5,
     vnoise(vPos.xz * 0.11 + vec2(0.0, -uTime * 0.11)) - 0.5
-  ) * 0.006;
+  ) * 0.003;
   float pulse = 0.5 + 0.5 * sin(uTime * 1.4 + vPos.x * 0.22 + vPos.z * 0.17);
-  // in the storm the surf reaches further up the shore on each pulse
-  float band = 0.5 + pulse * (0.7 + uStorm * 0.3);   // how deep the sea bed can be and still foam
-  // 5-tap blur of the FOAM (how close each sample's ground is to sea level).
-  // why not blur the heights and test the average (before): a hill 18 units
-  // away averaged with a submerged shelf came out as "ground at sea level" and
-  // drew a straight-sided slab of foam in open water (Contact camera). A sample
-  // with no ground, or ground well above/below the sea, now adds nothing.
-  // bs = 0.002 is about 2 texels of the 1024 map, 3 world units: softening only.
-  float bs = 0.002;
+  // Shore foam = how much land lies within reach of this bit of water: eight
+  // samples of a land/no-land mask on a ring whose radius breathes with the
+  // pulse (further in the storm).
+  // why a mask and not heights or sea-bed depth (both tried): the islands drop
+  // off steeply and their underwater skirts are a few big triangles, so depth
+  // gave either no foam or straight-edged slabs. Distance to land is even.
+  float reach = (2.0 + pulse * (2.4 + uStorm * 1.4)) / uSize;
   vec2 fuv = worldUV + waveOff;
-  float proximity = shoreProx(fuv, band) * 0.4
-                  + shoreProx(fuv + vec2( bs, 0.0), band) * 0.15
-                  + shoreProx(fuv + vec2(-bs, 0.0), band) * 0.15
-                  + shoreProx(fuv + vec2(0.0,  bs), band) * 0.15
-                  + shoreProx(fuv + vec2(0.0, -bs), band) * 0.15;
+  float d = reach * 0.6;
+  float near = landAt(fuv + vec2( reach, 0.0)) + landAt(fuv + vec2(-reach, 0.0))
+             + landAt(fuv + vec2(0.0,  reach)) + landAt(fuv + vec2(0.0, -reach))
+             + landAt(fuv + vec2( d,  d)) + landAt(fuv + vec2(-d,  d))
+             + landAt(fuv + vec2( d, -d)) + landAt(fuv + vec2(-d, -d));
+  // not on water that is washing over ground well clear of the sea
+  float proximity = smoothstep(0.0, 4.5, near) * (1.0 - step(0.4, groundY(fuv)));
   if (proximity > 0.001) {
     float foamN = fbm2(vPos.xz * 0.45 + vec2(uTime * 0.18, -uTime * 0.12));
     // Solid at the waterline, breaking into lacy patches further out.
-    // why: the islands' underwater skirts are a few big flat triangles, so an
-    // even fill showed their straight edges as a slab of foam.
     float lace = smoothstep(0.75 - 0.6 * proximity, 1.05 - 0.6 * proximity, foamN + 0.35);
     float shoreFoam = proximity * lace * 0.8;
     col = mix(col, foamCol, clamp(shoreFoam, 0.0, 1.0) * (0.55 + uStorm * 0.1));

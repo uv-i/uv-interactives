@@ -1028,18 +1028,25 @@ for BODY text rejected (readability/credibility) → hand accents only.
   reduced motion. Measured after this (Intel UHD, dev): 1920x1080 dusk 58 fps, dawn 59-60;
   375x812 dusk 60.
 
-## Session — Shore foam rework: no more slabs of foam in open water (2026-12-26, branch `storm-hero`)
-- **Three causes of the straight-edged foam patch (Contact camera), all in the foam prepass:**
-  1. peaks.glb carries the old Blender water plane (`Plane.004`, material `plane.001`), an
-     88-unit quad ~4 units under the sea. Now skipped (`skipWaterPlane`, ArchipelagoScene).
-  2. The shader averaged terrain HEIGHTS over taps 18 units apart and tested the average, so
-     a hill next to a submerged shelf read as "ground at sea level". It now averages the foam
-     itself (`shoreProx` per tap, taps 3 units apart).
-  3. The islands' underwater skirts are a few big flat triangles, so an even foam fill shows
-     straight edges. Foam is now solid at the waterline and lacy further out (`lace`).
-- Foam now depends on sea-bed depth below the waterline (`band` = how deep still foams).
-  Shore foam is thinner than before on the hero and /games. A faint straight boundary can
-  still show on the Contact view at the peak of a foam pulse — it is the skirt's triangle edge.
-- `skip` props for ArchModel are module-level functions (`skipBoats`, `skipWaterPlane`): an
-  inline arrow re-merged the whole glb on every render of ArchipelagoScene.
-- RULE: no backticks in GLSL comments inside template strings (third time this broke the build).
+## Session — Shore foam: the foam map was mirrored (2026-12-26, branch `storm-hero`)
+- **Root cause of every stray foam shape (slab on Contact, arcs on Games):** the foam
+  prepass camera looks straight down with its top edge toward world -z, but the ocean shader
+  looked the map up with +z. The whole map was mirrored front to back, so each island's
+  shoreline was drawn on the opposite side of the scene. Fixed in Ocean.tsx:
+  `worldUV = vec2(vPos.x, -vPos.z) / uSize + 0.5`. An earlier commit the same day (e4b9832)
+  treated symptoms of this; its notes about "height averaging" and "skirt triangles" were
+  wrong about the cause.
+- **How it was found:** paint the sea with the raw map (`gl_FragColor = vec4(e, ...); return;`)
+  and compare with the visible islands. RULE: when a map-driven effect is in the wrong
+  place, look at the map before tuning the effect.
+- **Shore foam is now distance to land:** eight samples of a land/no-land mask (`landAt`,
+  ground at y > -0.25) on a ring of radius `reach` (2 to 4.4 units, more in the storm,
+  breathing with `pulse`). Width knob = the `reach` line; strength = the final `mix`.
+  The map is sampled with NearestFilter (linear blending drew wiry lines round anything
+  standing over deep water).
+- **Boats and the ship are on layer 2** (`offFoamMap` in BoatBuoyancy2.tsx) so they are not
+  in the foam map. The jetty still is, and gets foam round it.
+- peaks.glb's old water plane (`Plane.004`) is skipped (`skipWaterPlane`). ArchModel `skip`
+  props are module-level functions: an inline arrow re-merged the glb on every render.
+- RULE: no backticks in GLSL comments inside template strings (broke the build three times).
+- Measured after this (Intel UHD, dev): 1920x1080 dusk 56 fps; 1366x768 60 on all pages.
