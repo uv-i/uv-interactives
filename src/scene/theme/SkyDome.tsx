@@ -80,7 +80,7 @@ export function SkyDome() {
               // grey underneath, pink where the low sun catches it
               vec2 q = d.xz / (abs(d.y) + 0.22) * 1.1 + vec2(uTime * 0.006, uTime * 0.002);
               float n = vnoise(q) * 0.6 + vnoise(q * 2.3 + 7.0) * 0.4;
-              float bank = smoothstep(0.4, 0.78, n) * smoothstep(0.15, -0.75, d.x) * smoothstep(-0.02, 0.25, d.y);
+              float bank = smoothstep(0.4, 0.78, n) * smoothstep(-0.15, 0.75, -d.x * sign(sd.x)) * smoothstep(-0.02, 0.25, d.y);
               vec3 cloudCol = mix(vec3(0.42, 0.42, 0.55), vec3(1.0, 0.62, 0.5), smoothstep(0.3, 0.9, n) * (0.35 + 0.65 * toSun));
               sky = mix(sky, cloudCol, bank * 0.8 * calm);
               // sun rays: streaks fanning out from the sun. The angle round the

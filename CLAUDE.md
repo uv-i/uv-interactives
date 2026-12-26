@@ -959,3 +959,7 @@ for BODY text rejected (readability/credibility) → hand accents only.
   (`useScrollStore.heroProgress`, eased in Dawn.tsx). **`ParticleField` at dawn** drew dark
   purple dots with `multiply` blend — they read as dirt on the lens over the peach sky. Now
   pale warm motes, normal blend; it also reads `s.resolved` (was `s.theme`, wrong for auto).
+- **Dawn sun moved left** (`grade.ts` dawn `bodyDir` [-62, 10, -90]) so the glitter path
+  falls on open water, not under the placards. The SkyDome cloud bank now sits on whichever
+  side is away from the sun (`-d.x * sign(sd.x)`). On portrait phones the sun disc is
+  off-screen to the left.

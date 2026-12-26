@@ -33,7 +33,10 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
   dawn: {
     skyTop: '#7fb6dd',
     skyBottom: '#ffdcb6',
-    bodyDir: [40, 10, -90],      // sun disc stays near horizon
+    // Sun low on the LEFT of the hero view. why: its glitter path runs from the
+    // horizon straight toward the viewer; on the right (was [40, 10, -90]) that
+    // path lay under the placards and the Leo bubble. The left is open water.
+    bodyDir: [-62, 10, -90],
     bodyColor: '#fff3cf',
     bodyGlow: '#ffcf8a',
     bodySize: 10,
