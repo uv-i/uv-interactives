@@ -1,6 +1,7 @@
 'use client';
 
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useContext, useRef } from 'react';
+import { LayoutRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePathname } from 'next/navigation';
 import { useQuality } from '@/shared/providers/QualityProvider';
@@ -10,24 +11,37 @@ const ORDER: Record<string, number> = { lab: 1, games: 2, contact: 3 };
 const rank = (path: string) => ORDER[path.split('/')[1]] ?? 0;
 
 /** 0 = rise out of the water (to or from Home, or first load).
- *  +1 / -1 = drift in from the right / left (inner page to inner page). */
+ *  +1 / -1 = slide in from the right / left (inner page to inner page). */
 type Drift = -1 | 0 | 1;
 
-// Inner page to inner page: the old page drifts off like a boat leaving its
-// berth and the new one comes in from the side it sits on in the nav bar, with
-// a slight roll. why not a 3D page-turn or rotate: the sea behind does not
-// move on these switches, and a flipping panel over still water reads as a
-// slideshow, not as part of the scene.
+// Inner page to inner page: the two pages move as ONE strip, a full page
+// width, at full opacity, the new one from the side it sits on in the nav bar.
+// why no fade: the panels are translucent, so two half-faded pages let the sea
+// show through. That was a visible dip to dark at dusk and a worse one at dawn
+// (cream panels over blue water). Both pages share SLIDE so they stay edge to edge.
+const SLIDE = { duration: 0.5, ease: [0.65, 0, 0.35, 1] as const };
 const variants = {
-  enter: (d: Drift) => (d ? { opacity: 0, x: d * 90, rotate: d * 1.5 } : { opacity: 0, y: 36 }),
-  // the roll rocks back once as the page settles
-  rest: (d: Drift) => ({ opacity: 1, x: 0, y: 0, rotate: d ? [d * 1.5, d * -0.5, 0] : 0 }),
-  exit: (d: Drift) => ({
-    opacity: 0,
-    ...(d ? { x: d * -90, rotate: d * -1.5 } : { y: -6 }),
-    transition: { duration: d ? 0.22 : 0.15, ease: 'easeIn' as const },
+  enter: (d: Drift) => (d ? { x: `${d * 100}%` } : { opacity: 0, y: 36 }),
+  rest: (d: Drift) => ({
+    opacity: 1, x: 0, y: 0,
+    transition: d ? SLIDE : { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const },
   }),
+  exit: (d: Drift) => (d
+    ? { x: `${d * -100}%`, transition: SLIDE }
+    : { opacity: 0, y: -6, transition: { duration: 0.15 } }),
 };
+
+/** Keeps the outgoing page showing its OWN content while it animates out.
+ *  why: Next's `children` is not the page, it is a router slot that reads the
+ *  current route from context. Without this the outgoing wrapper re-rendered
+ *  as the new page: it flashed in place, then slid out as a second copy came in.
+ *  ponytail: imports a Next internal (no public API for this). If a Next
+ *  upgrade moves the file, the build fails here, loudly; fix the path. */
+function FrozenRoute({ children }: { children: ReactNode }) {
+  const live = useContext(LayoutRouterContext);
+  const frozen = useRef(live).current;
+  return <LayoutRouterContext.Provider value={frozen}>{children}</LayoutRouterContext.Provider>;
+}
 
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -53,10 +67,9 @@ export function PageTransition({ children }: { children: ReactNode }) {
         initial="enter"
         animate="rest"
         exit="exit"
-        transition={{ duration: drift ? 0.55 : 0.5, ease: [0.16, 1, 0.3, 1] }}
-        style={{ minHeight: '100%', transformOrigin: '50% 100vh' }}
+        style={{ minHeight: '100%' }}
       >
-        {children}
+        <FrozenRoute>{children}</FrozenRoute>
       </motion.div>
     </AnimatePresence>
   );

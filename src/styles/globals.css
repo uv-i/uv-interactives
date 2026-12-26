@@ -554,4 +554,8 @@ html[data-shot] main, html[data-shot] .landmark-overlay { opacity: 0 !important;
 
 /* The sideways page drift (PageTransition) must not widen the page. clip, not
    hidden: hidden would make main a scroll container and break sticky children. */
-main { overflow-x: clip; }
+/* position: relative so the outgoing page (absolute during the slide) is clipped too. */
+main { overflow-x: clip; position: relative; }
+/* ...and the window itself never scrolls sideways (the clip on main alone still
+   let a horizontal scrollbar appear during the slide). */
+html { overflow-x: clip; }

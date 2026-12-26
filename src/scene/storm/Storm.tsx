@@ -68,6 +68,9 @@ function StormDirector() {
       flash = Math.exp(-t * 7) + (t > 0.22 ? 0.55 * Math.exp(-(t - 0.22) * 9) : 0);
       if (flash < 0.004) flash = 0;
     }
+    // No lightning behind page content: a flashing background is irritating to
+    // read over. The strike on a page cut still shows; it fades as the water takes over.
+    flash *= 1 - openWater.amount;
     storm.flash = flash;
     if (light.current) light.current.intensity = flash * 1.6;
   });

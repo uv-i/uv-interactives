@@ -1242,3 +1242,17 @@ for BODY text rejected (readability/credibility) → hand accents only.
   before. A new top-level page needs an entry in `ORDER` or it just rises.
   `main { overflow-x: clip }` stops the drift widening the page.
 - Checked 1366x768: dusk Games -> Contact (60 fps after), dawn Dev Lab, dawn Home mid-scroll.
+- **Inner-page slide, corrected (same day):** the first version (short drift + fade) dipped to
+  the sea colour mid-switch. Two causes. (1) Translucent panels cross-fading let the water
+  show through. (2) The real one: Next's `children` is a router slot, so the OUTGOING
+  wrapper re-rendered as the NEW page. `FrozenRoute` in `app/PageTransition.tsx` pins
+  `LayoutRouterContext` (a Next internal import) for the outgoing page. Now both pages move
+  as one strip, a full page width, full opacity, shared `SLIDE` timing. RULE: any exit
+  animation on a route change needs `FrozenRoute`, or it animates the wrong page.
+  `html { overflow-x: clip }` + `main { overflow-x: clip; position: relative }` stop the
+  sideways scrollbar. Query-string-only navigation inside a page will not re-render through
+  the frozen context (nothing uses it today; GamesView reads `window.location`).
+- **No lightning behind content:** `flash *= 1 - openWater.amount` in `StormDirector`.
+  The strike on a page cut still shows because the water has not taken over yet.
+- Seen frame by frame at 1366x768: dawn Games -> Contact, dusk Contact -> Dev Lab.
+  The lightning mute was NOT watched (one line; needs a minute of looking at dusk content).
