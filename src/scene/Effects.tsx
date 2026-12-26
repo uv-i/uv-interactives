@@ -1,6 +1,6 @@
 'use client';
 
-import { EffectComposer, Bloom, Vignette, ToneMapping } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, Vignette, ToneMapping, HueSaturation, BrightnessContrast } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import { useEffect, useState } from 'react';
 import { UnsignedByteType } from 'three';
@@ -58,7 +58,13 @@ export function Effects() {
 
   return (
     <EffectComposer key="dawn" multisampling={0}>
-      <Bloom mipmapBlur intensity={0.7} luminanceThreshold={0.75} luminanceSmoothing={0.2} />
+      {/* why threshold 0.9 (was 0.75): pale sand and mist were blooming too,
+          which laid a haze over the whole picture. Now only the sun, its
+          glitter and foam highlights glow. */}
+      <Bloom mipmapBlur intensity={0.7} luminanceThreshold={0.9} luminanceSmoothing={0.15} />
+      {/* a little more colour and contrast: same pass as the vignette, no extra cost */}
+      <HueSaturation saturation={0.04} />
+      <BrightnessContrast contrast={0.1} />
       <Vignette offset={0.3} darkness={0.55} eskil={false} />
     </EffectComposer>
   );

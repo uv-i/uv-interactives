@@ -26,7 +26,10 @@ import { useScrollStore } from '@/animation/scrollStore';
 /* ── Low mist lying on the water ─────────────────────────────────────────── */
 
 const MIST_SIZE = 320;
-const MIST_LAYERS = [0.7, 1.5, 2.4];           // heights above the sea
+// Heights above the sea. why these odd numbers (were 0.7, 1.5, 2.4): the ground
+// under the castle is flat at exactly 2.4, so that sheet lay IN the ground and
+// flickered. Kept low so the mist sits on the water and the land stands out of it.
+const MIST_LAYERS = [0.42, 1.08, 1.72];
 const MIST_CENTRE: [number, number] = [2, -6]; // middle of the archipelago
 
 const mistVert = /* glsl */ `

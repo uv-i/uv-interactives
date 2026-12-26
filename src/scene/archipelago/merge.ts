@@ -45,6 +45,7 @@ export function cheapenMaterials(root: Object3D): void {
     if (!m.isMesh) return;
     if (Array.isArray(m.material)) m.material = m.material.map(cheapMaterial);
     else m.material = cheapMaterial(m.material as Material);
+    m.castShadow = m.receiveShadow = true;
   });
 }
 
@@ -98,5 +99,7 @@ export function mergeByMaterial(
       geos.forEach((g) => out.add(new Mesh(g, mat)));
     }
   }
+  // Free unless a light casts: only the dawn sun does (see GradedAtmosphere).
+  out.traverse((o) => { o.castShadow = o.receiveShadow = true; });
   return out;
 }

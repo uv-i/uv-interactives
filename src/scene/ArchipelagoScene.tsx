@@ -133,6 +133,9 @@ function StaggeredGroup({
   return <primitive object={world} />;
 }
 
+const SHADOW_SETTLE = 16;  // seconds the shadow map keeps redrawing (covers the staged reveal)
+const SHADOW_HALF = 52;    // half-width of the shadowed square, world units (covers every island)
+
 /** Lights + fog + exposure crossfading toward the active theme grade (cached targets). */
 function GradedAtmosphere({ fogPush }: { fogPush: number }) {
   const theme = useTheme((s) => s.resolved);
@@ -162,9 +165,37 @@ function GradedAtmosphere({ fogPush }: { fogPush: number }) {
     };
   }, [theme]);
 
+  // Sunrise shadows: dawn only, never on phones. The world is static once it
+  // has risen out of the sea, so the shadow map is drawn for SHADOW_SETTLE
+  // seconds after load / a theme switch and then frozen: after that the only
+  // cost is the lookup on land pixels.
+  // why not live shadows: a second pass over 176k triangles every frame, on a
+  // scene that is already fill-rate bound on integrated graphics.
+  // ponytail: boats and the ship arrive after the freeze and cast nothing
+  // (the sea does not receive shadows anyway).
+  const shadowsOn = theme === 'dawn' && !lowTier;
+  const settle = useRef(0);
+  useEffect(() => { settle.current = SHADOW_SETTLE; }, [theme, shadowsOn]);
+  useEffect(() => {
+    const s = key.current?.shadow;
+    if (!s) return;
+    s.autoUpdate = false;
+    s.mapSize.set(2048, 2048);
+    s.bias = -0.0006;
+    s.normalBias = 0.08;
+    const c = s.camera;
+    c.left = c.bottom = -SHADOW_HALF; c.right = c.top = SHADOW_HALF;
+    c.near = 1; c.far = 190;
+    c.updateProjectionMatrix();
+  }, []);
+
   useFrame((_, dt) => {
     const k = Math.min(1, dt * LERP);
     const g = t.g;
+    if (shadowsOn && settle.current > 0 && key.current) {
+      settle.current -= dt;
+      key.current.shadow.needsUpdate = true;
+    }
     if (amb.current) {
       amb.current.color.lerp(t.amb, k);
       amb.current.intensity += (g.ambient.intensity - amb.current.intensity) * k;
@@ -210,7 +241,7 @@ function GradedAtmosphere({ fogPush }: { fogPush: number }) {
       <fog attach="fog" args={[d.fog.color, d.fog.near, d.fog.far]} />
       <ambientLight ref={amb} />
       <hemisphereLight ref={hemi} />
-      <directionalLight ref={key}  position={d.key.dir} />
+      <directionalLight ref={key}  position={d.key.dir} castShadow={shadowsOn} />
       <directionalLight ref={fill} position={d.fill.dir} />
       <directionalLight ref={rim}  position={d.rim.dir} />
     </>

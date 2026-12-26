@@ -41,15 +41,23 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
     bodyGlow: '#ffcf8a',
     bodySize: 10,
     // a touch paler and closer than plain daylight: morning haze
-    fog: { color: '#ffe0c4', near: 85, far: 255 },
-    ambient: { color: '#ffe8cc', intensity: 0.1 },
-    hemi:    { sky: '#d0e8ff', ground: '#9a7a40', intensity: 0.1 },
-    // Key: warm sun, steep angle from upper-right-front — hits roofs & walls
-    key:  { color: '#fff4c2', intensity: 1.0, dir: [30, 55, 25] },
-    // Fill: softer golden fill from upper-left-front
-    fill: { color: '#ffd090', intensity: 0.6, dir: [-30, 35, 40] },
-    // Rim: cool sky blue from behind, defines silhouettes
-    rim:  { color: '#9ec5ff', intensity: 0.2, dir: [-15, 30, -60] },
+    // why near 105 (was 85): the hero camera is 78+ units out, so peach fog
+    // was already over the islands and bleached them.
+    fog: { color: '#ffe0c4', near: 105, far: 255 },
+    // Golden hour: ONE low warm sun from the side the sun disc is on, cool
+    // sky light in the shade. Warm lit faces against blue shadowed ones is
+    // what gives the low-poly shapes their depth.
+    // why not the old set-up (steep white key from the front + golden fill):
+    // every face got about the same light, so the islands read as flat cut-outs.
+    ambient: { color: '#ffe8cc', intensity: 0.12 },
+    hemi:    { sky: '#b8d6ff', ground: '#c9925c', intensity: 0.55 },
+    // Key: the low sun, from the left and a little behind. ~25 degrees up, so
+    // shadows run about twice an object's height, toward the right.
+    key:  { color: '#ffc68a', intensity: 2.1, dir: [-60, 30, -18] },
+    // Fill: cool sky, from the camera's side, so shaded faces stay readable
+    fill: { color: '#a6c6ff', intensity: 0.5, dir: [35, 30, 45] },
+    // Rim: thin cool edge from behind
+    rim:  { color: '#9ec5ff', intensity: 0.25, dir: [15, 30, -60] },
     ocean: { deep: '#0c3d54', shallow: '#2f86a6', sun: '#ffe7b3' },
     stars: 0,
     exposure: 1.0,

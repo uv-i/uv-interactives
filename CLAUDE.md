@@ -1106,3 +1106,22 @@ for BODY text rejected (readability/credibility) → hand accents only.
   `git worktree remove --force`, or it deletes the real node_modules.
 - /_vercel/insights and /_vercel/speed-insights scripts 404 on a local production server:
   expected, they exist only on Vercel.
+
+## Session — Dawn: golden-hour light, frozen sunrise shadows, flicker under the castle fixed (2026-12-26, branch `storm-hero`)
+- **Flicker under the castle (dawn only):** a mist sheet (`MIST_LAYERS` in `dawn/Dawn.tsx`) was
+  at y 2.4, exactly the height of the flat ground under the castle (z-fighting). Layers are now
+  0.42 / 1.08 / 1.72. RULE: never put a horizontal sheet at a round height; island ground is
+  flat at 0.0, 0.6, 2.4 and 3.0.
+- **Dawn lighting (`grade.ts`):** one low warm sun from the left (`key` 2.1, dir [-60, 30, -18]),
+  cool sky fill from the camera side, hemisphere 0.55. The old steep white key from the front
+  lit every face the same, which is why dawn looked flat. Fog near 85 -> 105.
+- **Sunrise shadows (`GradedAtmosphere` in ArchipelagoScene.tsx):** the key light casts shadows
+  at dawn on medium/high tier only. The 2048 map redraws for `SHADOW_SETTLE` (16 s) after load
+  or a theme switch, then is frozen (`shadow.autoUpdate = false`). Merged meshes and flora have
+  `castShadow`/`receiveShadow` set in `merge.ts`. Boats and the ship cast nothing. If anything
+  on land is ever moved after the freeze, set `key.shadow.needsUpdate = true`.
+- **Effects.tsx dawn:** bloom threshold 0.9 (was 0.75: sand and mist bloomed into a haze),
+  plus HueSaturation 0.04 and BrightnessContrast 0.1 in the same pass.
+- Measured (Intel UHD, dev): dawn hero 60 fps at 1366x768, 1920x1080, 375x812; /games 60.
+- Also this session, not recorded earlier: the surf band breaks into patches away from the
+  waterline (`lace`, commit 471f4ab).
