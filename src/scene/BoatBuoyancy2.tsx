@@ -21,12 +21,22 @@ import { useQualityStore } from '@/scene/quality/qualityStore';
 // The first three lie alongside the jetty with 0.6-1.5 units of clear water,
 // checked against a top-down raster of DG_Pier_Jetty. The old catamaran spots
 // overlapped it (2 cm clearance) once the boats got longer.
-const BERTHS: { pos: [number, number, number]; yaw: number }[] = [
-  { pos: [9.9, 0, 16.5],   yaw: 0.333 },        // along the jetty's west side
-  { pos: [14.5, 0, 21.2],  yaw: Math.PI / 2 },  // across the end of the jetty
-  { pos: [17.25, 0, 17.8], yaw: 2.28 },         // along the south-east edge
-  { pos: [26.45, 0, 12.2], yaw: 0.2 },          // at anchor off the lighthouse
+//
+// On load each boat motors in from open water: it starts at pos + from, heads
+// straight for its berth and slows to a stop, `delay` seconds after the boats
+// appear. The routes and delays are picked so that no route crosses the jetty,
+// an island or another boat that is there at the same time (boats 1 and 3 do
+// cross paths, 8 seconds apart). Each berth's yaw faces the way the boat
+// arrives, so it only has to turn a little at the end.
+// ponytail: straight hand-picked routes, no path-finding. If a berth moves,
+// re-pick its `from` by eye.
+const BERTHS: { pos: [number, number, number]; yaw: number; from: [number, number]; delay: number }[] = [
+  { pos: [9.9, 0, 16.5],   yaw: 0.333 + Math.PI, from: [-4, 40],  delay: 4 },   // along the jetty's west side, in from the south
+  { pos: [14.5, 0, 21.2],  yaw: -Math.PI / 2,    from: [45, 14],  delay: 0 },   // across the end of the jetty, in from the east
+  { pos: [17.25, 0, 17.8], yaw: 2.28 + Math.PI,  from: [42, -10], delay: 2 },   // along the south-east edge, in from the north-east
+  { pos: [26.45, 0, 12.2], yaw: 0.2 + Math.PI,   from: [6, 42],   delay: 8 },   // at anchor off the lighthouse, in from the south
 ];
+const BOAT_ENTRY_TIME = 14;   // seconds from setting off to moored
 
 const E = 1.2;       // sample spacing for the tilt
 const TILT = 0.6;    // how much of the wave slope the hull follows
@@ -82,6 +92,8 @@ export function BoatBuoyancy() {
 
   const time = useRef(0);
   const boats = useRef<(Group | null)[]>([]);
+  const moorings = useRef<(Group | null)[]>([]);   // outer groups: place and heading
+  const reduced = useQualityStore((st) => st.reducedMotion);
   const shipRef = useRef<Group>(null);
   const shipInner = useRef<Group>(null);
   const runIn = useRef(SHIP_RUN_IN);
@@ -95,8 +107,20 @@ export function BoatBuoyancy() {
     lightMat.color.copy(GLASS_DARK).lerp(GLASS_LIT, storm.amount);
 
     boats.current.forEach((g, i) => {
-      if (!g) return;
-      const [x, , z] = BERTHS[i].pos;
+      const m = moorings.current[i];
+      if (!g || !m) return;
+      const b = BERTHS[i];
+      // 1 = at the start of its run in, 0 = moored; slows steadily to a stop
+      const u = reduced ? 1 : Math.min(1, Math.max(0, (t - b.delay) / BOAT_ENTRY_TIME));
+      const e = (1 - u) * (1 - u);
+      const x = b.pos[0] + b.from[0] * e;
+      const z = b.pos[2] + b.from[1] * e;
+      // bow along the route while under way, swinging to the berth's heading over the last fifth
+      const travel = Math.atan2(-b.from[0], -b.from[1]);
+      const turn = Math.atan2(Math.sin(b.yaw - travel), Math.cos(b.yaw - travel));
+      const k = 1 - Math.min(1, e / 0.2);
+      m.position.set(x, 0, z);
+      m.rotation.y = travel + turn * k * k * (3 - 2 * k);
       const h = surfaceHeight(x, z, segments);
       g.position.y = h + FREEBOARD;
       // The drawn surface is nearly flat over a boat's length, so most of the
@@ -133,8 +157,8 @@ export function BoatBuoyancy() {
 
   return (
     <>
-      {BERTHS.map((b, i) => (
-        <group key={i} position={b.pos} rotation={[0, b.yaw, 0]}>
+      {BERTHS.map((_, i) => (
+        <group key={i} ref={(el) => { moorings.current[i] = el; }}>
           <group ref={(el) => { boats.current[i] = el; }} scale={BOAT_SCALE}>
             <mesh geometry={boat.body} material={bodyMat} />
             <mesh geometry={boat.lights} material={lightMat} />

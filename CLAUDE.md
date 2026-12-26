@@ -1020,3 +1020,10 @@ for BODY text rejected (readability/credibility) → hand accents only.
   disc on the horizon (unchanged). Tall screens (w < h): disc at a fixed height on SCREEN
   (`DISC_SCREEN_Y` 0.37 from the top), which is just under the hero buttons; blends in
   between 1:1 and 4:5. Fixes the dawn sun behind the hero text at 768x1024.
+- **Fishing boats motor in too (`BERTHS` in BoatBuoyancy2.tsx):** each berth has `from`
+  (start offset, open water) and `delay`; the boat runs straight in over `BOAT_ENTRY_TIME`
+  (14 s), bow along the route, turning to the berth's `yaw` over the last fifth. Berth yaws
+  were flipped 180 degrees so boats arrive bow-first. Routes are hand-picked to miss the
+  jetty, islands and each other — re-pick `from` by eye if a berth moves. Skipped under
+  reduced motion. Measured after this (Intel UHD, dev): 1920x1080 dusk 58 fps, dawn 59-60;
+  375x812 dusk 60.
