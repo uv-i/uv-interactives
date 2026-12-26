@@ -1,141 +1,123 @@
 'use client';
 
-import { useRef, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useGLTF } from '@react-three/drei';
-import { Group, Vector3, Quaternion, Mesh, Material, type Object3D } from 'three';
-import { ARCH_MODELS, ARCH_STAGE } from './archipelago/layout';
-import { useReveal } from './reveal/revealStore';
-import { cheapMaterial } from './archipelago/merge';
-import { storm, STORM_WAVE_GAIN } from './storm/stormState';
+import { Color, DoubleSide, MeshBasicMaterial, MeshLambertMaterial, type Group } from 'three';
+import { waveHeight } from '@/scene/waveMath';
+import { buildBoat, buildShip } from '@/scene/storm/shipModels';
+import { storm } from '@/scene/storm/stormState';
 
-// ── Wave math: mirrors Ocean.tsx GLSL ─────────────────────────────────────────
-function fract(x: number) { return x - Math.floor(x); }
-function hash(px: number, py: number) {
-  return fract(Math.sin(px * 127.1 + py * 311.7) * 43758.5453123);
-}
-function mix(a: number, b: number, t: number) { return a + (b - a) * t; }
-function vnoise(px: number, py: number) {
-  const ix = Math.floor(px), iy = Math.floor(py);
-  let fx = fract(px), fy = fract(py);
-  fx = fx * fx * (3 - 2 * fx);
-  fy = fy * fy * (3 - 2 * fy);
-  return mix(mix(hash(ix,iy), hash(ix+1,iy), fx), mix(hash(ix,iy+1), hash(ix+1,iy+1), fx), fy);
-}
-function fbm(px: number, py: number) {
-  let v = 0, a = 0.5, x = px, y = py;
-  for (let i = 0; i < 4; i++) { v += a * vnoise(x, y); x=x*2.02+13.1; y=y*2.02+7.3; a*=0.5; }
-  return v;
-}
-function gerstnerY(px: number, py: number, dx: number, dy: number, steep: number, wl: number, speed: number, t: number) {
-  const k = 6.2831853 / wl;
-  const c = Math.sqrt(9.8 / k);
-  const len = Math.hypot(dx, dy);
-  const f = k * (dx/len * px + dy/len * py - c * t * speed);
-  return (steep / k) * Math.sin(f);
-}
-function waveHeight(wx: number, wz: number, t: number): number {
-  const warpX = fbm(wx * 0.05,       wz * 0.05 + t * 0.02);
-  const warpZ = fbm(wx * 0.05 + 5.2, wz * 0.05 - t * 0.015);
-  const gx = wx + (warpX - 0.5) * 8;
-  const gz = wz + (warpZ - 0.5) * 8;
-  let h = gerstnerY(gx, gz,  1.0,  0.25, 0.16, 14.0, 0.9, t)
-        + gerstnerY(gx, gz, -0.7,  1.0,  0.05,  9.0, 1.2, t)
-        + gerstnerY(gx, gz,  0.6, -0.85, 0.03,  5.5, 1.5, t)
-        + gerstnerY(gx, gz, -0.3, -0.6,  0.02,  3.2, 1.9, t);
-  const chop = fbm(gx * 0.16 + t * 0.16, gz * 0.16 + t * 0.04) * 0.65
-             + fbm(gx * 0.42 - t * 0.09, gz * 0.42 + t * 0.05) * 0.30;
-  h += (chop - 0.5) * 0.5;
-  return h * (1 + storm.amount * STORM_WAVE_GAIN); // mirrors Ocean.tsx storm gain
-}
-// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Everything that floats: three small fishing boats at the dock and one big
+ * ship coming in from the open sea. All of them ride the same wave maths the
+ * ocean shader uses (scene/waveMath.ts).
+ *
+ * The dock glb still contains the old catamarans; ArchipelagoScene skips them
+ * (`BOAT_RE`) and these code-built boats take their berths.
+ */
 
-// Three.js sanitizes '.' → '_' in node names via PropertyBinding.sanitizeNodeName
-// Use traverse + regex instead of getObjectByName to find all catamaran nodes
-const BOAT_RE = /DG_Boat_Catamaran/;
+// Berths = where the old catamarans sat (centres of their bounding boxes).
+// yaw is rotation about y; 0 = bow toward +z.
+const BERTHS: { pos: [number, number, number]; yaw: number }[] = [
+  { pos: [12.1, 0, 19.5],  yaw: Math.PI / 2 },
+  { pos: [26.45, 0, 12.2], yaw: 0 },
+  { pos: [10.25, 0, 15.3], yaw: Math.PI / 2 - 0.55 },
+];
 
-const E = 1.5;
-const TILT = 0.45;
-// ponytail: small lift keeps hull above water even if CPU/GPU wave math drifts
-const HULL_LIFT = 0.18;
+const E = 1.5;       // sample spacing for the tilt
+const TILT = 0.45;   // how much of the wave slope the hull follows
 
-function findMesh(root: Object3D): Mesh | null {
-  if ((root as Mesh).isMesh) return root as Mesh;
-  for (const child of root.children) {
-    const found = findMesh(child);
-    if (found) return found;
-  }
-  return null;
-}
+// Big ship: sails a straight line toward the lighthouse and stops offshore.
+const LIGHTHOUSE: [number, number] = [29.5, -3];
+// Start/stop are chosen so the ship stays between the green volcano and the
+// DEV LAB placard for the whole run at the hero camera — tune with ?cam&debug.
+const SHIP_START: [number, number] = [38, -75];
+const SHIP_STOP_SHORT = 21;   // world units from the lighthouse
+const SHIP_SPEED = 0.15;      // units/second — about 6 minutes to arrive
+const SHIP_SCALE = 1.35;
+// ponytail: on arrival the ship holds position (reads as "at anchor"). If it
+// should loop, fade it out in the fog and restart at SHIP_START.
 
-type BoatData = {
-  geometry: Mesh['geometry'];
-  material: Material;
-  wPos: Vector3;
-  wQuat: Quaternion;
-  wScale: Vector3;
-};
+const GLASS_DARK = new Color('#2c3742'); // unlit window by day
+const GLASS_LIT = new Color('#ffffff');  // vertex colours show through at night
 
 export function BoatBuoyancy() {
-  const { scene } = useGLTF(ARCH_MODELS.dock);
-  const stage = useReveal((s) => s.stage);
-  const timeRef = useRef(0);
-  const innerRefs = useRef<(Group | null)[]>([]);
+  const boat = useMemo(buildBoat, []);
+  const ship = useMemo(buildShip, []);
 
-  const boats = useMemo((): BoatData[] => {
-    scene.updateWorldMatrix(true, true);
+  const bodyMat = useMemo(
+    () => new MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+    [],
+  );
+  // why unlit + fog off: these are light sources. Lit materials would go black
+  // at night, and fog would hide the ship's lights exactly when they matter.
+  const lightMat = useMemo(
+    () => new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, fog: false, toneMapped: false }),
+    [],
+  );
+  useEffect(() => () => {
+    boat.body.dispose(); boat.lights.dispose();
+    ship.body.dispose(); ship.lights.dispose();
+    bodyMat.dispose(); lightMat.dispose();
+  }, [boat, ship, bodyMat, lightMat]);
 
-    // Traverse finds all catamaran nodes regardless of sanitized name
-    const nodes: Object3D[] = [];
-    scene.traverse((o: Object3D) => {
-      if (BOAT_RE.test(o.name)) nodes.push(o);
-    });
+  const time = useRef(0);
+  const boats = useRef<(Group | null)[]>([]);
+  const shipRef = useRef<Group>(null);
+  const shipInner = useRef<Group>(null);
+  const travelled = useRef(0);
 
-    return nodes.map((node) => {
-      const mesh = findMesh(node);
-      if (!mesh) return null;
-      const wPos = new Vector3();
-      const wQuat = new Quaternion();
-      const wScale = new Vector3();
-      node.matrixWorld.decompose(wPos, wQuat, wScale);
-      return {
-        geometry: mesh.geometry,
-        material: cheapMaterial(mesh.material as Material),
-        wPos: wPos.clone(),
-        wQuat: wQuat.clone(),
-        wScale: wScale.clone(),
-      };
-    }).filter(Boolean) as BoatData[];
-  }, [scene]);
-
-  innerRefs.current = innerRefs.current.slice(0, boats.length);
+  const route = useMemo(() => {
+    const dx = LIGHTHOUSE[0] - SHIP_START[0];
+    const dz = LIGHTHOUSE[1] - SHIP_START[1];
+    const len = Math.hypot(dx, dz);
+    return { ux: dx / len, uz: dz / len, max: len - SHIP_STOP_SHORT, yaw: Math.atan2(dx, dz) };
+  }, []);
 
   useFrame((_, dt) => {
-    if (stage < ARCH_STAGE.BOATS) return;
-    timeRef.current += dt;
-    const t = timeRef.current;
-    innerRefs.current.forEach((g, i) => {
-      const b = boats[i];
-      if (!g || !b) return;
-      const { x, z } = b.wPos;
-      const h  = waveHeight(x,     z,     t) + HULL_LIFT;
-      const hx = waveHeight(x + E, z,     t) + HULL_LIFT;
-      const hz = waveHeight(x,     z + E, t) + HULL_LIFT;
-      g.position.y = h;
-      g.rotation.x = Math.atan2(hz - h, E) * TILT;
-      g.rotation.z = Math.atan2(hx - h, E) * TILT;
+    time.current += dt;
+    const t = time.current;
+    lightMat.color.copy(GLASS_DARK).lerp(GLASS_LIT, storm.amount);
+
+    boats.current.forEach((g, i) => {
+      if (!g) return;
+      const [x, , z] = BERTHS[i].pos;
+      const h = waveHeight(x, z, t);
+      g.position.y = h + 0.05;
+      g.rotation.x = Math.atan2(waveHeight(x, z + E, t) - h, E) * TILT;
+      g.rotation.z = Math.atan2(waveHeight(x + E, z, t) - h, E) * TILT;
     });
+
+    if (shipRef.current && shipInner.current) {
+      travelled.current = Math.min(route.max, travelled.current + dt * SHIP_SPEED);
+      const x = SHIP_START[0] + route.ux * travelled.current;
+      const z = SHIP_START[1] + route.uz * travelled.current;
+      shipRef.current.position.set(x, 0, z);
+      // A big hull averages the waves: follow a fraction of the height, and
+      // roll/pitch slowly instead of snapping to every crest.
+      shipInner.current.position.y = waveHeight(x, z, t) * 0.3;
+      shipInner.current.rotation.x = Math.sin(t * 0.45) * 0.018 * (1 + storm.amount);
+      shipInner.current.rotation.z = Math.sin(t * 0.31 + 1.3) * 0.03 * (1 + storm.amount);
+    }
   });
 
   return (
     <>
-      {boats.map((b, i) => (
-        <group key={i} position={b.wPos.toArray()} quaternion={b.wQuat}>
-          <group ref={(el) => { innerRefs.current[i] = el; }}>
-            <mesh geometry={b.geometry} material={b.material} scale={b.wScale.toArray()} />
+      {BERTHS.map((b, i) => (
+        <group key={i} position={b.pos} rotation={[0, b.yaw, 0]}>
+          <group ref={(el) => { boats.current[i] = el; }}>
+            <mesh geometry={boat.body} material={bodyMat} />
+            <mesh geometry={boat.lights} material={lightMat} />
           </group>
         </group>
       ))}
+
+      <group ref={shipRef} position={[SHIP_START[0], 0, SHIP_START[1]]} rotation={[0, route.yaw, 0]}>
+        <group ref={shipInner} scale={SHIP_SCALE}>
+          <mesh geometry={ship.body} material={bodyMat} />
+          <mesh geometry={ship.lights} material={lightMat} />
+        </group>
+      </group>
     </>
   );
 }

@@ -200,7 +200,8 @@ html.theme-transitioning *::after {
  */
 .frost-panel {
   position: relative;
-  background-color: rgba(22, 11, 50, 0.55);
+  /* storm navy with a trace of the brand violet (was pure violet 22,11,50) */
+  background-color: rgba(13, 15, 40, 0.6);
   backdrop-filter: blur(16px) saturate(1.6);
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -232,7 +233,7 @@ html.theme-transitioning *::after {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 55% 40% at 85% 10%, rgba(99, 32, 238, 0.18) 0%, transparent 70%),
+    radial-gradient(ellipse 55% 40% at 85% 10%, rgba(70, 80, 210, 0.16) 0%, transparent 70%),
     radial-gradient(ellipse 40% 35% at 12% 88%, rgba(245, 166, 35, 0.10) 0%, transparent 65%);
   z-index: 0;
 }
@@ -241,6 +242,13 @@ html.theme-transitioning *::after {
 .frost-panel > * {
   position: relative;
   z-index: 1;
+}
+
+/* Dusk NavBar: same storm navy as the panels. NavBar.tsx sets a literal violet
+   background class; this overrides it without touching the component.
+   Selector must stay `header.fixed` (see CLAUDE.md gotcha). */
+html:not([data-theme='dawn']) header.fixed {
+  background-color: rgba(11, 13, 34, 0.6);
 }
 
 /* ── Dawn (light) — Warm Frosted Glass ─────────────────────────────────────

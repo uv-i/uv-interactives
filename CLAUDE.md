@@ -773,3 +773,31 @@ for BODY text rejected (readability/credibility) → hand accents only.
   (high tier, with bloom) was NOT measured.
 - **Gotcha:** never name two files that differ only by case (`storm.ts` / `Storm.tsx`) —
   works on Windows, breaks tsc and the Linux build on Vercel.
+
+## Session — Storm pass 2: ships, volcanoes, night grading (2026-12-26, branch `storm-hero`)
+- **Boats and the big ship are built in code** (`scene/storm/shipModels.ts`: `buildBoat`,
+  `buildShip` → `{ body, lights }`, two draw calls per vessel). No Blender, no glb.
+  `BoatBuoyancy2.tsx` now renders three fishing boats at the old catamaran berths
+  (`BERTHS`) plus the ship; the dock glb's catamarans are still skipped by `BOAT_RE`.
+  Vessel axes: +z bow, y = 0 waterline.
+- **Big ship** sails `SHIP_START` → stops `SHIP_STOP_SHORT` units from the lighthouse
+  (~6 min), then holds. The route is chosen to stay between the green volcano and the
+  DEV LAB placard at the hero camera; retune with `?cam&debug` if the camera changes.
+- **`scene/waveMath.ts`** = the CPU copy of the ocean wave height (moved out of
+  BoatBuoyancy2). Must mirror the GLSL in `Ocean.tsx`.
+- **`storm/Volcano.tsx`**: both craters (`CRATERS`, read from peaks.glb) get a molten cap,
+  additive glow, flickering point light and looping smoke puffs (ONE `points` draw call).
+  Runs in both themes; smoke is pale by day, dark at night.
+- **`StormMaterials` (in `Storm.tsx`)** regrades every cheap material by `storm.amount`:
+  land × `NIGHT_TINT` (low green — this is what stops the grass popping), windows and lava
+  emissive, the baked `Cloud` blob goes smoke-grey, castle materials are dimmed but keep
+  their red and get a small emissive floor so the castle never goes black.
+- **Castle**: three torch glows + ONE flickering point light in front of the gate.
+  Point lights are per-pixel on Lambert (three r144+), so keep the count low: lighthouse,
+  dock lamp, castle, two craters = 5.
+- **Beam**: back to one beam at the original width; fades out within ~14-46 units of the
+  camera (`nearFade`) so it no longer whites out the island.
+- **Flora sways** in storm wind (`StaggeredGroup`, after its reveal finishes).
+- **Bloom is on for every tier with a composer** at dusk. Measured on Intel UHD,
+  1425×900, dev build: 58-60 fps dusk, 60 dawn.
+- **UI**: `.frost-panel` and the dusk NavBar are storm navy instead of pure violet.

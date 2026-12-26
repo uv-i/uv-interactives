@@ -12,6 +12,7 @@ import {
   ShaderMaterial,
   Vector3,
   type AmbientLight,
+  type PointLight,
   type MeshLambertMaterial,
   type Object3D,
 } from 'three';
@@ -21,6 +22,7 @@ import { useReveal } from '@/scene/reveal/revealStore';
 import { ARCH_MODELS, ARCH_STAGE } from '@/scene/archipelago/layout';
 import { cheapMaterials } from '@/scene/archipelago/merge';
 import { storm } from '@/scene/storm/stormState';
+import { Volcanoes } from '@/scene/storm/Volcano';
 
 /* ── Director: storm amount + lightning ───────────────────────────────────── */
 
@@ -148,17 +150,125 @@ function Rain({ count }: { count: number }) {
   );
 }
 
-/* ── Warm lights: lighthouse windows + dock lamp ──────────────────────────── */
+/* ── Night materials: dull the land, light the windows ─────────────────────── */
 
-const WINDOW_RE = /^windows/;
+type Kind = 'window' | 'lava' | 'smoke' | 'castle' | 'land';
+function kindOf(name: string): Kind {
+  if (/^windows/.test(name)) return 'window';
+  if (/^Lava/.test(name)) return 'lava';
+  if (/^Cloud/.test(name)) return 'smoke';
+  if (/RedBrick|Briks_Castle|Roof_Tiles/.test(name)) return 'castle';
+  return 'land';
+}
+
 const WARM = new Color('#ffab4a');
+const LAVA = new Color('#ff5a14');
+const SMOKE = new Color('#3a3640');
+/** Night tint multiplied into every land material. Low green on purpose: it
+ *  is what stops the grass from popping off a dark, blue scene. */
+// setRGB = linear values, i.e. the actual multipliers: red ×0.62, green ×0.5, blue ×0.85
+const NIGHT_TINT = new Color().setRGB(0.62, 0.5, 0.85);
+/** The castle keeps its own colour and gets this glow so it never goes black. */
+const CASTLE_FLOOR = new Color('#8a2a20');
+
+interface Graded {
+  m: MeshLambertMaterial;
+  kind: Kind;
+  color: Color;      // daytime colour
+  night: Color;      // colour at full storm
+  emissive: Color;
+  emissiveI: number;
+}
+
+/**
+ * Regrades the world's materials for the storm, every frame, by storm.amount.
+ *
+ * why materials and not a full-screen desaturate: a screen-wide filter would
+ * also wash out the warm lights, which are the whole point of the night look.
+ */
+function StormMaterials() {
+  const graded = useRef(new Map<string, Graded>());
+
+  useFrame(() => {
+    // The material cache fills as glbs stream in — pick up new ones as they appear.
+    for (const mat of cheapMaterials()) {
+      if (graded.current.has(mat.uuid)) continue;
+      const m = mat as MeshLambertMaterial;
+      const kind = kindOf(m.name);
+      const night =
+        kind === 'smoke' ? SMOKE.clone()
+        : kind === 'land' ? m.color.clone().multiply(NIGHT_TINT)
+        : kind === 'castle' ? m.color.clone().multiplyScalar(0.7) // dimmed, not blued: stays red
+        : m.color.clone();
+      graded.current.set(m.uuid, {
+        m, kind, night,
+        color: m.color.clone(),
+        emissive: m.emissive.clone(),
+        emissiveI: m.emissiveIntensity,
+      });
+    }
+
+    const a = storm.amount;
+    for (const g of graded.current.values()) {
+      g.m.color.copy(g.color).lerp(g.night, a);
+      if (g.kind === 'window') {
+        g.m.emissive.copy(g.emissive).lerp(WARM, a);
+        g.m.emissiveIntensity = g.emissiveI + a * 5;
+      } else if (g.kind === 'lava') {
+        g.m.emissive.copy(LAVA);
+        g.m.emissiveIntensity = 0.5 + a * 1.3; // glows by day too: it is lava
+      } else if (g.kind === 'castle') {
+        g.m.emissive.copy(g.emissive).lerp(CASTLE_FLOOR, a);
+        g.m.emissiveIntensity = g.emissiveI + a * 0.18;
+      }
+    }
+  });
+  return null;
+}
+
+/* ── Fake lights: lamp, torches ───────────────────────────────────────────── */
+
+/** A light source you can see: a bright core plus a soft halo. No real light. */
+function Glow({
+  position,
+  core = '#ffc070',
+  halo = '#ff9a3c',
+  size = 0.16,
+}: {
+  position: [number, number, number];
+  core?: string;
+  halo?: string;
+  size?: number;
+}) {
+  return (
+    <group position={position}>
+      <mesh>
+        <sphereGeometry args={[size, 10, 8]} />
+        <meshBasicMaterial color={core} toneMapped={false} />
+      </mesh>
+      {/* why a halo mesh: without bloom a lamp reads as a dot. One additive sphere. */}
+      <mesh>
+        <sphereGeometry args={[size * 4.5, 12, 10]} />
+        <meshBasicMaterial color={halo} transparent opacity={0.22} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 const LAMP_RE = /DG_Lamp_Post/;
 
-/** Makes the lighthouse windows glow and lights the dock lamp at dusk. */
-function WarmLights() {
+/** Torches flank the castle gate; one more in the tower. Positions from structures.glb. */
+const TORCHES: [number, number, number][] = [
+  [0.2, 4.4, 2.8],
+  [4.6, 4.4, 2.8],
+  [7.45, 4.8, 5.65],
+];
+
+function NightLights() {
   const { scene: dock } = useGLTF(ARCH_MODELS.dock);
   const ready = useReveal((s) => s.stage >= ARCH_STAGE.BOATS);
-  const windows = useRef<{ m: MeshLambertMaterial; base: Color; baseI: number }[]>([]);
+  const isDusk = useTheme((s) => s.resolved === 'dusk');
+  const castle = useRef<PointLight>(null);
 
   // Lamp head = top of the lamp-post node's bounding box.
   const lamp = useMemo(() => {
@@ -171,50 +281,35 @@ function WarmLights() {
     return [c.x, box.max.y - 0.25, c.z] as [number, number, number];
   }, [dock]);
 
-  useFrame(() => {
-    // The material cache fills as glbs stream in — look again until found.
-    if (windows.current.length === 0) {
-      for (const m of cheapMaterials()) {
-        if (!WINDOW_RE.test(m.name)) continue;
-        const l = m as MeshLambertMaterial;
-        windows.current.push({ m: l, base: l.emissive.clone(), baseI: l.emissiveIntensity });
-      }
-    }
-    const a = storm.amount;
-    for (const w of windows.current) {
-      w.m.emissive.copy(w.base).lerp(WARM, a);
-      w.m.emissiveIntensity = w.baseI + a * 5;
-    }
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    // two sines out of step = an uneven flicker, like flame
+    if (castle.current) castle.current.intensity = 4.5 * (0.82 + 0.18 * Math.sin(t * 6.1) * Math.sin(t * 2.7));
   });
 
-  if (!ready || !lamp) return null;
-  return <LampGlow position={lamp} />;
-}
-
-function LampGlow({ position }: { position: [number, number, number] }) {
-  const isDusk = useTheme((s) => s.resolved === 'dusk');
-  if (!isDusk) return null;
+  if (!ready || !isDusk) return null;
   return (
-    <group position={position}>
-      {/* unlit and bright enough to cross the bloom threshold in Effects.tsx */}
-      <mesh>
-        <sphereGeometry args={[0.16, 10, 8]} />
-        <meshBasicMaterial color="#ffc070" toneMapped={false} />
-      </mesh>
-      {/* why a fake halo: bloom is off on medium tier (integrated GPUs), and a
-          lamp with no glow reads as a dot. One additive sphere, no post-process. */}
-      <mesh>
-        <sphereGeometry args={[0.75, 12, 10]} />
-        <meshBasicMaterial color="#ff9a3c" transparent opacity={0.22} depthWrite={false} blending={AdditiveBlending} toneMapped={false} />
-      </mesh>
-      <pointLight color="#ffa94d" intensity={18} distance={18} decay={2} />
-    </group>
+    <>
+      {lamp ? (
+        <>
+          <Glow position={lamp} />
+          <pointLight position={lamp} color="#ffa94d" intensity={18} distance={18} decay={2} />
+        </>
+      ) : null}
+
+      {TORCHES.map((p, i) => <Glow key={i} position={p} core="#ffb347" halo="#ff7a1c" size={0.14} />)}
+      {/* ONE real light for the whole castle front, placed out in front of the
+          gate so it rakes the wall. why one: every point light is paid per
+          pixel on every lit surface; three torches each with a light would
+          triple that for no visible gain. */}
+      <pointLight ref={castle} position={[2.4, 4.6, 5.4]} color="#ff9440" distance={15} decay={2} />
+    </>
   );
 }
 
 /* ── Mount ────────────────────────────────────────────────────────────────── */
 
-/** Everything storm-related that lives in the 3D scene. Dusk theme only. */
+/** Everything storm-related that lives in the 3D scene. */
 export function Storm() {
   const tier = useQualityStore((s) => s.tier);
   const isDusk = useTheme((s) => s.resolved === 'dusk');
@@ -223,7 +318,9 @@ export function Storm() {
   return (
     <>
       <StormDirector />
-      <WarmLights />
+      <StormMaterials />
+      <NightLights />
+      <Volcanoes />
       {isDusk && rain > 0 ? <Rain count={rain} /> : null}
     </>
   );

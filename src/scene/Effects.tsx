@@ -9,7 +9,7 @@ import { WindowDrops } from '@/scene/storm/WindowDrops';
 
 /**
  * Post-processing, theme-aware:
- *   dusk  → rain on the window, bloom on light sources (high tier only),
+ *   dusk  → rain on the window, bloom on light sources,
  *           heavy vignette, filmic tone curve — the storm-night grade
  *   dawn  → bloom glow + vignette
  * Off entirely on low tier.
@@ -34,12 +34,8 @@ export function Effects() {
       <EffectComposer key="dusk" multisampling={0} frameBufferType={UnsignedByteType}>
         {/* WindowDrops must stay first — see its doc comment */}
         <WindowDrops />
-        {tier === 'high' ? (
-          // high threshold: only the lamp, the beam, lit windows and the moon glow
-          <Bloom mipmapBlur levels={4} resolutionScale={0.5} intensity={0.8} luminanceThreshold={0.72} luminanceSmoothing={0.2} />
-        ) : (
-          <></>
-        )}
+        {/* high threshold: only lamps, torches, lava, the beam, lit windows and the moon glow */}
+        <Bloom mipmapBlur levels={4} resolutionScale={0.5} intensity={0.8} luminanceThreshold={0.72} luminanceSmoothing={0.2} />
         <Vignette offset={0.25} darkness={0.72} eskil={false} />
         {/* why here: the composer switches the renderer's own tone mapping off,
             so without this effect dusk would have no film curve at all */}

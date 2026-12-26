@@ -27,6 +27,7 @@ import { BoatBuoyancy } from '@/scene/BoatBuoyancy2';
 import { Landmarks } from '@/scene/Landmarks';
 import { BottlePulse } from '@/scene/BottlePulse';
 import { Storm } from '@/scene/storm/Storm';
+import { storm } from '@/scene/storm/stormState';
 import { easeOutBack } from '@/scene/reveal/easing';
 
 const LERP = 1.8;
@@ -65,9 +66,12 @@ function StaggeredGroup({
   const elapsed = useRef(0);
   const done = useRef(false);
   const bases = useRef<Vector3[]>([]);
+  const rest = useRef<number[]>([]);   // each plant's upright rotation.z
+  const windT = useRef(0);
 
   useEffect(() => {
     bases.current = world.children.map((c: Object3D) => c.scale.clone());
+    rest.current = world.children.map((c: Object3D) => c.rotation.z);
     world.children.forEach((c: Object3D) => {
       c.scale.setScalar(0.0001);
       c.visible = false;
@@ -75,7 +79,18 @@ function StaggeredGroup({
   }, [world]);
 
   useFrame((_, dt) => {
-    if (done.current) return;
+    if (done.current) {
+      // Storm wind: every plant leans and recovers, out of step with its
+      // neighbours, in slow gusts. Costs one sin() per plant per frame.
+      if (storm.amount < 0.01) return;
+      windT.current += dt;
+      const t = windT.current;
+      const gust = (0.55 + 0.45 * Math.sin(t * 0.35)) * storm.amount;
+      world.children.forEach((c: Object3D, i: number) => {
+        c.rotation.z = rest.current[i] + Math.sin(t * 1.7 + i * 0.73) * 0.05 * gust - 0.04 * gust;
+      });
+      return;
+    }
     const active = current >= stage;
     if (!active) {
       elapsed.current = 0;

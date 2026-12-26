@@ -10,7 +10,7 @@ import { ARCH_STAGE } from '@/scene/archipelago/layout';
 // ponytail: tweak LIGHTHOUSE_TOP to match your geometry
 const LIGHTHOUSE_TOP: [number, number, number] = [29.5, 7, -3];
 const BEAM_LEN   = 55;
-const BEAM_END_R = 6.5; // was 10 — with two beams, a wide cone aimed at the camera whites out the island
+const BEAM_END_R = 10;
 const BEAM_SPEED = 0.7; // rad/s
 
 const vert = /* glsl */`
@@ -18,12 +18,15 @@ const vert = /* glsl */`
   varying vec3  vNormal;
   varying vec3  vViewDir;
   varying float vWorldY;
+  varying float vCamDist;
   void main() {
     vUv       = uv;
     vNormal   = normalize(normalMatrix * normal);
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     vViewDir  = normalize(-mvPos.xyz);
-    vWorldY   = (modelMatrix * vec4(position, 1.0)).y;
+    vec4 wp   = modelMatrix * vec4(position, 1.0);
+    vWorldY   = wp.y;
+    vCamDist  = distance(wp.xyz, cameraPosition);
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -35,13 +38,17 @@ const frag = /* glsl */`
   varying vec3  vNormal;
   varying vec3  vViewDir;
   varying float vWorldY;
+  varying float vCamDist;
   void main() {
     float lenFade   = pow(1.0 - vUv.y, 1.2);
     float rim       = abs(dot(vNormal, vViewDir));
     float edgeFade  = pow(rim, 0.45);
     // ponytail: fade beam to 0 as it approaches ocean (worldY~0) — kills hard intersection edge
     float oceanFade = smoothstep(0.0, 3.0, vWorldY);
-    float alpha     = lenFade * edgeFade * oceanFade * uOpacity;
+    // fade the part of the cone that swings close to the camera — otherwise it
+    // whites out the island every time the beam sweeps across the view
+    float nearFade  = smoothstep(14.0, 46.0, vCamDist);
+    float alpha     = lenFade * edgeFade * oceanFade * nearFade * uOpacity;
     if (alpha < 0.002) discard;
     gl_FragColor = vec4(uColor, alpha);
   }
@@ -69,7 +76,7 @@ export function LighthouseBeam() {
     blending:    AdditiveBlending,
   }), []);
 
-  mat.uniforms.uOpacity.value = isDusk ? 0.4 : 0.1;
+  mat.uniforms.uOpacity.value = isDusk ? 0.55 : 0.1;
 
   useFrame(({ clock }) => {
     if (!ready || !rotRef.current) return;
@@ -81,19 +88,15 @@ export function LighthouseBeam() {
   return (
     <>
       <group ref={rotRef} position={LIGHTHOUSE_TOP}>
-        {/* Two beams, back to back, like a real rotating lens. Same material. */}
-        {[1, -1].map((dir) => (
-          <mesh
-            key={dir}
-            ref={(self) => { if (self) self.layers.set(2); }}
-            position={[0, 0, (dir * BEAM_LEN) / 2]}
-            rotation={[(dir * Math.PI) / 2, 0, 0]}
-            renderOrder={5}
-          >
-            <cylinderGeometry args={[BEAM_END_R, 0.05, BEAM_LEN, 32, 16, true]} />
-            <primitive object={mat} attach="material" />
-          </mesh>
-        ))}
+        <mesh
+          ref={(self) => { if (self) self.layers.set(2); }}
+          position={[0, 0, BEAM_LEN / 2]}
+          rotation={[Math.PI / 2, 0, 0]}
+          renderOrder={5}
+        >
+          <cylinderGeometry args={[BEAM_END_R, 0.05, BEAM_LEN, 32, 16, true]} />
+          <primitive object={mat} attach="material" />
+        </mesh>
       </group>
 
       <pointLight
