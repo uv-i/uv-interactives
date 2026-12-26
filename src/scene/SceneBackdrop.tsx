@@ -12,7 +12,7 @@ import { useTheme } from '@/scene/theme/themeStore';
 const SceneCanvas = dynamic(() => import('@/scene/SceneCanvas'), { ssr: false });
 
 export function SceneBackdrop({ className }: { className?: string }) {
-  const { enable3D, tier } = useQuality();
+  const { enable3D } = useQuality();
   const isDusk = useTheme((s) => s.resolved === 'dusk');
   const isIsland = useIslandStore((s) => s.isIsland);
   const pathname = usePathname();
@@ -54,8 +54,6 @@ export function SceneBackdrop({ className }: { className?: string }) {
   return (
     <div className={cls} aria-hidden>
       <SceneCanvas />
-      {/* low tier (phones) has no 3D rain or window drops — CSS rain stands in */}
-      {tier === 'low' && isDusk ? <div className="storm-rain pointer-events-none" /> : null}
       {pass && !isDusk ? <div key={pass} className="cloud-pass" /> : null}
     </div>
   );

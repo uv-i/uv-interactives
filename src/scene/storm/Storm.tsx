@@ -341,7 +341,11 @@ function NightLights() {
 export function Storm() {
   const tier = useQualityStore((s) => s.tier);
   const isDusk = useTheme((s) => s.resolved === 'dusk');
-  const rain = tier === 'high' ? 1400 : tier === 'medium' ? 800 : 0;
+  // why phones get the 3D rain too (they had a CSS overlay): the overlay was one
+  // tile of five streaks repeated, which read as ruled parallel lines, and it
+  // was a second full-screen layer to blend over the canvas every frame. These
+  // are a few hundred thin lines in one draw call, with real depth.
+  const rain = tier === 'high' ? 1400 : tier === 'medium' ? 800 : 380;
 
   return (
     <>

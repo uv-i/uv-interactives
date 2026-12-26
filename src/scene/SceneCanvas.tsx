@@ -1,7 +1,7 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useCameraStore } from '@/scene/cameraStore';
 import { ACESFilmicToneMapping } from 'three';
 import { activeEnvironment } from '@/scene/environment';
@@ -30,8 +30,40 @@ const DEBUG_CAM =
 const SHOT_WIDTH =
   typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('shot')) || 0 : 0;
 
-const PIXEL_BUDGET = { low: 1.0e6, medium: 1.1e6, high: 3.2e6 } as const;
-const MAX_DPR = { low: 1.25, medium: 1.25, high: 1.5 } as const;
+const PIXEL_BUDGET = { low: 0.6e6, medium: 1.1e6, high: 3.2e6 } as const;
+const MAX_DPR = { low: 1, medium: 1.25, high: 1.5 } as const;
+
+/**
+ * Phones: the GPU is unknown and cannot be measured from a desk, so the canvas
+ * measures itself. Every 2 seconds it checks the frame rate; under 45 fps it
+ * renders 18% fewer pixels across, down to PHONE_MIN_SCALE. If a step buys no
+ * frame rate, the limit is not pixels (battery saver caps phones at 30 fps, a
+ * background tab is throttled): that step is taken back and it stops for good.
+ * Otherwise it never goes back up, so it cannot oscillate.
+ * why here and not on desktop (see PIXEL_BUDGET): desktop tiers were measured
+ * and a fixed budget is right from the first frame. A phone can be anything.
+ */
+const PHONE_MIN_SCALE = 0.7;   // below this the islands turn to blocks
+const PHONE_STEP = 0.82;
+function PhoneGovernor({ onSlow, onNoGain }: { onSlow: () => void; onNoGain: () => void }) {
+  // skip: the first windows are loading and the islands rising, not steady state
+  const acc = useRef({ t: 0, n: 0, skip: 4, before: 0, done: false });
+  useFrame((_, dt) => {
+    const a = acc.current;
+    if (a.done) return;
+    if (dt > 0.25) { a.t = 0; a.n = 0; return; }   // tab was hidden, not slow
+    a.t += dt;
+    a.n++;
+    if (a.t < 2) return;
+    const fps = a.n / a.t;
+    a.t = 0;
+    a.n = 0;
+    if (a.skip > 0) { a.skip--; return; }
+    if (a.before && fps < a.before * 1.08) { a.done = true; onNoGain(); return; }
+    if (fps < 45) { a.before = fps; a.skip = 1; onSlow(); } else a.before = 0;
+  });
+  return null;
+}
 
 /**
  * Calm mode: only open water is on screen, behind page content. Nobody can
@@ -60,9 +92,10 @@ export default function SceneCanvas() {
   }, []);
   const native = Math.min(Math.max(window.devicePixelRatio || 1, 1), MAX_DPR[tier]);
   const calm = useCameraStore((s) => s.calm);
+  const [phoneScale, setPhoneScale] = useState(1);
   const dpr = SHOT_WIDTH
     ? SHOT_WIDTH / Math.max(1, view.w)
-    : Math.min(native, Math.sqrt(PIXEL_BUDGET[tier] / Math.max(1, view.w * view.h))) * (calm ? CALM_SCALE : 1);
+    : Math.min(native, Math.sqrt(PIXEL_BUDGET[tier] / Math.max(1, view.w * view.h))) * (calm ? CALM_SCALE : 1) * phoneScale;
   const { Scene, camera, cameraComponent: CameraComponent } = activeEnvironment;
   const debug = isDebug();
 
@@ -93,6 +126,12 @@ export default function SceneCanvas() {
           <CameraRig />
         )}
         {calm ? <CalmTicker /> : null}
+        {tier === 'low' && !calm ? (
+          <PhoneGovernor
+            onSlow={() => setPhoneScale((s) => Math.max(PHONE_MIN_SCALE, s * PHONE_STEP))}
+            onNoGain={() => setPhoneScale((s) => Math.min(1, s / PHONE_STEP))}
+          />
+        ) : null}
         {debug ? <PerfProbe /> : null}
       </Suspense>
     </Canvas>

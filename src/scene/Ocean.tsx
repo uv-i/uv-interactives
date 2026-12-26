@@ -18,6 +18,10 @@ const LOOK_TMP = new Vector3();
 // ponytail: 1024×1024 world-space top-down terrain map, every 8th frame
 const DEPTH_SIZE = 1024;
 const PREPASS_EVERY = 8;
+// phones: the foam map only changes while the islands rise, so 2 redraws a
+// second at a quarter of the pixels is plenty
+const LITE_PREPASS_EVERY = 30;
+const LITE_DEPTH_SIZE = 512;
 
 // Encodes world-space Y into red channel for the shore-foam pass.
 // Prepass uses an overhead ortho camera — world-anchored, not screen-space.
@@ -189,15 +193,21 @@ void main(){
     // (the two short trains fade with distance)
 ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f(dy)}), ${f(st)}, ${f(wl)}, ${f(sp)}, ${wl < 8 ? 'fine' : '1.0'}, hp, gr);`).join('\n')}
     // the shoreline rings, same as the vertex shader moves the surface by
+#ifndef LITE
     vec4 ring = shoreRing(vPos.xz);
     hp = hp * (1.0 - 0.55 * ring.x) + 0.3 * ring.x * sin(ring.y);
     gr = gr * (1.0 - 0.55 * ring.x) + vec2(ring.z, -ring.w) * (0.375 * ring.x * cos(ring.y));
+#endif
     hn = hp / 0.46;
     gr *= 1.0 + uStorm * ${STORM_WAVE_GAIN.toFixed(2)};
     // Wind ripples: three short, crossing trains that only tilt the surface.
     // why: with nothing smaller than the 5-14 unit swell the water shades as
     // long smooth folds — cloth, not sea. Their phase is jittered by noise so
     // they never form a grid, and they fade out where a pixel is wider than a ripple.
+    // LITE (phones): no shoreline rings or wind ripples in the shading. The far
+    // phone camera already faded the ripples out by size, and each train costs
+    // every sea pixel a sine and a cosine.
+#ifndef LITE
     float rip = 1.0 - smoothstep(60.0, 240.0, length(cameraPosition - vPos));
     // ...and by size on screen: px is how much water one pixel covers. From the
     // far phone camera a ripple is only ~10 pixels long, and three regular
@@ -224,6 +234,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
       waveTrain(pn, vec2( 0.3,-1.0 ), 0.14, 0.7, 3.4, near, hr, gr);
     }
     }
+#endif
     nw = normalize(vec3(-gr.x, 1.0, gr.y));
   }
   float tone = mix(h, 0.34 + hn * 0.18 + (fn - 0.5) * 0.2, uStorm);
@@ -254,11 +265,13 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     float sh = 0.0;
     // why 6 and squared distances: 12 with a square root each cost 5 fps at
     // 1920x1080 on integrated graphics (measured).
+#ifndef LITE
     for (int i = 0; i < 6; i++) {
       vec2 dv = vPos.xz - uShade[i].xy;
       vec2 o = vec2(dot(dv, uShadeDir) / 2.3, dot(dv, vec2(-uShadeDir.y, uShadeDir.x)));
       sh = max(sh, 1.0 - smoothstep(0.1, 1.0, dot(o, o) / (uShade[i].z * uShade[i].z)));
     }
+#endif
     sh *= (1.0 - uStorm) * (1.0 - uCalm);
     col *= 1.0 - 0.3 * sh;
     col += uSunColor * glit * (1.0 - uStorm) * (1.0 - uCalm) * (1.0 - 0.8 * sh);
@@ -331,8 +344,12 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   float near = 0.0;
   if (uCalm < 0.99) near = landAt(fuv + vec2( reach, 0.0)) + landAt(fuv + vec2(-reach, 0.0))
              + landAt(fuv + vec2(0.0,  reach)) + landAt(fuv + vec2(0.0, -reach))
+#ifndef LITE
              + landAt(fuv + vec2( d,  d)) + landAt(fuv + vec2(-d,  d))
              + landAt(fuv + vec2( d, -d)) + landAt(fuv + vec2(-d, -d));
+#else
+             ; near *= 2.0;   // four samples stand in for eight
+#endif
   // not on water that is washing over ground well clear of the sea
   float proximity = 0.0;
   if (near > 0.0) proximity = smoothstep(0.0, 4.5, near) * (1.0 - step(0.4, groundY(fuv)));
@@ -389,7 +406,10 @@ export function Ocean({
   fogFar = 250,
   shade,
   shadeDir = [1, 0] as [number, number],
+  lite = false,
 }: {
+  /** phones: cheaper water shading and a smaller, rarer foam map */
+  lite?: boolean;
   /** up to 6 soft shadows on the water: [x, z, radius] (dawn clouds) */
   shade?: [number, number, number][];
   /** unit direction on the water the shadows stretch along */
@@ -411,7 +431,7 @@ export function Ocean({
   const frameRef = useRef(0);
 
   const { worldYTarget, worldYMat, prepassCam } = useMemo(() => {
-    const t = new WebGLRenderTarget(DEPTH_SIZE, DEPTH_SIZE);
+    const t = new WebGLRenderTarget(lite ? LITE_DEPTH_SIZE : DEPTH_SIZE, lite ? LITE_DEPTH_SIZE : DEPTH_SIZE);
     const m = new ShaderMaterial({
       vertexShader: worldYVertex,
       fragmentShader: worldYFragment,
@@ -424,7 +444,7 @@ export function Ocean({
     c.layers.disableAll();
     c.layers.enable(0); // ponytail: only see default-layer terrain; beam is on layer 2
     return { worldYTarget: t, worldYMat: m, prepassCam: c };
-  }, [size]);
+  }, [size, lite]);
 
   // Rows and columns packed tight round the islands — see oceanWarp.
   const geometry = useMemo(() => {
@@ -440,6 +460,7 @@ export function Ocean({
       new ShaderMaterial({
         vertexShader: vertex,
         fragmentShader: fragment,
+        defines: lite ? { LITE: '' } : {},
         uniforms: {
           uTime:       { value: 0 },
           uReveal:     { value: 0 },
@@ -475,7 +496,7 @@ export function Ocean({
       fogNear,
       fogFar,
     }),
-    [deep, shallow, sunColor, sunDir, fogColor, fogNear, fogFar],
+    [deep, shallow, sunColor, sunDir, fogColor, fogNear, fogFar, lite],
   );
 
   useFrame(({ gl, scene, camera }, dt) => {
@@ -485,7 +506,7 @@ export function Ocean({
       : 1;
     // World-Y prepass: render scene from above with ortho cam into color RT
     // (skipped on open water: no shore in frame, so no foam map is needed)
-    if (frameRef.current % PREPASS_EVERY === 0 && meshRef.current && openWater.amount < 0.99) {
+    if (frameRef.current % (lite ? LITE_PREPASS_EVERY : PREPASS_EVERY) === 0 && meshRef.current && openWater.amount < 0.99) {
       meshRef.current.visible = false;
       scene.overrideMaterial = worldYMat;
       gl.setRenderTarget(worldYTarget);

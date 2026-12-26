@@ -1288,3 +1288,26 @@ for BODY text rejected (readability/credibility) → hand accents only.
   GOTCHA: find the WebGL canvas with `canvas[data-engine]`. Probing with
   `getContext('2d')` on a canvas three has not claimed yet gives it a 2D context and the
   scene then fails to start ("existing context of a different type").
+
+## Session — Phone performance + phone rain (2026-12-26, branch `storm-hero`)
+- **Report:** "performance in my mobile is very low" and the phone rain "look like parallel
+  lines". Could NOT be measured: no real phone here, and the emulated phone on this laptop
+  ran 60 fps before and after. Everything below is cost removed by reasoning, not by numbers.
+- **Ocean `lite` prop (low tier):** compiles the fragment shader with `#define LITE`: no
+  per-pixel shoreline rings, no wind ripples, no cloud-shadow loop, 4 shore-foam samples
+  instead of 8. Foam map 512px, redrawn every 30 frames (`LITE_PREPASS_EVERY`).
+  RULE: a new per-pixel ocean feature goes inside `#ifndef LITE` unless phones need it.
+- **Phone rain is the 3D `Rain` now** (380 lines, one draw call). The CSS `.storm-rain`
+  overlay is no longer laid over the canvas: it was one tile of five streaks repeated (the
+  "parallel lines") and a second full-screen layer to blend each frame. `.storm-rain` is
+  still used by `MobileBackdrop` (no WebGL / reduced motion).
+- **`SceneCanvas.tsx`:** low tier `MAX_DPR` 1 (was 1.25), budget 0.6 MP. `PhoneGovernor`
+  measures fps every 2 s on the low tier; under 45 it renders 18% fewer pixels across, floor
+  `PHONE_MIN_SCALE` 0.7. If a step gains under 8% fps the limit is not pixels (battery saver's
+  30 fps cap, background tab): the step is undone and it stops for good.
+  GOTCHA: with the Browser pane hidden the page is throttled to 30 fps and the governor
+  steps down; show the pane before judging phone resolution.
+- **Nav bar has no backdrop blur on phones** (`@media (max-width: 768px) and (pointer: coarse)`
+  at the end of globals.css): blurring over a moving WebGL canvas is re-done every frame.
+- Not done, next levers if a real phone is still slow: drop the 5 point lights on low tier,
+  cap the low tier at 30 fps, or fall back to `MobileBackdrop` when the governor hits its floor.

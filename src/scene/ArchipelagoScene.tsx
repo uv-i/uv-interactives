@@ -325,6 +325,7 @@ export function ArchipelagoScene() {
 
       <Ocean
         segments={segments}
+        lite={tier === 'low'}
         sunDir={bodyDir}
         discElevation={discElev}
         deep={g.ocean.deep}
