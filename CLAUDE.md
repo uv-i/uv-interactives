@@ -996,3 +996,16 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Pale band under the nav bar at dusk (wide screens):** not a DOM overlay. The far sea and
   low sky both fade to the dusk fog colour, which was lighter (#1c2747) than the water in
   front of it. Dusk fog is now `#111a35`. RULE: keep dusk `fog.color` close to `ocean.deep`.
+
+## Session — Sun/moon placed from the camera's horizon, moon reflection reworked (2026-12-26, branch `storm-hero`)
+- **`discElevation(camY, w, h)` in `archipelago/layout.ts`** replaces `discDir`. The disc is
+  now a camera-relative sky object: its height is an angle above the sea's far edge as that
+  camera sees it (+ lower on tall screens, to clear the hero buttons). `SkyDome` and `Ocean`
+  both take it as a `discElevation` prop. `grade.ts` `bodyDir` y no longer sets the disc's
+  height on screen (it still sets the light direction).
+- Dusk `bodyDir` x 40 -> 62: moon sits right of the centred headline.
+- **Moon reflection (`moonPath`, Ocean.tsx):** gaussian band around the moon's bearing,
+  narrow far / wide near, glints only on wave faces tilted toward the viewer, cut off above
+  the moon's lower edge (`uMoonFoot`). Earlier attempts — mirror highlight (invisible) and a
+  flat lit wedge (read as a pale rectangle) — are noted in the shader comment.
+- Known: on 768x1024 at dawn the sun sits partly behind the quote line and left button.

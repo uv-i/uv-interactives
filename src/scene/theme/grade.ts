@@ -62,7 +62,9 @@ export const THEME_GRADE: Record<Exclude<ThemeName, 'auto'>, Grade> = {
   dusk: {
     skyTop: '#060a18',
     skyBottom: '#222e52',
-    bodyDir: [40, 7, -100],      // moon, low over the sea so its reflection reads
+    // moon: to the right, clear of the centred headline. Its height on screen
+    // comes from discElevation (layout.ts), not from y here.
+    bodyDir: [62, 7, -100],
     bodyColor: '#aeb9dc',
     bodyGlow: '#4a5a8c',
     bodySize: 9,

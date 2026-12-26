@@ -22,7 +22,7 @@ import { useReveal } from '@/scene/reveal/revealStore';
 import { useTheme } from '@/scene/theme/themeStore';
 import { THEME_GRADE } from '@/scene/theme/grade';
 import { SkyDome } from '@/scene/theme/SkyDome';
-import { ARCH_MODELS, ARCH_STAGE, discDir, fitBodyDir, fogPush } from '@/scene/archipelago/layout';
+import { ARCH_MODELS, ARCH_STAGE, discElevation, fitBodyDir, fogPush } from '@/scene/archipelago/layout';
 import { mergeByMaterial, cheapenMaterials } from '@/scene/archipelago/merge';
 import { LighthouseBeam } from '@/scene/LighthouseBeam';
 import { BoatBuoyancy } from '@/scene/BoatBuoyancy2';
@@ -215,7 +215,7 @@ export function ArchipelagoScene() {
   const push = fogPush(size.width, size.height);
   // same fitted sun/moon direction as the SkyDome, so reflections sit under the disc
   const bodyDir = useMemo(() => fitBodyDir(g.bodyDir, size.width, size.height), [g, size.width, size.height]);
-  const disc = useMemo(() => discDir(g.bodyDir, size.width, size.height), [g, size.width, size.height]);
+  const discElev = useMemo(() => (camY: number) => discElevation(camY, size.width, size.height), [size.width, size.height]);
   const segments = oceanSegments(tier);
   const boatsReady = useReveal((s) => s.stage >= ARCH_STAGE.BOATS);
 
@@ -243,7 +243,7 @@ export function ArchipelagoScene() {
 
   return (
     <>
-      <SkyDome bodyDir={disc} />
+      <SkyDome bodyDir={bodyDir} discElevation={discElev} />
       <GradedAtmosphere fogPush={push} />
 
       <Reveal3D stage={ARCH_STAGE.ISLANDS} mode="rise" rise={9}>
@@ -271,6 +271,7 @@ export function ArchipelagoScene() {
       <Ocean
         segments={segments}
         sunDir={bodyDir}
+        discElevation={discElev}
         deep={g.ocean.deep}
         shallow={g.ocean.shallow}
         sunColor={g.ocean.sun}

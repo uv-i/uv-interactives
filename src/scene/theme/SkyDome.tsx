@@ -19,10 +19,19 @@ import { storm } from '@/scene/storm/stormState';
 
 const DOME_R = 460;
 const BODY_DIST = 400;
+const TMP = new Vector3();
 const LERP = 1.8;
 
 /** Vertical gradient sky + sun/moon disc + stars, all crossfading by theme. */
-export function SkyDome({ bodyDir }: { bodyDir?: [number, number, number] }) {
+export function SkyDome({
+  bodyDir,
+  discElevation,
+}: {
+  /** compass direction of the sun/moon (defaults to the grade's) */
+  bodyDir?: [number, number, number];
+  /** if given: angle of the disc above the camera's eye level, for that camera height */
+  discElevation?: (camY: number) => number;
+}) {
   const theme = useTheme((s) => s.resolved);
 
   const domeMat = useMemo(
@@ -154,9 +163,10 @@ export function SkyDome({ bodyDir }: { bodyDir?: [number, number, number] }) {
   }, [theme, bodyDir]);
 
   const body = useRef<Group>(null);
+  const discAt = useRef(new Vector3(0, 0, -1));   // current unit direction camera -> disc
   const stars = useRef<Points>(null);
 
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const k = Math.min(1, dt * LERP);
     domeMat.uniforms.uStorm.value = storm.amount;
     domeMat.uniforms.uFlash.value = storm.flash;
@@ -169,8 +179,19 @@ export function SkyDome({ bodyDir }: { bodyDir?: [number, number, number] }) {
     (domeMat.uniforms.uSunDir.value as Vector3).copy(t.dir).normalize();
 
     if (body.current) {
-      body.current.position.lerp(t.dir, k);
-      body.current.lookAt(0, 0, 0);
+      if (discElevation) {
+        // a real sky object: placed from the camera, so it keeps its height
+        // above the sea however high the camera sits
+        const e = discElevation(camera.position.y);
+        TMP.set(t.dir.x, 0, t.dir.z).normalize().multiplyScalar(Math.cos(e));
+        TMP.y = Math.sin(e);
+        discAt.current.lerp(TMP, k);
+        body.current.position.copy(discAt.current).multiplyScalar(BODY_DIST).add(camera.position);
+        body.current.lookAt(camera.position);
+      } else {
+        body.current.position.lerp(t.dir, k);
+        body.current.lookAt(0, 0, 0);
+      }
       body.current.scale.x += (t.size - body.current.scale.x) * k;
       body.current.scale.y = body.current.scale.x;
     }

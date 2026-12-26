@@ -130,6 +130,7 @@ uniform vec3 uDeep;
 uniform vec3 uShallow;
 uniform vec3 uSunColor;
 uniform vec3 uSunDir;
+uniform float uMoonFoot;
 uniform vec3 uFogColor;
 uniform float uFogNear;
 uniform float uFogFar;
@@ -236,18 +237,26 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
     // as scattered glints on the ripples instead of one broad satin sheen
     float sheen = pow(max(dot(reflect(-L, nw), V), 0.0), 60.0);
     col += uSunColor * sheen * 0.4 * uStorm;
-    // The moon's reflection: a wedge of water under the moon, lit only on the
-    // wave faces that tilt toward the viewer, so it breaks into moving streaks.
-    // why not a true mirror highlight (tried): the moon is ~4 degrees up, so its
-    // mirror point is ~700 units out, past the fog, and the steep storm waves
-    // scatter a stand-in highlight into nothing. This is drawn directly instead.
+    // The moon's reflection: a path of glints on the water under the moon.
+    // Narrow at the horizon, wider toward the viewer, soft-edged, and made of
+    // separate sparkles on the wave faces that tilt toward the viewer.
+    // why not a true mirror highlight (tried twice): the moon is a few degrees
+    // up, so its mirror point is ~700 units out, past the fog, and the steep
+    // storm waves scatter a stand-in highlight into nothing.
+    // why not a flat lit wedge (tried): it read as a pale rectangle laid on the sea.
     vec2 toMoon = normalize(L.xz);
     vec2 look = vPos.xz - cameraPosition.xz;
-    float az = dot(normalize(look), toMoon);
-    float wedge = smoothstep(0.990, 1.0, az);              // about 8 degrees to each side
-    wedge *= wedge;                                        // soft sides, bright core
-    float facing = smoothstep(0.03, 0.4, dot(nw.xz, -toMoon));
-    moonPath = wedge * (0.1 + 0.9 * facing) * smoothstep(25.0, 110.0, length(look)) * 0.6 * uStorm;
+    float ld = length(look);
+    vec2 lookN = look / ld;
+    float side = lookN.x * toMoon.y - lookN.y * toMoon.x;       // sine of the angle off the moon's bearing
+    float halfW = mix(0.085, 0.03, smoothstep(60.0, 420.0, ld)) * (0.75 + 0.5 * fn);
+    float band = exp(-side * side / (halfW * halfW)) * step(0.0, dot(lookN, toMoon));
+    float facing = dot(nw.xz, -toMoon);
+    float glint = smoothstep(0.06, 0.34, facing);
+    glint *= glint;
+    // nothing above the moon's lower edge: the far sea there is all fog
+    float below = smoothstep(uMoonFoot, uMoonFoot - 0.035, -V.y);
+    moonPath = band * (0.1 + 1.6 * glint) * smoothstep(25.0, 110.0, ld) * below * 0.75 * uStorm;
   }
 
   // Wave-crest foam: on the tops of the per-pixel waves in the storm, on the
@@ -297,7 +306,7 @@ ${WAVE_TRAINS.map(([dx, dy, st, wl, sp]) => `    waveTrain(p, vec2(${f(dx)}, ${f
   float fogT = clamp(distFog + horizonFog * (1.0 - distFog), 0.0, 1.0);
   col = mix(col, uFogColor, fogT);
   // added after the fog so the column still shows on the far water (a fifth strength there)
-  col += uSunColor * moonPath * (1.0 - fogT * 0.8);
+  col += uSunColor * moonPath * (1.0 - fogT * 0.6);
 
   gl_FragColor = vec4(col, 1.0);
   // Convert to the output colour space. Without this the colours were only right
@@ -311,6 +320,7 @@ export function Ocean({
   size = OCEAN_SIZE,
   segments = 150,
   sunDir = [40, 16, 20] as [number, number, number],
+  discElevation,
   deep = '#0c3d54',
   shallow = '#2f86a6',
   sunColor = '#ffe7b3',
@@ -321,6 +331,8 @@ export function Ocean({
   size?: number;
   segments?: number;
   sunDir?: [number, number, number];
+  /** angle of the sun/moon disc above eye level for a camera height; trims the moon reflection */
+  discElevation?: (camY: number) => number;
   deep?: string;
   shallow?: string;
   sunColor?: string;
@@ -375,6 +387,7 @@ export function Ocean({
           tWorldY:     { value: null },
           uSize:       { value: size },
           uStorm:      { value: 0 },
+          uMoonFoot:   { value: 1 },
           uFlash:      { value: 0 },
         },
       }),
@@ -395,7 +408,9 @@ export function Ocean({
     [deep, shallow, sunColor, sunDir, fogColor, fogNear, fogFar],
   );
 
-  useFrame(({ gl, scene }, dt) => {
+  useFrame(({ gl, scene, camera }, dt) => {
+    // sine of the angle of the moon's lower edge (disc radius ~0.045 rad)
+    material.uniforms.uMoonFoot.value = discElevation ? Math.sin(discElevation(camera.position.y) - 0.045) : 1;
     // World-Y prepass: render scene from above with ortho cam into color RT
     if (frameRef.current % PREPASS_EVERY === 0 && meshRef.current) {
       meshRef.current.visible = false;

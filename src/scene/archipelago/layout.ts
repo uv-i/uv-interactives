@@ -101,22 +101,21 @@ export function fitBodyDir(
   return [(fx * Math.cos(c) - fz * Math.sin(c)) * len, dir[1], (fx * Math.sin(c) + fz * Math.cos(c)) * len];
 }
 
+/** Distance from the islands to the far edge of the sea (OCEAN_SIZE / 2). */
+const SEA_EDGE = 750;
+
 /**
- * Where to DRAW the sun/moon disc: the fitted direction, lowered on tall
- * screens. why: a phone's camera sits twice as high and looks further down, so
- * the disc landed behind the headline buttons; ~6 degrees lower puts it in the
- * gap between the buttons and the sea. Lighting and reflections keep using
- * fitBodyDir (a light below the horizon would kill the sun glitter).
+ * How high to DRAW the sun/moon disc, as an angle above the camera's eye level
+ * (radians, negative = below). It is measured from the sea's far edge as that
+ * camera sees it, so the disc sits just above the water at every camera height.
+ * why: a fixed world position (before) put it half under the waterline for high
+ * cameras and behind the headline for others.
+ * Tall screens get it lower still: there the far sea is all fog and the disc
+ * would otherwise land behind the hero buttons.
  */
-export function discDir(
-  dir: [number, number, number],
-  width: number,
-  height: number,
-): [number, number, number] {
-  const d = fitBodyDir(dir, width, height);
-  if (!width || !height) return d;
-  const tall = Math.min(1, Math.max(0, (1 - width / height) / 0.54));   // 0 at square, 1 at 9:19.5
-  return [d[0], d[1] - Math.hypot(d[0], d[2]) * Math.tan(0.101) * tall, d[2]];
+export function discElevation(camY: number, width: number, height: number): number {
+  const tall = width && height ? Math.min(1, Math.max(0, (1 - width / height) / 0.54)) : 0;
+  return -Math.atan(camY / SEA_EDGE) + 0.062 - 0.13 * tall;
 }
 
 const ARCH_FOV = 52;
