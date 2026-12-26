@@ -27,7 +27,11 @@ const variants = {
     transition: d ? SLIDE : { duration: 0.5, ease: [0.16, 1, 0.3, 1] as const },
   }),
   exit: (d: Drift) => (d
-    ? { x: `${d * -100}%`, transition: SLIDE }
+    // The outgoing page leaves 30 ms late. why: the incoming page starts a frame
+    // or so after it (it has to mount first), which opened a strip of sea
+    // between the two, up to ~45px wide at full speed. Late, the two overlap by
+    // that much instead, and an overlap of two same-coloured panels does not show.
+    ? { x: `${d * -100}%`, transition: { ...SLIDE, delay: 0.03 } }
     : { opacity: 0, y: -6, transition: { duration: 0.15 } }),
 };
 

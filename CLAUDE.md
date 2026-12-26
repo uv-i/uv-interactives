@@ -1256,3 +1256,9 @@ for BODY text rejected (readability/credibility) → hand accents only.
   The strike on a page cut still shows because the water has not taken over yet.
 - Seen frame by frame at 1366x768: dawn Games -> Contact, dusk Contact -> Dev Lab.
   The lightning mute was NOT watched (one line; needs a minute of looking at dusk content).
+- **Strip of sea between the sliding pages (same day):** the incoming page starts about a
+  frame after the outgoing one (it has to mount), so at full speed a gap up to ~45px opened
+  (measured: gap grew with speed). The outgoing page now leaves 30 ms late
+  (`delay: 0.03` in the exit variant), so they overlap instead. Measured after: widest gap
+  0px over six switches at 1366x768. If the slide gets faster or a page gets heavier to
+  mount, re-measure (sample `main > div` rects on a 4 ms interval during a switch).
