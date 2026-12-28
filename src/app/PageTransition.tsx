@@ -58,7 +58,8 @@ export function PageTransition({ children }: { children: ReactNode }) {
   }
   const drift = last.current.drift;
 
-  if (reduce || isBare(pathname)) return <>{children}</>;
+  // why `moved`: the server cannot know about reduced motion, so the first page must be wrapped either way or React throws it away and redraws it.
+  if (isBare(pathname) || (reduce && moved.current)) return <>{children}</>;
 
   return (
     <AnimatePresence mode="popLayout" initial={moved.current} custom={drift}>
