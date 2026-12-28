@@ -15,3 +15,20 @@ export interface DiveState {
 }
 export const ALL_ON: Record<Layer, boolean> = { physics: true, art: true, light: true, sound: true, juice: true };
 export const useDive = create<DiveState>(() => ({ mode: 'hero', count: 0, ended: false, pearls: 0, toggles: ALL_ON, muted: false, looking: false }));
+
+/** What a returning visitor gets back. Position, pearls and the reef's seed are not kept: only how many lights, and whether they ever finished. */
+export interface Saved { mode: 'sail' | 'scroll'; count: number; done: boolean }
+const KEY = 'uvi-dive', NEW: Saved = { mode: 'sail', count: 0, done: false };
+export function readDive(): Saved {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    return { mode: v?.mode === 'scroll' ? 'scroll' : 'sail', count: Number.isInteger(v?.count) && v.count > 0 && v.count < 6 ? v.count : 0, done: v?.done === true };
+  } catch { return NEW; }   // storage blocked or unreadable: treat them as new
+}
+export function saveDive() {
+  return useDive.subscribe((s, was) => {
+    if (s.mode === 'hero' || (s.count === was.count && s.mode === was.mode && s.ended === was.ended)) return;
+    // The sixth light only counts once the ending has come: leaving in between gives it back.
+    try { localStorage.setItem(KEY, JSON.stringify({ mode: s.mode, count: s.ended ? 0 : Math.min(s.count, 5), done: s.ended || readDive().done })); } catch { /* nothing is kept, the dive still works */ }
+  });
+}

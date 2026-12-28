@@ -218,7 +218,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   /** A short buzz on phones that can (Android; iPhones ignore it). Bumps wait their turn, or scraping along a wall never stops buzzing. */
   const still3 = matchMedia('(prefers-reduced-motion: reduce)'); let buzzed = 0;
   function buzz(ms: number | number[], bump = false) {
-    if (still3.matches || (bump && performance.now() - buzzed < 250)) return;
+    if (still3.matches || navigator.userActivation?.hasBeenActive === false || (bump && performance.now() - buzzed < 250)) return;
     buzzed = performance.now(); navigator.vibrate?.(ms);
   }
   function reach(i: number) {
@@ -624,12 +624,15 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   tick(0.016); gl.render(scene, cam); await step();   // the first real frame is drawn behind the loader
   raf = requestAnimationFrame((n) => { last = n; loop(n); });
 
-  function begin(mode: 'sail' | 'scroll') {
-    sound.unlock(); s = S.newSub(); prev = { x: s.x, y: s.y }; crates = S.newCrates(); got = []; shipT = -1; scrollP = scrollGoal = scrollVel = 0; still = steered = 0; orb3.yaw = orb3.yawTo = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.vyaw = 0; cx = s.x; cy = s.y; faceT = -1; yaw = HERO.yaw; blur();
-    set({ mode, count: 0, ended: false, pearls: 0, toggles: ALL_ON });
+  /** `from`: lights already found on an earlier visit. The dive picks up where the last of them was. */
+  function begin(mode: 'sail' | 'scroll', from = 0) {
+    sound.unlock(); s = S.newSub(from ? S.PICKUPS[from - 1] : undefined); prev = { x: s.x, y: s.y }; crates = S.newCrates(); got = []; shipT = -1; scrollP = scrollGoal = from ? S.MARKS[from - 1] + 0.02 : 0; scrollVel = 0; still = steered = 0; orb3.yaw = orb3.yawTo = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.vyaw = 0; cx = s.x; cy = s.y; faceT = -1; yaw = HERO.yaw; blur();
+    set({ mode, count: from, ended: false, pearls: 0, toggles: ALL_ON });
   }
   return {
     begin,
+    /** Straight to the ending, for someone who has been there before. */
+    end() { sound.unlock(); set({ mode: 'sail', count: 6, ended: true, toggles: ALL_ON }); },
     /** Swap how you travel without losing progress. */
     swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
     home() { set({ mode: 'hero', count: 0, ended: false }); },

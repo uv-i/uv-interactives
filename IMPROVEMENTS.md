@@ -50,7 +50,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] Sounds for buttons and menus
 
 **UX and accessibility**
-- [ ] Returning visitors can continue, or skip to the ending
+- [x] Returning visitors can continue, or skip to the ending (2026-12-28)
 - [ ] Full keyboard and screen reader test (owner: after the other improvements)
 
 ## Not doing

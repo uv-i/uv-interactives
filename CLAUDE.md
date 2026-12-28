@@ -1484,3 +1484,5 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Order of the lights (owner, 2026-12-28): physics, art, SOUND, LIGHT, juice, ship it.** Replaces "light, sound" everywhere above. Sound comes first so the
   whale is heard in the dark. `LAYERS` in sim.ts is the one order; engine.ts asks by name (`on('light')`). A new order also means `STOPS` (copy.ts), `WORDS`
   (words.ts, one carved stone per light) and the texts in leo-prompt.ts, GamesView and PathView. Do not put art first: the grey world is the lesson.
+- **Returning visitors** (`readDive` / `saveDive` in store.ts, localStorage `uvi-dive`): lights found, sail or scroll, and whether they ever finished. The poster then
+  offers Continue / Start over, or Dive again / Skip to the ending. The sixth light is saved only at the ending. `funnel.ts` does not re-count the lights they already had.

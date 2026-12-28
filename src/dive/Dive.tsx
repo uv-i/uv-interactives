@@ -10,7 +10,7 @@ import { Loader } from './Loader';
 import type { DiveApi } from './engine';
 import { LAYERS } from './sim';
 import { recordDive } from './funnel';
-import { useDive } from './store';
+import { readDive, saveDive, useDive, type Saved } from './store';
 import css from './dive.module.css';
 
 /** The arcade is opened from the ending, and `?end` brings the player back to it. */
@@ -25,12 +25,14 @@ export function Dive() {
   const [menu, setMenu] = useState(false);
   const [read, setRead] = useState<number | null>(null);   // an earlier layer reopened from the list
   const [touch, setTouch] = useState(false);
+  const [saved, setSaved] = useState<Saved | null>(null);   // read after mount: the server cannot know it
   const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLDivElement>(null), play = useRef<HTMLAnchorElement>(null), coach = useRef<HTMLDivElement>(null), tether = useRef<HTMLDivElement>(null), needle = useRef<SVGPathElement>(null), metres = useRef<HTMLElement>(null);
-  const api = useRef<DiveApi | null>(null), queued = useRef<'sail' | 'scroll' | null>(null);
+  const api = useRef<DiveApi | null>(null), queued = useRef<((a: DiveApi) => void) | null>(null);
 
   useEffect(() => {
     const q = detectQuality(); let gone = false;
     setTouch(window.matchMedia('(pointer: coarse)').matches);
+    setSaved(readDive());
     const asked = Math.floor(Number(new URLSearchParams(location.search).get('sea')));
     const seed = asked >= 1 && asked <= 9999 ? asked : 1 + Math.floor(Math.random() * 9999);
     const back = new URLSearchParams(location.search).has('end');
@@ -44,15 +46,18 @@ export function Dive() {
       if (process.env.NODE_ENV === 'development' || location.search.includes('debug')) (window as unknown as { dive: DiveApi }).dive = api.current;
       setBoot('ready');
       if (back) made.mute(false);   // wakes the sound: this visitor has already pressed something
-      if (queued.current) made.begin(queued.current);
+      queued.current?.(made);
     }).catch((err) => { console.error(err); if (!gone) setBoot('flat'); });
     return () => { gone = true; api.current?.dispose(); api.current = null; };
   }, []);
 
   useEffect(() => setRead(null), [count, mode]);
   useEffect(recordDive, []);
+  useEffect(saveDive, []);
 
-  const begin = (m: 'sail' | 'scroll') => { setMenu(false); if (location.search.includes('end')) history.replaceState(null, '', '/'); if (api.current) api.current.begin(m); else queued.current = m; };
+  const run = (go: (a: DiveApi) => void) => { setMenu(false); if (api.current) go(api.current); else queued.current = go; };   // pressed before it is built: runs when it is
+  const begin = (m: 'sail' | 'scroll', from = 0) => { if (location.search.includes('end')) history.replaceState(null, '', '/'); run((a) => a.begin(m, from)); };
+  const found = saved?.count ?? 0, done = saved?.done ?? false;
   const diving = mode !== 'hero' && !ended, shown = read ?? count - 1, stop = shown >= 0 ? STOPS[shown] : null, next = STOPS[count];
 
   // Leaves the ending behind in the history, so the phone's own back button returns to it too.
@@ -89,11 +94,15 @@ export function Dive() {
         {mode === 'hero' ? (
           <section className={css.hero}>
             <h1>Bring the <br />light back</h1>
-            <p className={css.long}>The old lighthouse has gone dark. Dive for six lights, and watch each one bring a game to life.</p>
-            <p className={css.short}>Dive for six lights. Bring a game to life.</p>
+            {found || done ? <p>Welcome back. {found ? `${found} of 6 lights found.` : 'Ready for another dive?'}</p> : <>
+              <p className={css.long}>The old lighthouse has gone dark. Dive for six lights, and watch each one bring a game to life.</p>
+              <p className={css.short}>Dive for six lights. Bring a game to life.</p>
+            </>}
             <div className={css.cta}>
-              <button type="button" className={`${css.btn} ${css.gold}`} onClick={() => begin('sail')}>Start the dive</button>
-              <button type="button" className={css.btn} onClick={() => begin('scroll')}>Scroll instead</button>
+              <button type="button" className={`${css.btn} ${css.gold}`} onClick={() => begin(found ? saved!.mode : 'sail', found)}>{found ? 'Continue the dive' : done ? 'Dive again' : 'Start the dive'}</button>
+              {done ? <button type="button" className={css.btn} onClick={() => run((a) => a.end())}>Skip to the ending</button>
+                : found ? <button type="button" className={css.btn} onClick={() => begin('sail')}>Start over</button>
+                  : <button type="button" className={css.btn} onClick={() => begin('scroll')}>Scroll instead</button>}
             </div>
           </section>
         ) : null}

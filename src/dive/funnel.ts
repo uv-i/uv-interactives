@@ -18,7 +18,9 @@ export function stages(mode: 'hero' | 'sail' | 'scroll', count: number, ended: b
 export function recordDive() {
   // Coming back from the arcade opens at the ending: those stages were counted on the way down.
   const at = useDive.getState(), sent = new Set(stages(at.mode, at.count, at.ended));
-  return useDive.subscribe((s) => {
+  return useDive.subscribe((s, was) => {
+    // Continuing or skipping to the ending: the lights before that were counted on an earlier visit, or never found.
+    if (was.mode === 'hero' && s.count) stages(s.mode, s.count, s.ended).forEach((x) => sent.add(x));
     for (const stage of stages(s.mode, s.count, s.ended)) {
       if (sent.has(stage)) continue;
       sent.add(stage); pageview({ route: `/dive/${stage}`, path: `/dive/${stage}` });
