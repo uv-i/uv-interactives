@@ -1,9 +1,9 @@
 /**
- * The two big animals: a humpback in the open water behind the sub (whale.ts decides what it does),
- * and a great white that patrols the reef. Both face +x and are bent by the shader (flex in shaders.ts): the spine
+ * The big animals: a humpback in the open water behind the sub (whale.ts decides what it does),
+ * a great white that patrols the reef, and a hammerhead circling the arcade machine on the sea floor. All face +x and are bent by the shader (flex in shaders.ts): the spine
  * follows the path they swim, with a wave running down to the tail.
  * why a humpback and not a blue whale: blue whales almost never breach, and the calls in
- * sound.ts already slide like a humpback's. why only two: more bodies and the sub stops leading.
+ * sound.ts already slide like a humpback's. why no more than these: more bodies and the sub stops leading.
  */
 import { BufferAttribute, BufferGeometry, Color, Vector3 } from 'three';
 import { Kit, type P3 } from './kit';
@@ -34,6 +34,15 @@ const skin = (k: Kit, loops: P3[][], paint: (i: number, j: number) => string) =>
   if (vol < 0) idx.reverse();   // mirrored fins come out inside-out otherwise
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(rgb), 3)); g.setIndex(idx); g.computeVertexNormals();
   k.add(g, 'ffffff', { ao: 0.1 });
+};
+type Along = (u: number) => number;
+/** One level blade across the body, tip to tip. Everything is a function of u: 0 in the middle, 1 at the tips. */
+const blade = (k: Kit, steps: number, span: number, lead: Along, trail: Along, thick: Along, y: Along, paint: (u: number, up: number, front: number) => string) => {
+  const R = 10, at = (i: number) => (i / steps) * 2 - 1, an = (j: number) => (j / R) * Math.PI * 2;
+  skin(k, Array.from({ length: steps + 1 }, (_, i) => {
+    const q = at(i), u = Math.abs(q), f = lead(u), b = trail(u), half = Math.max(0.002, (f - b) / 2);
+    return Array.from({ length: R }, (_, j): P3 => [(f + b) / 2 + half * Math.cos(an(j)), y(u) + thick(u) * Math.sin(an(j)), q * span]);
+  }), (i, j) => paint(Math.abs(at(i)), Math.sin(an(j)), Math.cos(an(j))));
 };
 const BELLY = 'f0eaff', GREY = '7f93c9';
 
@@ -77,11 +86,8 @@ export const buildWhale = () => whole((k) => {
   k.ball([0.05, 0.02, 0.03], HIDE, { at: [0.43, 0.145, 0], seg: 10 });   // blowhole guard
   k.ball([0.13, 0.03, 0.035], HIDE, { at: [-0.27, 0.172, 0], seg: 12 }).extrude([[0.07, 0], [0, 0.036], [-0.06, 0.062], [-0.045, 0.03], [-0.05, 0]], 0.012, HIDE, 0.006, { at: [-0.28, 0.182, 0] });
   // The fluke is one level blade from tip to tip: two separate paddles looked twisted from most angles.
-  const F = 40, R = 10;
-  skin(k, Array.from({ length: F + 1 }, (_, i) => {
-    const q = (i / F) * 2 - 1, u = Math.abs(q), lead = -0.7 - 0.27 * u ** 1.5, trail = -0.868 - 0.066 * Math.min(1, u / 0.22) ** 0.7 - 0.06 * u * u + 0.005 * Math.sin(u * 44) * (1 - u), half = Math.max(0.002, (lead - trail) / 2), t = 0.02 * (1 - u) ** 0.8 + 0.004;
-    return Array.from({ length: R }, (_, j): P3 => { const a = (j / R) * Math.PI * 2; return [(lead + trail) / 2 + half * Math.cos(a), 0.037 + 0.02 * u * u + t * Math.sin(a), q * 0.34]; });
-  }), (i, j) => { const a = (j / R) * Math.PI * 2, u = Math.abs((i / F) * 2 - 1); return Math.sin(a) < -0.5 && Math.abs(Math.cos(a)) < 0.7 && u > 0.12 && u < 0.85 ? BELLY : HIDE; });
+  blade(k, 40, 0.34, (u) => -0.7 - 0.27 * u ** 1.5, (u) => -0.868 - 0.066 * Math.min(1, u / 0.22) ** 0.7 - 0.06 * u * u + 0.005 * Math.sin(u * 44) * (1 - u),
+    (u) => 0.02 * (1 - u) ** 0.8 + 0.004, (u) => 0.037 + 0.02 * u * u, (u, up, front) => (up < -0.5 && Math.abs(front) < 0.7 && u > 0.12 && u < 0.85 ? BELLY : HIDE));
 });
 
 export const buildShark = () => whole((k) => {
@@ -94,5 +100,21 @@ export const buildShark = () => whole((k) => {
     k.ball([0.075, 0.014, 0.19], GREY, { at: [0.16, -0.07, s * 0.2], rot: [s * 0.35, s * -0.6, 0], seg: 10 });
     for (let i = 0; i < 3; i++) k.box([0.008, 0.075, 0.008], '5a6ba3', { at: [0.3 - i * 0.035, 0.01, s * (0.121 + i * 0.004)], r: 0.003 });
     k.tube([[0.585, -0.045, s * 0.03], [0.5, -0.062, s * 0.088], [0.42, -0.04, s * 0.112]], [0.004, 0.007, 0.004], PAL.dark, 5, { ao: 0 });   // a small smile: it is a toy
+  }
+});
+
+/** Low, slim, tall fin, and the head: one wide blade with an eye at each tip. */
+const TIDE = '5b70a6';
+export const buildHammerhead = () => whole((k) => {
+  loft(k, [[0.66, 0.0, 0.03], [0.56, 0.0, 0.07], [0.38, 0.01, 0.105], [0.12, 0.01, 0.125], [-0.18, 0.015, 0.09], [-0.48, 0.025, 0.035], [-0.62, 0.03, 0.018]], TIDE, 0.9);
+  loft(k, [[0.6, -0.025, 0.02], [0.4, -0.032, 0.075], [0.12, -0.035, 0.1], [-0.18, -0.01, 0.07], [-0.4, 0.01, 0.025]], BELLY, 0.92);
+  blade(k, 28, 0.27, (u) => 0.735 - 0.025 * Math.cos(u * 9) * (1 - u) - 0.1 * u * u, (u) => 0.57 - 0.03 * u, (u) => 0.036 * (1 - u * u) + 0.02, () => 0, (u, up) => (up < -0.3 ? BELLY : TIDE));
+  k.extrude([[-0.1, 0], [0.12, 0], [-0.02, 0.2], [-0.12, 0.31], [-0.11, 0.14]], 0.018, TIDE, 0.008, { at: [0.12, 0.11, 0] });
+  k.extrude([[0.05, 0], [-0.05, 0], [-0.07, 0.07]], 0.012, TIDE, 0.006, { at: [-0.36, 0.055, 0] });
+  k.extrude([[0.06, 0.02], [-0.12, 0.2], [-0.27, 0.31], [-0.17, 0.12], [-0.11, 0.0], [-0.13, -0.11], [0.03, -0.02]], 0.016, TIDE, 0.007, { at: [-0.56, 0.03, 0] });
+  for (const s of [-1, 1]) {
+    k.ball([0.034, 0.03, 0.022], 'ffffff', { at: [0.59, 0, s * 0.268], seg: 10, ao: 0 }).ball(0.017, PAL.dark, { at: [0.6, 0.003, s * 0.284], seg: 8, ao: 0 });
+    k.ball([0.065, 0.013, 0.16], TIDE, { at: [0.2, -0.06, s * 0.18], rot: [s * 0.3, s * -0.6, 0], seg: 10 });
+    for (let i = 0; i < 4; i++) k.box([0.007, 0.06, 0.008], '43548a', { at: [0.42 - i * 0.032, 0.005, s * (0.091 + i * 0.004)], r: 0.003 });
   }
 });

@@ -37,6 +37,8 @@ export const PICKUPS: V2[] = [
 ];
 /** The arcade machine the last light goes into, and the middle of its screen. */
 export const CABINET = { x: 1.72, z: 1.3, s: 0.95 };
+/** The hammerhead's round, guarding the machine. The reef stays low along it. */
+export const GUARD = { x: CABINET.x - 0.2, z: CABINET.z - 0.17, rx: 0.98, rz: 0.8, up: 0.46 };
 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));

@@ -3,7 +3,7 @@ import { Color, Matrix4, Vector3 } from 'three';
 import { fossils } from './fossils';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
-import { BOTTOM, CABINET, HALF, HOUSE, LIGHTHOUSE, PATH, PLANE_Z, toPath, ground, rng } from './sim';
+import { BOTTOM, CABINET, GUARD, HALF, HOUSE, LIGHTHOUSE, PATH, PLANE_Z, toPath, ground, rng } from './sim';
 
 const c1 = new Color(), c2 = new Color(), c3 = new Color();
 
@@ -146,7 +146,7 @@ function reef(k: Kit, rand: () => number) {
     const slope = Math.hypot(ground(x + 0.08, z) - ground(x - 0.08, z), ground(x, z + 0.08) - ground(x, z - 0.08)) / 0.16;
     if (y > -0.7 || slope > 0.75) continue;
     let s = range(0.5, 0.95) * (y < -2.4 ? 1.05 : 0.8);
-    const lane = Math.abs(z - PLANE_Z) < 0.42;      // the sub flies here: low growth only
+    const lane = Math.abs(z - PLANE_Z) < 0.42 || Math.abs(Math.hypot((x - GUARD.x) / GUARD.rx, (z - GUARD.z) / GUARD.rz) - 1) < 0.35;      // the sub or the hammerhead swims here: low growth only
     if (lane) s = range(0.36, 0.52);
     if (used.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + 0.24 * s) ** 2)) continue;
     used.push([x, z, 0.24 * s]); made++;

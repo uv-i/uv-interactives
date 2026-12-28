@@ -1405,6 +1405,8 @@ for BODY text rejected (readability/credibility) → hand accents only.
   on as the camera pulls out to the pink ending (`lit` in `engine.ts`). The Light switch on the ending puts it out again.
 - **The whale is strictly a humpback** (owner's photos, `buildWhale` in giants.ts): one skin from the `HUMPBACK` profile table; put
   details on it with `onWhale()`. The fluke is ONE blade tip to tip. No blue-whale or orca traits.
+- **Hammerhead** circles the arcade machine on the sea floor (`GUARD` in sim.ts is its round; `reef()` keeps growth low along it).
+  It must stay below the machine's screen. `blade()` in giants.ts makes any flat tip-to-tip part (fluke, hammer head).
 - **`uCalm`** (shaders.ts) cools and dims reef and rock on the poster only. `Kit.prop({ star: true })` (mode 2) opts a prop out.
 - **`giants.ts` + `whale.ts`:** humpback and great white. The whale picks breach / blow / look at random with uneven cruising between; add a
   move by adding marks to `MOVES`. Shapes face +x: a fin on the +z side needs a NEGATIVE yaw to sweep back (first version was reversed).

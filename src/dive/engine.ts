@@ -13,7 +13,7 @@ import { ALL_ON, useDive } from './store';
 import { U, waveAt, backMaterial, beamMaterial, bendMaterial, faceMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
 import { PAL } from './palette';
 import { EYE, LAMP_AT, SCREW_AT, SHOULDER, WRIST, buildArm, buildDrill, buildJaw, buildSub } from './submarine';
-import { buildShark, buildWhale } from './giants';
+import { buildHammerhead, buildShark, buildWhale } from './giants';
 import { createWhale } from './whale';
 import { LAMP, SCREEN, buildBoat, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
 
@@ -122,7 +122,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   const gulls = Array.from({ length: 8 }, (_, i) => ({ x: i % 2 ? 0 : S.LIGHTHOUSE.x, z: i % 2 ? -0.5 : S.LIGHTHOUSE.z, r: (i % 2 ? 0.6 : 0.85) + rand() * 0.5, y: (i % 2 ? 0.75 : 1.75) + rand() * 0.6, a: i * 1.7 + rand(), sp: (0.28 + rand() * 0.14) * (i % 3 ? 1 : -1), s: 0.42 + rand() * 0.14 }));
   /* the two giants: one mesh each, bent along the path it swims */
   const giant = (body: BufferGeometry) => { const m = keep(bendMaterial()); return { g: mesh(body, m), bend: m.uniforms.uBend.value as Vector4, beat: m.uniforms.uBeat }; };
-  const whale = giant(buildWhale()), shark = giant(buildShark());
+  const whale = giant(buildWhale()), shark = giant(buildShark()), hammer = giant(buildHammerhead());
   const moves = createWhale(); let whaleY = -1, spoutT = 0;
   const fwd = new Vector3(), upV = new Vector3(), sideV = new Vector3(), basis = new Matrix4();
   /** Nose along f, belly away from up. */
@@ -130,6 +130,8 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   /** On the poster it does as it likes in the open water behind the sub. During the dive it circles in the deep, never at an even pace. */
   const whaleAt = (time: number, z: number, out: Vector3) => { const m = moves.at(time), a = time * 0.3 + 0.7 * Math.sin(time * 0.13); out.set(lerp(m.x, 1.55 + 0.85 * Math.cos(a), z), lerp(m.y, -2.85 + 0.25 * Math.sin(time * 0.3) * Math.sin(time * 0.11 + 1), z), lerp(m.z, 0.25 + 0.8 * Math.sin(a), z)); return m; };
   const sharkAt = (time: number, out: Vector3) => { const a = time * 0.36 + 0.8 * Math.sin(time * 0.17) + 0.4 * Math.sin(time * 0.37); return out.set(-1.5 + 0.95 * Math.cos(a), -2.55 + 0.15 * Math.sin(time * 0.5), 1.25 + 0.36 * Math.sin(a)); };
+  /** Round and round the machine, close to the sand, now slower, now faster. */
+  const hammerAt = (time: number, out: Vector3) => { const a = 2 - time * 0.3 - 0.7 * Math.sin(time * 0.19), G = S.GUARD, r = 1 + 0.06 * Math.sin(time * 0.23), x = G.x + G.rx * r * Math.cos(a), z = G.z + G.rz * r * Math.sin(a); return out.set(x, S.ground(x, z) + G.up + 0.05 * Math.sin(time * 0.6), z); };
   const before = new Vector3(), after = new Vector3(), curl = new Vector3(), bank = new Vector3(), inv = new Quaternion();
   /** How sharply a path turns here, as an arrow toward the inside of the turn. Returns the speed. */
   const curve = (path: (time: number, out: Vector3) => unknown, time: number, here: Vector3) => {
@@ -445,8 +447,10 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
       whale.beat.value += dt * (1.5 + Math.min(sped, 2.4) * 1.5); whale.bend.z = 0.13 + 0.03 * Math.min(sped, 2);
       const wy = whale.g.position.y; if (z < 0.5 && (wy > 0) !== (whaleY > 0)) { const down = wy <= 0; splash(whale.g.position.x, whale.g.position.z, down ? 64 : 26, down ? 2.9 : 1.8); if (down) sound.splash(1); } whaleY = wy;
       if (m.spout && z < 0.5) { if (spoutT <= 0) sound.splash(0.3); spoutT = 0.2; sideV.set(0.42, 0.2, 0).applyQuaternion(whale.g.quaternion).add(wp); for (let k = 0; k < 2; k++) { const i = NB + NP + NS + (nd = (nd + 1) % ND); pp.set([sideV.x, Math.max(0.05, sideV.y), sideV.z], i * 3); vel.set([(Math.random() - 0.5) * 0.45, 1.5 + Math.random() * 0.8, (Math.random() - 0.5) * 0.45], i * 3); life[i] = 0.8; } } else spoutT -= dt;
-      sharkAt(t, shark.g.position); sharkAt(t + 0.05, fwd).sub(shark.g.position); const dash = curve(sharkAt, t, shark.g.position); aim(shark.g, fwd, v3.set(0, 1, 0).addScaledVector(curl, 0.12));
-      shark.g.scale.setScalar(0.8); flex(shark, 1.5, 0.2, 1.3, dt); shark.beat.value += dt * (2.8 + dash * 4); shark.bend.w = 0.17;
+      for (const [o, path, size] of [[shark, sharkAt, 0.8], [hammer, hammerAt, 0.66]] as const) {
+        const here = path(t, o.g.position); path(t + 0.05, fwd).sub(here); const dash = curve(path, t, here); aim(o.g, fwd, v3.set(0, 1, 0).addScaledVector(curl, 0.12));
+        o.g.scale.setScalar(size); flex(o, 1.5, 0.2, 1.3, dt); o.beat.value += dt * (2.8 + dash * 4); o.bend.w = 0.17;
+      }
     }
     if (z < 1) {
       gulls.forEach((b, i) => {
