@@ -5,8 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
-import { readMuted, saveMuted } from '@/shared/ui/ClickSound';
+import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Music, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { readMuted, readNoMusic, saveMuted, saveNoMusic } from '@/shared/ui/ClickSound';
 import { detectQuality } from '@/shared/quality/detectQuality';
 import { NOTES, STOPS, TOYS } from './copy';
 import { Loader } from './Loader';
@@ -27,7 +27,7 @@ type Boot = 'loading' | 'ready' | 'flat';
 const Preload3D = dynamic(() => import('./engine').then(() => () => null));
 
 export function Dive() {
-  const { mode, count, ended, pearls, toggles, muted, note, toy, looking } = useDive();
+  const { mode, count, ended, pearls, toggles, muted, noMusic, note, toy, looking } = useDive();
   const [boot, setBoot] = useState<Boot>('loading');
   const [built, setBuilt] = useState(0);   // 0..1, real build stages
   const [menu, setMenu] = useState(false);
@@ -46,7 +46,7 @@ export function Dive() {
     const asked = Math.floor(Number(new URLSearchParams(location.search).get('sea')));
     const seed = asked >= 1 && asked <= 9999 ? asked : 1 + Math.floor(Math.random() * 9999);
     const back = new URLSearchParams(location.search).has('end');
-    useDive.setState({ ...useDive.getInitialState(), muted: readMuted(), ...(back && q.enable3D ? { mode: 'sail', count: 6, ended: true } : {}) });
+    useDive.setState({ ...useDive.getInitialState(), muted: readMuted(), noMusic: readNoMusic(), ...(back && q.enable3D ? { mode: 'sail', count: 6, ended: true } : {}) });
     if (!q.enable3D) { setBoot('flat'); return; }
     import('./engine').then(async ({ createDive }) => {
       if (gone || !canvas.current) return;
@@ -55,6 +55,7 @@ export function Dive() {
       api.current = made;
       if (process.env.NODE_ENV === 'development' || location.search.includes('debug')) (window as unknown as { dive: DiveApi }).dive = api.current;
       setBoot('ready');
+      if (readNoMusic()) made.muteMusic(true);
       if (back || readMuted()) made.mute(readMuted());   // coming back, unmuted: wakes the sound, as this visitor has already pressed something
       queued.current?.(made);
     }).catch((err) => { console.error(err); if (!gone) setBoot('flat'); });
@@ -88,6 +89,14 @@ export function Dive() {
     e.preventDefault(); if (leaving) return;
     setMenu(false); setLeaving(true); router.prefetch(to); api.current.leave(to); setTimeout(() => router.push(to), 980);
   };
+
+  /** Two switches: the music, and everything else you hear. */
+  const ears = (
+    <div className={css.ears} role="group" aria-label="Sound">
+      <button type="button" className={css.pill} aria-pressed={!noMusic} data-off={noMusic || undefined} onClick={() => { api.current?.muteMusic(!noMusic); saveNoMusic(!noMusic); }}><Music /><span>Music</span></button>
+      <button type="button" className={css.pill} aria-pressed={!muted} data-off={muted || undefined} onClick={() => { api.current?.mute(!muted); saveMuted(!muted); }}>{muted ? <VolumeX /> : <Volume2 />}<span>Sounds</span></button>
+    </div>
+  );
 
   const nav = (
     <header className={css.top}>
@@ -177,7 +186,7 @@ export function Dive() {
         {diving ? (
           <div className={css.tools}>
             <button type="button" className={css.pill} onClick={() => api.current?.swap(mode === 'sail' ? 'scroll' : 'sail')}>{mode === 'sail' ? <><ArrowDown /> Scroll instead</> : <><Gamepad2 /> Steer instead</>}</button>
-            {count > LAYERS.indexOf('sound') ? <button type="button" className={css.pill} aria-pressed={muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => { api.current?.mute(!muted); saveMuted(!muted); }}>{muted ? <VolumeX /> : <Volume2 />}</button> : null}
+            {count > LAYERS.indexOf('sound') ? ears : null}
             {count >= 5 && mode === 'sail' ? <button type="button" className={`${css.pill} ${css.gold}`} onClick={() => api.current?.dash()}><Zap /> Dash{touch ? '' : ' (Space)'}</button> : null}
           </div>
         ) : null}
@@ -194,10 +203,11 @@ export function Dive() {
               <Link className={css.btn} href="/lab" onClick={(e) => fly(e, '/lab')}>Learn to build one</Link>
               <Link className={css.btn} href="/contact" onClick={(e) => fly(e, '/contact')}>Work with me</Link>
             </div>
-            <p className={css.again}>
+            <div className={css.again}>
               <button type="button" onClick={() => begin('sail')}>Dive again</button>
               <Link href={ARCADE} prefetch={false} onClick={toArcade}>Play MergeVerse</Link>
-            </p>
+              {ears}
+            </div>
           </section>
         ) : null}
 

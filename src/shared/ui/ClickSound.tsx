@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 
 /** One sound setting for the whole site: the dive, the arcade and the buttons. */
-const KEY = 'uvi-sound';
-export const readMuted = () => { try { return localStorage.getItem(KEY) === 'off'; } catch { return false; } };
-export const saveMuted = (m: boolean) => { try { localStorage.setItem(KEY, m ? 'off' : 'on'); } catch { /* lasts for this page only */ } };
+const KEY = 'uvi-sound', MUSIC_KEY = 'uvi-music';   // the music has its own: only the dive plays any
+const read = (key: string) => { try { return localStorage.getItem(key) === 'off'; } catch { return false; } };
+const save = (key: string, off: boolean) => { try { localStorage.setItem(key, off ? 'off' : 'on'); } catch { /* lasts for this page only */ } };
+export const readMuted = () => read(KEY), saveMuted = (m: boolean) => save(KEY, m), readNoMusic = () => read(MUSIC_KEY), saveNoMusic = (m: boolean) => save(MUSIC_KEY, m);
 
 let ctx: AudioContext | null = null;
 /** A short wooden knock sliding from one pitch to another. Above 200 Hz, or phones cannot play it. */

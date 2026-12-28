@@ -9,7 +9,8 @@ export interface DiveState {
   ended: boolean;
   pearls: number;
   toggles: Record<Layer, boolean>;
-  muted: boolean;
+  /** The two sound switches: everything but the music, and the music. */
+  muted: boolean; noMusic: boolean;
   /** Which note the bottle held, while it is being read. */
   note: number | null;
   /** Where the slider of the light just caught stands, 0..1. 0.5 is the game as designed. */
@@ -18,7 +19,7 @@ export interface DiveState {
   looking: boolean;
 }
 export const ALL_ON: Record<Layer, boolean> = { physics: true, art: true, light: true, sound: true, juice: true };
-export const useDive = create<DiveState>(() => ({ mode: 'hero', count: 0, ended: false, pearls: 0, toggles: ALL_ON, muted: false, note: null, toy: 0.5, looking: false }));
+export const useDive = create<DiveState>(() => ({ mode: 'hero', count: 0, ended: false, pearls: 0, toggles: ALL_ON, muted: false, noMusic: false, note: null, toy: 0.5, looking: false }));
 
 /** What a returning visitor gets back. Position, pearls and the reef's seed are not kept: only how many lights, and whether they ever finished. */
 export interface Saved { mode: 'sail' | 'scroll'; count: number; done: boolean }

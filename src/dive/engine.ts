@@ -682,7 +682,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     end() { sound.unlock(); set({ mode: 'sail', count: 6, ended: true, toggles: ALL_ON }); },
     /** Fly to where the next page lives: the arcade machine for Games, the lighthouse for lessons, the house for Contact. */
     leave(to: string) {
-      if (trip.t >= 0) return; blur(); trip.t = 0; sound.dash();
+      if (trip.t >= 0) return; blur(); trip.t = 0; sound.dash(); sound.leave();
       if (to.startsWith('/lab')) { trip.at.set(...LAMP); trip.dist = 2.4; } else if (to === '/contact') { trip.at.set(S.HOUSE.x, S.ground(S.HOUSE.x, S.HOUSE.z) + 0.28, S.HOUSE.z); trip.dist = 2; } else { trip.at.set(...SCREEN); trip.dist = 2; }
     },
     /** Swap how you travel without losing progress. */
@@ -698,6 +698,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     /** Travel to the next light without steering: for keyboards, switches and screen readers. Any steering takes over again. */
     next() { if (scrolling()) scrollGoal = Math.min(1, (S.MARKS[get().count] ?? 1) + 0.02); else auto = true; },
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
+    muteMusic(m: boolean) { set({ noMusic: m }); sound.setNoMusic(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
     debug: { gl, cam, scene, U, notice, hidden, turtles, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
     dispose() {
