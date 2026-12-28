@@ -80,16 +80,21 @@ const WORLD_VERT = /* glsl */ `
   varying vec3 vP, vN, vC; varying float vGlow, vF, vMode;
   ${COMMON}
   #ifdef BEND
-    // A swimmer facing +x with a living spine. uBend: arch up, turn to +z, tail beat up-down, tail beat side-side.
     uniform vec4 uBend; uniform float uBeat;
+  #endif
+  #if defined(SHOAL) || defined(JELLY)
+    attribute vec2 aSwim;   // one of many: how hard it is turning, and where it is in its beat
+  #endif
+  #if defined(BEND) || defined(SHOAL)
+    // A swimmer facing +x, about 1.6 long, with a living spine. bend: arch up, turn to +z, tail beat up-down, tail beat side-side.
     vec2 arc(float k, float x) { return abs(k) < 1e-3 ? vec2(x, 0.0) : vec2(sin(k * x), 1.0 - cos(k * x)) / k; }
-    void flex(inout vec3 p, inout vec3 n) {
-      float t = smoothstep(0.45, -1.0, p.x), amp = t * t, ph = uBeat + p.x * 1.7;   // the wave runs head to tail and grows
-      p.y -= step(0.001, uBend.z) * 0.3 * smoothstep(-0.6, -0.35, p.x) * max(0.0, abs(p.z) - 0.22) * sin(uBeat * 0.5);   // flippers only: the flukes keep one clean beat
-      float a = uBend.x * p.x + uBend.z * amp * 1.7 * cos(ph), ca = cos(a), sa = sin(a); vec2 c = arc(uBend.x, p.x);
-      p = vec3(c.x - p.y * sa, c.y + p.y * ca + uBend.z * amp * sin(ph), p.z); n = vec3(n.x * ca - n.y * sa, n.x * sa + n.y * ca, n.z);
-      float b = uBend.y * p.x + uBend.w * amp * 1.7 * cos(ph), cb = cos(b), sb = sin(b); c = arc(uBend.y, p.x);
-      p = vec3(c.x - p.z * sb, p.y, c.y + p.z * cb + uBend.w * amp * sin(ph)); n = vec3(n.x * cb - n.z * sb, n.y, n.x * sb + n.z * cb);
+    void flex(inout vec3 p, inout vec3 n, vec4 bend, float beat) {
+      float t = smoothstep(0.45, -1.0, p.x), amp = t * t, ph = beat + p.x * 1.7;   // the wave runs head to tail and grows
+      p.y -= step(0.001, bend.z) * 0.3 * smoothstep(-0.6, -0.35, p.x) * max(0.0, abs(p.z) - 0.22) * sin(beat * 0.5);   // flippers only: the flukes keep one clean beat
+      float a = bend.x * p.x + bend.z * amp * 1.7 * cos(ph), ca = cos(a), sa = sin(a); vec2 c = arc(bend.x, p.x);
+      p = vec3(c.x - p.y * sa, c.y + p.y * ca + bend.z * amp * sin(ph), p.z); n = vec3(n.x * ca - n.y * sa, n.x * sa + n.y * ca, n.z);
+      float b = bend.y * p.x + bend.w * amp * 1.7 * cos(ph), cb = cos(b), sb = sin(b); c = arc(bend.y, p.x);
+      p = vec3(c.x - p.z * sb, p.y, c.y + p.z * cb + bend.w * amp * sin(ph)); n = vec3(n.x * cb - n.z * sb, n.y, n.x * sb + n.z * cb);
     }
   #endif
   // How awake a part of the city is, from its glow number (city.ts). 1 for everything else.
@@ -98,7 +103,16 @@ const WORLD_VERT = /* glsl */ `
   void main() {
     vec3 at = position, nn = normal;
     #ifdef BEND
-      if (aAux.x > 0.0) flex(at, nn);   // the grey box stays stiff: that is the joke, and the lesson
+      if (aAux.x > 0.0) flex(at, nn, uBend, uBeat);   // the grey box stays stiff: that is the joke, and the lesson
+    #endif
+    #ifdef SHOAL
+      at *= 4.0; flex(at, nn, vec4(0.0, aSwim.x, 0.0, 0.3), aSwim.y); at *= 0.25;   // small fish are drawn a quarter of the size
+    #endif
+    #ifdef JELLY
+      // The bell snaps shut and drifts open; everything under it follows late, more the further down it hangs.
+      float low = max(-at.y, 0.0), squeeze = max(0.0, sin(aSwim.y - low * 3.0)); squeeze *= squeeze;
+      at.xz *= 1.0 - squeeze * (at.y > -0.08 ? 0.24 * smoothstep(0.14, -0.03, at.y) : 0.14); at.y += 0.035 * squeeze * smoothstep(-0.3, 0.1, at.y);
+      at.x += 0.1 * low * sin(aSwim.y * 0.6 - low * 7.0); at.z += 0.08 * low * cos(aSwim.y * 0.45 - low * 6.0);
     #endif
     mat4 M = modelMatrix;
     #ifdef USE_INSTANCING
@@ -176,6 +190,8 @@ const WORLD_FRAG = /* glsl */ `
   }
 `;
 export const worldMaterial = (gloss = 0) => new ShaderMaterial({ vertexShader: WORLD_VERT, fragmentShader: WORLD_FRAG, vertexColors: true, uniforms: { ...U, uGloss: { value: gloss } } });
+/** The same clay for many small swimmers at once. Each needs its own aSwim. */
+export const shoalMaterial = (kind: 'SHOAL' | 'JELLY') => { const m = worldMaterial(); m.defines = { [kind]: '' }; return m; };
 /** The same clay on a body that can bend. */
 export const bendMaterial = () => { const m = worldMaterial(); m.defines = { BEND: '' }; m.uniforms.uBend = { value: new Vector4(0, 0, 0, 0) };   /* why: a bare Vector4 starts with w = 1, a full side-to-side beat */ m.uniforms.uBeat = { value: 0 }; return m; };
 

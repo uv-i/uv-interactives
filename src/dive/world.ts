@@ -1,6 +1,7 @@
 /** Builds the block, island, reef, cabinet, sub and small life. Pure geometry. */
 import { Color, Matrix4, Vector3 } from 'three';
 import { city } from './city';
+import { CORALS } from './coral';
 import { fossils } from './fossils';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
@@ -137,25 +138,6 @@ function reef(k: Kit, rand: () => number) {
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)], range = (a: number, b: number) => a + rand() * (b - a);
   const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.55], [CABINET.x, CABINET.z + 0.6, 0.45], [...KOLAM_AT, 0.62], ...WELLS.map(([x, z]): [number, number, number] => [x, z, 0.24]),
     ...RUINS.map(([kind, x, z, , s]): [number, number, number] => [x, z, s * (kind === 'jars' || kind === 'stone' ? 0.26 : 0.46)])];
-  const branch = (color: string) => {
-    const go = (p: Vector3, d: Vector3, r: number, len: number, depth: number) => {
-      const pts: P3[] = [[p.x, p.y, p.z]], rad = [r];
-      for (let i = 0; i < 2; i++) {
-        d.add(new Vector3(range(-0.25, 0.25), 0.12, range(-0.25, 0.25))).normalize(); p = p.clone().addScaledVector(d, len / 2);
-        pts.push([p.x, p.y, p.z]); rad.push(r * (1 - 0.17 * (i + 1)));
-      }
-      k.tube(pts, rad, color, 6, { sway: 0.05, ao: 0 });
-      if (depth) for (const s of [-1, 1]) go(p, d.clone().add(new Vector3(s * range(0.4, 0.8), 0.1, range(-0.5, 0.5))).normalize(), r * 0.72, len * 0.78, depth - 1);
-      else k.ball(r * 0.7, color, { at: [p.x, p.y, p.z], sway: 0.05, seg: 6, ao: 0 });
-    };
-    for (let i = 0; i < 3; i++) { const a = i * 2.1 + rand(); go(new Vector3(0, -0.05, 0), new Vector3(Math.cos(a) * 0.55, 1, Math.sin(a) * 0.55).normalize(), 0.062, 0.36, 2); }
-  };
-  const tubes = (color: string) => {
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.05 + rand() * 0.5, d = i ? 0.15 : 0, h = range(0.25, 0.6), x = d * Math.cos(a), z = d * Math.sin(a);
-      k.cyl(0.06, 0.081, h, color, { at: [x, h / 2 - 0.03, z], seg: 12, ao: 0.4 }).cyl(0.056, 0.056, 0.008, PAL.dark, { at: [x, h - 0.03, z], seg: 12 });
-    }
-  };
   const kelp = () => {
     for (let i = 0; i < 5; i++) {
       const ph = rand() * 6, x = range(-0.16, 0.16), z = range(-0.16, 0.16), h = range(1.0, 1.9), pts: P3[] = [], rad: number[] = [];
@@ -163,23 +145,21 @@ function reef(k: Kit, rand: () => number) {
       k.tube(pts, rad, PAL.kelp, 5, { sway: 0.2, ao: 0.5 });
     }
   };
-  for (let t = 0, made = 0; t < 4000 && made < 100; t++) {
+  // Corals grow in patches: each patch has its own kind, and a few strangers.
+  const kinds = Object.keys(CORALS), patch = Array.from({ length: 22 }, (_, i) => ({ x: range(-HALF, HALF), z: range(-HALF, HALF), kind: kinds[i % kinds.length] }));
+  for (let t = 0, made = 0; t < 5000 && made < 135; t++) {
     const x = range(-HALF + 0.36, HALF - 0.36), z = range(-HALF + 0.36, HALF - 0.36), y = ground(x, z);
     const slope = Math.hypot(ground(x + 0.08, z) - ground(x - 0.08, z), ground(x, z + 0.08) - ground(x, z - 0.08)) / 0.16;
     if (y > -0.7 || slope > 0.75) continue;
-    let s = range(0.5, 0.95) * (y < -2.4 ? 1.05 : 0.8);
+    let s = range(0.7, 1.35) * (y < -2.4 ? 1.05 : 0.85);
     const lane = Math.abs(z - PLANE_Z) < 0.42 || Math.abs(Math.hypot((x - GUARD.x) / GUARD.rx, (z - GUARD.z) / GUARD.rz) - 1) < 0.35;      // the sub or the hammerhead swims here: low growth only
-    if (lane) s = range(0.36, 0.52);
-    if (used.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + 0.24 * s) ** 2)) continue;
-    used.push([x, z, 0.24 * s]); made++;
-    const kind = rand(), color = pick(PAL.coral), edge = Math.max(Math.abs(x), Math.abs(z)) > HALF - 0.65;
-    k.prop([x, y, z], () => {
-      if (kind < 0.3 && !edge && !lane) branch(color);
-      else if (kind < 0.5) tubes(color);
-      else if (kind < 0.62 && !lane) kelp();
-      else if (kind < 0.8) k.lump([0.24, 0.19, 0.24], color, 3, 0.07, rand, { at: [0, 0.08, 0], ao: 0.45 });
-      else k.lump([0.26, 0.2, 0.22], pick([PAL.rock, PAL.sand]), 1, 0.13, rand, { at: [0, 0.06, 0], flat: true, ao: 0.35 });
-    }, { yaw: rand() * 6.3, scale: s });
+    if (lane) s = range(0.42, 0.6);
+    const near = patch.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)), edge = Math.max(Math.abs(x), Math.abs(z)) > HALF - 0.55, chance = rand();
+    let kind = chance < 0.68 ? near.kind : pick(kinds); if (CORALS[kind].tall && (lane || edge)) kind = pick(['plates', 'brain', 'cauliflower', 'anemone', 'rods']);
+    const weed = chance > 0.93 && !lane, room = 0.86 * (weed ? 0.24 : CORALS[kind].room);
+    if (used.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room * s) ** 2)) continue;
+    used.push([x, z, room * s]); made++;
+    k.prop([x, y, z], () => (weed ? kelp() : CORALS[kind].grow(k, rand)), { yaw: kind === 'fan' ? 0.5 + range(-0.5, 0.5) : rand() * 6.3, scale: s });
   }
 }
 
