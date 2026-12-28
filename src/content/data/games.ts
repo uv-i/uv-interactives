@@ -79,6 +79,13 @@ export const credits: StudioCredit[] = [
         part: 'Team lead and interface design',
         link: { label: 'App Store', href: 'https://apps.apple.com/in/app/makkalin-mudhalvar/id6504998018' },
       },
+      {
+        title: 'GrameenGuru',
+        image: '/games/grameen-guru.webp',
+        about: 'An augmented reality app that taught villagers to use ATMs and digital payments, in their own dialects. No longer in the stores.',
+        part: 'Lead developer, AR lessons and online content',
+        link: { label: 'Watch on YouTube', href: 'https://youtu.be/Su36oe8dOrk' },
+      },
     ],
   },
 ];

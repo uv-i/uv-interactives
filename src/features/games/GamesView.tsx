@@ -60,12 +60,12 @@ export function GamesView({ games }: { games: Game[] }) {
         <section className="mt-14">
           <h2 className="text-4xl">Made in good company</h2>
           <p className="mt-3 max-w-[38em] text-lg text-pearl/90">Games Bhuvanesh helped make as part of other studios. They belong to those studios and their clients, and the credit is shared with everyone who built them.</p>
-          <div className="mt-8 grid gap-7 lg:grid-cols-2">
+          <div className="mt-8 grid gap-7">
             {credits.map((c) => (
               <article key={c.studio} className="clay p-7 sm:p-9">
                 <h3 className="text-3xl">{c.studio}</h3>
-                <p className="mt-3 text-lg text-pearl/90">{c.note}</p>
-                <ul className="mt-7 grid gap-10">
+                <p className="mt-3 max-w-[38em] text-lg text-pearl/90">{c.note}</p>
+                <ul className={`mt-7 grid gap-10 md:grid-cols-2 lg:gap-8 ${c.games.length > 2 ? 'lg:grid-cols-3' : ''}`}>
                   {c.games.map((g) => (
                     <li key={g.title}>
                       <Image src={g.image} alt="" width={960} height={540} unoptimized className="mb-4 h-auto w-full rounded-2xl" />
