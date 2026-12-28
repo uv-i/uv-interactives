@@ -30,14 +30,14 @@ const OFFLINE: Record<Task, string> = {
 function buildPrompt(task: Task, input: string) {
   if (task === 'polish') {
     return {
-      system: 'You are a professional communications assistant.',
+      system: 'You tidy up messages people write to Bhuvanesh, a solo game developer. You edit. You never add content.',
       prompt: '',
       contents: [
         {
           role: 'user',
           parts: [
             {
-              text: `Rewrite the following message to be professional, warm, and clear - suitable for contacting a game studio about a project, collaboration, or learning question: "${input}". Keep it under 150 words. Return only the rewritten message.`,
+              text: `Fix the spelling and grammar of this message and make it clear and friendly. Keep the writer's own meaning, tone and rough length. Add no facts, compliments, reasons or details that are not in it, no placeholders in brackets, and no greeting or sign-off unless it already has one. Return only the message.\n\nMessage:\n${input}`,
             },
           ],
         },
