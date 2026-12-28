@@ -72,7 +72,7 @@ const WORLD_VERT = /* glsl */ `
     vec2 arc(float k, float x) { return abs(k) < 1e-3 ? vec2(x, 0.0) : vec2(sin(k * x), 1.0 - cos(k * x)) / k; }
     void flex(inout vec3 p, inout vec3 n) {
       float t = smoothstep(0.45, -1.0, p.x), amp = t * t, ph = uBeat + p.x * 1.7;   // the wave runs head to tail and grows
-      p.y -= step(0.001, uBend.z) * 0.3 * max(0.0, abs(p.z) - 0.2) * sin(uBeat - 1.1);   // flippers and fluke tips lag behind
+      p.y -= step(0.001, uBend.z) * 0.3 * step(0.0, p.x) * max(0.0, abs(p.z) - 0.2) * sin(uBeat * 0.5);   // flippers only: the flukes keep one clean beat
       float a = uBend.x * p.x + uBend.z * amp * 1.7 * cos(ph), ca = cos(a), sa = sin(a); vec2 c = arc(uBend.x, p.x);
       p = vec3(c.x - p.y * sa, c.y + p.y * ca + uBend.z * amp * sin(ph), p.z); n = vec3(n.x * ca - n.y * sa, n.x * sa + n.y * ca, n.z);
       float b = uBend.y * p.x + uBend.w * amp * 1.7 * cos(ph), cb = cos(b), sb = sin(b); c = arc(uBend.y, p.x);
@@ -157,7 +157,7 @@ const WORLD_FRAG = /* glsl */ `
 `;
 export const worldMaterial = (gloss = 0) => new ShaderMaterial({ vertexShader: WORLD_VERT, fragmentShader: WORLD_FRAG, vertexColors: true, uniforms: { ...U, uGloss: { value: gloss } } });
 /** The same clay on a body that can bend. */
-export const bendMaterial = () => { const m = worldMaterial(); m.defines = { BEND: '' }; m.uniforms.uBend = { value: new Vector4() }; m.uniforms.uBeat = { value: 0 }; return m; };
+export const bendMaterial = () => { const m = worldMaterial(); m.defines = { BEND: '' }; m.uniforms.uBend = { value: new Vector4(0, 0, 0, 0) };   /* why: a bare Vector4 starts with w = 1, a full side-to-side beat */ m.uniforms.uBeat = { value: 0 }; return m; };
 
 /** Walls of water seen from inside only, so whichever sides are far away give the volume a body.
  *  aK: 0 bottom, 1 surface. */

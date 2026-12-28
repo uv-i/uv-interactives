@@ -1,6 +1,6 @@
 /**
  * What the whale decides to do on the poster. It cruises in the deep for a random while, then picks
- * a move it did not just do, facing either way. Every move only adds marks to one running path, so
+ * a move it did not just do, always carrying on the way it is already heading. Every move only adds marks to one running path, so
  * there is no loop point and nothing to jump between. No rendering here: sim.check.mjs can run it.
  */
 interface Mark { t: number; x: number; y: number; z: number; nose: number; loop: number; spout: number }
@@ -19,13 +19,14 @@ export function createWhale(rand = Math.random) {
   const marks: Mark[] = [], log: string[] = [];
   let last = '', turn = rand() * 6.28, way = 1, lean = 0.35;
   const add = (dt: number, x: number, y: number, z: number, nose = 0, loop = 0, spout = 0) => marks.push({ t: (marks.at(-1)?.t ?? 0) + dt, x, y, z, nose, loop, spout });
-  const cruise = (n: number) => { for (let i = 0; i < n; i++) { turn += way * (0.75 + rand() * 0.35); add(1.5 + rand() * 1.3, MID.x - 0.12 + 0.42 * Math.cos(turn), -2.75 + rand() * 0.5, MID.z + 0.85 * Math.sin(turn)); } };
+  const cruise = (n: number) => { for (let i = 0; i < n; i++) { turn += way * 0.7; add(2.6 + rand() * 1.2, MID.x - 0.08 + 0.46 * Math.cos(turn), -2.6 + 0.22 * Math.sin(turn * 0.5 + lean), MID.z + 0.9 * Math.sin(turn)); } };
   function plan(name?: string) {
-    const names = Object.keys(MOVES).filter((m) => m !== last); last = name ?? names[Math.floor(rand() * names.length)]; log.push(last);
-    const dir = rand() < 0.5 ? -1 : 1, x = MID.x + (rand() - 0.5) * 0.24, high = 0.85 + rand() * 0.2; lean = rand() < 0.5 ? -0.35 : 0.35;
+    // The leap is listed twice: it is the crowd pleaser.
+    const names = ['breach', 'breach', 'blow', 'look'].filter((m) => m !== last); last = name ?? names[Math.floor(rand() * names.length)]; log.push(last);
+    const [m0, m1] = marks.slice(-2), first = MOVES[last], dir = Math.sign((m1.z - m0.z) * (first[1][1] - first[0][1])) || 1, x = MID.x + (rand() - 0.5) * 0.24, high = 0.85 + rand() * 0.2; lean = rand() < 0.5 ? -0.35 : 0.35;
     for (const [dt, a, y, nose, loop, spout] of MOVES[last]) add(dt * (0.94 + rand() * 0.14), x, y > 0 ? y * high : y, MID.z + dir * a, nose, loop, spout);
-    const e = marks.at(-1)!; turn = Math.atan2(e.z - MID.z, e.x - MID.x + 0.12); way = rand() < 0.5 ? -1 : 1;
-    cruise(2 + Math.floor(rand() * 5));
+    const e = marks.at(-1)!; turn = Math.atan2(e.z - MID.z, e.x - MID.x + 0.08); const f = marks.at(-2)!; way = Math.sign((e.x - MID.x + 0.08) * (e.z - f.z) - (e.z - MID.z) * (e.x - f.x)) || 1;   // no about-turns
+    cruise(2 + Math.floor(rand() * 4));
   }
   add(0, MID.x, -2.6, MID.z - 0.65); add(1, MID.x, -2.8, MID.z - 0.3); plan('breach');   // a first visitor should see the leap early
   /** Smooth curve through the marks (Catmull-Rom over uneven times). */

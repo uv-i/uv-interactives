@@ -1407,8 +1407,10 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **`giants.ts` + `whale.ts`:** humpback and great white. The whale picks breach / blow / look at random with uneven cruising between; add a
   move by adding marks to `MOVES`. Shapes face +x: a fin on the +z side needs a NEGATIVE yaw to sweep back (first version was reversed).
   Both bodies BEND in the vertex shader (`flex`, `#ifdef BEND` in shaders.ts): spine curvature is read from the path they swim (`curve` in
-  engine.ts), plus a wave to the tail. The whale is a mammal: it arches up/down only (0.55, 0.72 in the
-  leap) and turns by rolling its back into the turn (`bank`). Side-to-side bending is the shark's. Their grey boxes stay stiff.
+  engine.ts), plus a wave to the tail. The whale is a mammal: it arches up/down only (0.3, 0.72 in the
+  leap) and turns by rolling its back into the turn (`bank`). Side-to-side bending is the shark's. Outside the leap its climb angle is capped (`steep`), or it tips past
+  vertical and rolls over. `new Vector4()` starts with w = 1: that wagged the whale's tail
+  sideways for five rounds before it was found. Their grey boxes stay stiff.
   Its water is x 1.35..2.65, z -2.3..0.1: keep boats and props out. `sim.check.mjs` runs ten minutes of it.
 - Stills (`public/art`, `public/dive`, `opengraph-image.jpg`) are captures of the scene: retake them if proportions change.
 - **Gemini key in `.env.local` is rejected by Google** (400 "API key not valid"), so Leo, Idea Forge and Tidy up run on their offline replies.
