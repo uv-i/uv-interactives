@@ -130,16 +130,22 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   /** On the poster it does as it likes in the open water behind the sub. During the dive it circles in the deep, never at an even pace. */
   const whaleAt = (time: number, z: number, out: Vector3) => { const m = moves.at(time), a = time * 0.4 + 0.9 * Math.sin(time * 0.13) + 0.5 * Math.sin(time * 0.31); out.set(lerp(m.x, 1.55 + 0.85 * Math.cos(a), z), lerp(m.y, -2.85 + 0.25 * Math.sin(time * 0.3) * Math.sin(time * 0.11 + 1), z), lerp(m.z, 0.25 + 0.8 * Math.sin(a), z)); return m; };
   const sharkAt = (time: number, out: Vector3) => { const a = time * 0.36 + 0.8 * Math.sin(time * 0.17) + 0.4 * Math.sin(time * 0.37); return out.set(-1.5 + 0.95 * Math.cos(a), -2.55 + 0.15 * Math.sin(time * 0.5), 1.25 + 0.36 * Math.sin(a)); };
-  const before = new Vector3(), after = new Vector3(), curl = new Vector3(), inv = new Quaternion();
+  const before = new Vector3(), after = new Vector3(), curl = new Vector3(), bank = new Vector3(), inv = new Quaternion();
   /** How sharply a path turns here, as an arrow toward the inside of the turn. Returns the speed. */
   const curve = (path: (time: number, out: Vector3) => unknown, time: number, here: Vector3) => {
     path(time - 0.35, before); path(time + 0.35, after); before.subVectors(here, before); after.sub(here); const far = (before.length() + after.length()) / 2;
     curl.copy(after.normalize()).sub(before.normalize()).divideScalar(Math.max(far, 0.25)); return far / 0.35;
   };
-  /** Ease the spine toward that turn. */
-  const flex = (o: typeof whale, free: number, max: number, dt: number) => {
-    curl.applyQuaternion(inv.copy(o.g.quaternion).invert()).multiplyScalar(o.g.scale.x * free); const k = ease(5, dt), c = (v: number) => Math.min(max, Math.max(-max, v));
-    o.bend.x += (c(curl.y) - o.bend.x) * k; o.bend.y += (c(curl.z) - o.bend.y) * k;
+  /** Ease the spine toward that turn. max: how far it can arch, side: how far it can bend sideways (fish only). */
+  const flex = (o: typeof whale, free: number, max: number, side: number, dt: number) => {
+    curl.applyQuaternion(inv.copy(o.g.quaternion).invert()).multiplyScalar(o.g.scale.x * free); const k = ease(5, dt), c = (v: number, lim: number) => Math.min(lim, Math.max(-lim, v));
+    o.bend.x += (c(curl.y, max) - o.bend.x) * k; o.bend.y += (c(curl.z, side) - o.bend.y) * k;
+  };
+  const spine = new Vector3(0, 1, 0), heading = new Vector3(0, 0, 1);
+  /** Carry `up` along with the nose, then roll it toward `want` at a speed a heavy animal could manage. Without this it flips over in one frame. */
+  const rollTo = (up: Vector3, nose: Vector3, want: Vector3, dt: number) => {
+    up.addScaledVector(nose, -up.dot(nose)).normalize(); want.addScaledVector(nose, -want.dot(nose)); const sure = Math.min(1, want.length() * 1.5);
+    const turn = Math.atan2(nose.dot(sideV.crossVectors(up, want)), up.dot(want)); up.applyAxisAngle(nose, Math.max(-2 * dt, Math.min(2 * dt, turn * ease(3, dt) * sure)));
   };
   const beam = (() => {
     const len = 3.6, g = new CylinderGeometry(0.46, 0.06, len, 32, 10, true).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0), p = g.getAttribute('position'), k = new Float32Array(p.count);
@@ -428,13 +434,15 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     {
       const m = whaleAt(t, z, whale.g.position); whaleAt(t + 0.05, z, fwd); fwd.sub(whale.g.position).normalize().lerp(v3.set(0, 1, 0), m.nose * (1 - z));
       // In the leap its back points into the loop, so it goes over and lands on its back, as they do.
-      const wp = whale.g.position, sped = curve((q, o) => whaleAt(q, z, o), t, wp); v3.set(m.nose * (1 - z), 1, 0).addScaledVector(curl, 0.4)   /* leans into a turn */.lerp(sideV.set(m.lean, -1.2 - wp.y, -1.1 - wp.z), m.loop * (1 - z));
-      aim(whale.g, fwd, v3); whale.g.scale.setScalar(lerp(1.02, 0.72, z)); flex(whale, 0.8 * (1 - m.nose * (1 - z)), lerp(0.45, 0.72, m.loop * (1 - z)), dt);
+      // A whale is a mammal: its spine only bends up and down. To turn, it rolls its back toward the inside and arches.
+      const wp = whale.g.position, sped = curve((q, o) => whaleAt(q, z, o), t, wp); v3.set(m.nose * (1 - z), 1, 0).addScaledVector(bank.lerp(curl, ease(3, dt)), 1.5).lerp(sideV.set(m.lean, -1.2 - wp.y, -1.1 - wp.z), m.loop * (1 - z));
+      { const off = heading.angleTo(fwd), most = 3 * dt; heading.lerp(fwd.normalize(), off > most ? most / off : 1).normalize(); }   // no whipping round when it nearly stops
+      rollTo(spine, heading, v3, dt); aim(whale.g, fwd.copy(heading), spine); whale.g.scale.setScalar(lerp(1.02, 0.72, z)); flex(whale, 0.8 * (1 - m.nose * (1 - z)), lerp(0.55, 0.72, m.loop * (1 - z)), 0.05, dt);
       whale.beat.value += dt * (1.4 + Math.min(sped, 2.4) * 2.2); whale.bend.z = 0.07 + 0.015 * Math.min(sped, 2);
       const wy = whale.g.position.y; if (z < 0.5 && (wy > 0) !== (whaleY > 0)) { const down = wy <= 0; splash(whale.g.position.x, whale.g.position.z, down ? 64 : 26, down ? 2.9 : 1.8); if (down) sound.splash(1); } whaleY = wy;
       if (m.spout && z < 0.5) { if (spoutT <= 0) sound.splash(0.3); spoutT = 0.2; sideV.set(0.42, 0.2, 0).applyQuaternion(whale.g.quaternion).add(wp); for (let k = 0; k < 2; k++) { const i = NB + NP + NS + (nd = (nd + 1) % ND); pp.set([sideV.x, Math.max(0.05, sideV.y), sideV.z], i * 3); vel.set([(Math.random() - 0.5) * 0.45, 1.5 + Math.random() * 0.8, (Math.random() - 0.5) * 0.45], i * 3); life[i] = 0.8; } } else spoutT -= dt;
       sharkAt(t, shark.g.position); sharkAt(t + 0.05, fwd).sub(shark.g.position); const dash = curve(sharkAt, t, shark.g.position); aim(shark.g, fwd, v3.set(0, 1, 0).addScaledVector(curl, 0.12));
-      shark.g.scale.setScalar(0.8); flex(shark, 1.5, 1.3, dt); shark.beat.value += dt * (2.8 + dash * 4); shark.bend.w = 0.17;
+      shark.g.scale.setScalar(0.8); flex(shark, 1.5, 0.2, 1.3, dt); shark.beat.value += dt * (2.8 + dash * 4); shark.bend.w = 0.17;
     }
     if (z < 1) {
       gulls.forEach((b, i) => {
