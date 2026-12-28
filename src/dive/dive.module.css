@@ -44,11 +44,20 @@
 .hero :is(a, button), .end :is(a, button) { pointer-events: auto; }
 .hero > *, .end > * { transition: opacity 0.35s; }
 .root[data-looking] :is(.hero, .end) > :not(.cta) { opacity: 0; }
+.root[data-looking] :is(.hero, .end) > :not(.cta), .root[data-looking] :is(.hero, .end) > :not(.cta) * { pointer-events: none; }
 .hero h1, .end h1 { font-size: clamp(2.6rem, 5.45vw, 6.6rem); }
 .hero h1 { margin-left: -0.03em; }
 .hero p, .end > p { font-size: clamp(1.1rem, 1.6vw, 1.9rem); max-width: 21em; margin: 1.1em 0 1.5em; text-wrap: pretty; }
 .short { display: none; }
-.cta { display: flex; flex-wrap: wrap; gap: 16px; }
+.cta { position: relative; display: flex; flex-wrap: wrap; gap: 16px; width: fit-content; }
+/* Looking around: the buttons gather on a tray at the bottom centre (--dx, --dy: Dive.tsx), so they never look left behind. */
+:is(.hero, .end) > .cta { transition: transform 0.6s cubic-bezier(0.3, 1.25, 0.5, 1); }
+.root[data-looking] .cta { transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.84); }
+.cta::before { content: ''; position: absolute; z-index: -1; inset: -14px -90px -14px -14px; border-radius: 42px; background: color-mix(in srgb, #24104f 55%, transparent); opacity: 0; transition: opacity 0.35s; }
+.root[data-looking] .cta::before { opacity: 1; }
+.reset { position: absolute; left: calc(100% + 16px); top: 0; width: 60px; height: 100%; padding: 0; border-radius: 28px; opacity: 0; visibility: hidden; transition: opacity 0.35s, visibility 0.35s, transform 0.18s cubic-bezier(0.3, 1.6, 0.6, 1); }
+.reset svg { width: 26px; height: 26px; margin: 0; }
+.root[data-looking] .reset { opacity: 1; visibility: visible; }
 .play { position: absolute; z-index: 2; left: 0; top: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 18px; border-radius: 22px; background: var(--ac); color: var(--ai); font-weight: 800; font-size: 1.05rem; white-space: nowrap; box-shadow: 0 10px 18px -8px #2a1466, inset 0 -5px 9px #a3560055, inset 0 4px 7px #ffffff66; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
 .play[data-on] { opacity: 1; visibility: visible; }
 .play svg { width: 1.3em; }
@@ -172,6 +181,10 @@
   .long { display: none; } .short { display: block; }
   .hero .cta { margin-top: auto; pointer-events: auto; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; align-self: center; }
   .hero .btn { width: 100%; min-height: 54px; border-radius: 20px; font-size: 1.22rem; }
+  .end .cta { width: auto; }
+  .root[data-looking] .cta { transform: translate(var(--dx, 0), var(--dy, 0)); }
+  .cta::before { inset: -10px; border-radius: 28px; }
+  .reset { left: auto; right: 0; top: -66px; width: 48px; height: 48px; border-radius: 18px; }
   .depth { right: 14px; transform: none; padding: 7px 7px 4px; border-radius: 22px; }
   .depth { top: 76px; width: 96px; }
   .depth > svg { width: 62px; margin: 0 auto; }

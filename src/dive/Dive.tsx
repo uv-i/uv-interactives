@@ -1,11 +1,11 @@
 'use client';
 
-import { type MouseEvent, useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type MouseEvent, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Music, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Music, Pointer, Rotate3d, RotateCcw, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { readMuted, readNoMusic, saveMuted, saveNoMusic } from '@/shared/ui/ClickSound';
 import { detectQuality } from '@/shared/quality/detectQuality';
 import { NOTES, STOPS, TOYS } from './copy';
@@ -80,6 +80,24 @@ export function Dive() {
     addEventListener('keydown', esc); return () => removeEventListener('keydown', esc);
   }, [menu]);
 
+  // Turned or zoomed, the words step aside and the buttons glide to a dock at the bottom centre. Where that is depends on
+  // the window, so it is measured from the row's own place, leaving out the glide it may already be doing.
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!looking) return;
+    const place = () => {
+      const el = dock.current; if (!el) return;
+      const r = el.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(el).transform), wide = innerWidth >= innerHeight * 1.25, k = wide ? 0.84 : 1;
+      el.style.setProperty('--dx', `${innerWidth / 2 - (wide ? 32 : 0) - (r.left + r.width / 2 - m.e)}px`);
+      el.style.setProperty('--dy', `${innerHeight - 26 - (el.offsetHeight * k) / 2 - (r.top + r.height / 2 - m.f)}px`);
+    };
+    place(); addEventListener('resize', place); return () => removeEventListener('resize', place);
+  }, [looking]);
+  const front = () => { api.current?.front(); (dock.current?.querySelector('button, a') as HTMLElement | null)?.focus({ preventScroll: true }); };
+  const reset = <button type="button" className={`${css.pill} ${css.reset}`} aria-label="Reset the view" title="Reset the view" onClick={front}><RotateCcw /></button>;
+  /** Tab reached something that has stepped aside: bring the words back so it can be seen. */
+  const seen = (e: FocusEvent) => { if (looking && !dock.current?.contains(e.target)) api.current?.front(); };
+
   // Leaves the ending behind in the history, so the phone's own back button returns to it too.
   const toArcade = () => history.replaceState(null, '', '/?end');
 
@@ -128,17 +146,18 @@ export function Dive() {
         <Preload3D />
 
         {mode === 'hero' ? (
-          <section className={css.hero}>
+          <section className={css.hero} onFocus={seen}>
             <h1>Bring the <br />light back</h1>
             {found || done ? <p>Welcome back. {found ? `${found} of 6 lights found.` : 'Ready for another dive?'}</p> : <>
               <p className={css.long}>The old lighthouse has gone dark. Dive for six lights, and watch each one bring a game to life.</p>
               <p className={css.short}>Dive for six lights. Bring a game to life.</p>
             </>}
-            <div className={css.cta}>
+            <div ref={dock} className={css.cta}>
               <button type="button" className={`${css.btn} ${css.gold}`} onClick={() => begin(found ? saved!.mode : 'sail', found)}>{found ? 'Continue the dive' : done ? 'Dive again' : 'Start the dive'}</button>
               {done ? <button type="button" className={css.btn} onClick={() => run((a) => a.end())}>Skip to the ending</button>
                 : found ? <button type="button" className={css.btn} onClick={() => begin('sail')}>Start over</button>
                   : <button type="button" className={css.btn} onClick={() => begin('scroll')}>Scroll instead</button>}
+              {reset}
             </div>
           </section>
         ) : null}
@@ -192,16 +211,17 @@ export function Dive() {
         ) : null}
 
         {ended ? (
-          <section className={css.end}>
+          <section className={css.end} onFocus={seen}>
             <h1 ref={ending} tabIndex={-1}>The light is back</h1>
             <p>Six lights turned grey boxes into a game. Switch one off to see what it was doing.</p>
             <div className={css.toggles} role="group" aria-label="Game layers">
               {LAYERS.map((l, i) => <button key={l} type="button" className={css.pill} aria-pressed={toggles[l]} onClick={() => useDive.setState((s) => ({ toggles: { ...s.toggles, [l]: !s.toggles[l] } }))}>{STOPS[i].name}</button>)}
             </div>
-            <div className={css.cta}>
+            <div ref={dock} className={css.cta}>
               <Link className={`${css.btn} ${css.gold}`} href="/games" onClick={(e) => fly(e, '/games')}>See the games</Link>
               <Link className={css.btn} href="/lab" onClick={(e) => fly(e, '/lab')}>Learn to build one</Link>
               <Link className={css.btn} href="/contact" onClick={(e) => fly(e, '/contact')}>Work with me</Link>
+              {reset}
             </div>
             <div className={css.again}>
               <button type="button" onClick={() => begin('sail')}>Dive again</button>

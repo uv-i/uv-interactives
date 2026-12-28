@@ -241,7 +241,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   // Looking around the finished block: turn, tilt, zoom, and the point being looked at.
   const orb3 = { yaw: 0, pitch: 0, zoom: 1, yawTo: 0, pitchTo: 0, zoomTo: 1, vyaw: 0, at: new Vector3(), atTo: new Vector3() };
   const shot = { ox: 0, oy: 0, H: 18 }, fingers = new Map<number, { x: number; y: number }>(), right3 = new Vector3(), up3 = new Vector3();
-  let lookT = 0, cloudT = 0;
+  let lookT = 0, cloudT = 0, centre = 0;   // centre: 0 = the block beside the words, 1 = centre stage while someone turns it
   const machineAt = new Vector3(...SCREEN), lampPos = new Vector3(), v3 = new Vector3(), subWorld = new Vector3();
   U.uArtR.value = 20; U.uArtPos.value.set(HERO.x, HERO.y, HERO.z); U.uPhys.value = U.uLight.value = U.uJuice.value = 1; U.uDawn.value = U.uDeep.value = 0;
 
@@ -276,7 +276,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const sailing = () => get().mode === 'sail' && !get().ended;
   const scrolling = () => get().mode === 'scroll' && !get().ended;
   const scrollBy = (d: number) => { scrollGoal = clamp(scrollGoal + d, 0, 1); };
-  const looking = () => { lookT = 1.1; if (!get().looking) set({ looking: true }); };
+  const looking = () => { lookT = 2.4; if (!get().looking) set({ looking: true }); };
   const turn = (dx: number, dy: number) => { orb3.yawTo -= dx; orb3.pitchTo = clamp(orb3.pitchTo + dy, -0.24, 0.85); looking(); };
   /** Zoom keeping the point under (x, y) still, like a map. */
   function zoomAt(x: number, y: number, f: number) {
@@ -485,7 +485,9 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
     /* camera */
     const asp = w / h, wide = asp >= 1.25;
-    const heroH = wide ? Math.max(12.9, 18.6 / asp) : Math.max(lerp(22, 25.5, sheet), 10.4 / asp), kc = ease(3.4, dt);
+    const heroH = wide ? Math.max(12.9, 18.6 / asp) : Math.max(lerp(22, 25.5, sheet), 10.4 / asp) * (1 + 0.08 * centre), kc = ease(3.4, dt);
+    // Zoomed in, the frame holds still: sliding it would pull the picture away from the pointer that is zooming.
+    if (orb3.zoomTo < 1.02) centre += ((wide && g.looking ? 1 : 0) - centre) * ease(3.6, dt);
     shipZ += ((shipT >= 0 ? 1 : 0) - shipZ) * (1 - Math.exp(-dt * 2.6));
     playH = (asp < 0.69 ? 2.15 / asp : Math.min(3.1, 5.1 / asp)) * (1 - 0.32 * shipZ);
     if (!fingers.size) lookT -= dt;
@@ -511,7 +513,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     kick = Math.max(0, kick - dt * 2.2); shake = Math.max(0, shake - dt * 1.9);
     cam.zoom = 1 + 0.05 * Math.sin(kick * Math.PI) * Math.min(jolt, 2);
     const ox = (wide ? lerp(-0.2, 0, z) : 0) * (1 - tripU), oy = (1 - tripU) * (wide ? 0 : lerp(lerp(-0.03, 0.2, sheet), 0.07, z));
-    shot.ox = ox; shot.oy = oy; shot.H = H; cam.setViewOffset(w, h, ox * w, oy * h, w, h); cam.updateMatrixWorld();
+    shot.ox = ox * (1 - centre * (1 - z)); shot.oy = oy + 0.04 * centre * (1 - z); shot.H = H; cam.setViewOffset(w, h, shot.ox * w, shot.oy * h, w, h); cam.updateMatrixWorld();
 
     /* life */
     if (!play) for (let i = 0; i < Math.min(3, Math.round(dt * 60)); i++) S.stepCrates(crates, away, L.physics, t);   // the ending's Physics switch lifts and drops them too
@@ -712,6 +714,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     /** Swap how you travel without losing progress. */
     swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
     home() { set({ mode: 'hero', count: 0, ended: false }); },
+    /** Back to the view it opened with, and the words with it. */
+    front() { orb3.yaw = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.yawTo = orb3.pitchTo = orb3.vyaw = 0; orb3.zoomTo = 1; orb3.atTo.set(0, 0, 0); set({ looking: false }); },
     dash() { dash = true; },
     /** The slider on the card. Each one answers at once, so you know it is connected. */
     toy(v: number) {
