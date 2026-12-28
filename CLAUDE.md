@@ -1486,3 +1486,6 @@ for BODY text rejected (readability/credibility) → hand accents only.
   (words.ts, one carved stone per light) and the texts in leo-prompt.ts, GamesView and PathView. Do not put art first: the grey world is the lesson.
 - **Returning visitors** (`readDive` / `saveDive` in store.ts, localStorage `uvi-dive`): lights found, sail or scroll, and whether they ever finished. The poster then
   offers Continue / Start over, or Dive again / Skip to the ending. The sixth light is saved only at the ending. `funnel.ts` does not re-count the lights they already had.
+- **Load time (2026-12-28), fresh headless Chrome, 9 Mbps / 85 ms / CPU 4x slower: 4.3 s -> 2.75 s, 983 KB -> 433 KB.** `src/app/icon.png` was 7480 px (573 KB) and
+  decoding it froze the main thread for 1 s: keep it at 192 px. `Preload3D` in Dive.tsx puts the 3D chunks in the HTML; it must stay a `next/dynamic` inside a client
+  component. A freeze that a CPU profile calls "(program)" is the browser's own work: take a devtools.timeline trace, not another profile.

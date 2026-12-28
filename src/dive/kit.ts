@@ -47,19 +47,21 @@ export class Kit {
     m4.compose(v.set(...(o.at ?? [0, 0, 0])), q.setFromEuler(e.set(...(o.rot ?? [0, 0, 0]))), typeof s === 'number' ? sc.setScalar(s) : sc.set(...s));
     g.applyMatrix4(m4.premultiply(this.base));
     if (o.flat) { g.deleteAttribute('normal'); g.computeVertexNormals(); }
-    const p = g.getAttribute('position'), n = g.getAttribute('normal');
-    g.computeBoundingBox();
+    // Straight from the arrays, not getX and friends: this loop runs for every vertex in the world while the loader waits.
+    const p = g.getAttribute('position').array, n = g.getAttribute('normal').array, count = p.length / 3;
+    let y0 = Infinity, y1 = -Infinity;
+    for (let i = 1; i < p.length; i += 3) { if (p[i] < y0) y0 = p[i]; if (p[i] > y1) y1 = p[i]; }
     const own = g.getAttribute('color');   // a shape can bring its own colours (the whale's skin)
-    const y0 = g.boundingBox!.min.y, h = Math.max(1e-3, g.boundingBox!.max.y - y0), ao = o.ao ?? 0.25;
+    const h = Math.max(1e-3, y1 - y0), ao = o.ao ?? 0.25, glow = o.glow ?? 0, sway = o.sway ?? 0, [cx, cy, cz] = this.c, mode = this.mode;
     col.set('#' + color);
-    for (let i = 0; i < p.count; i++) {
-      const up = (p.getY(i) - y0) / h, k = 1 - ao * (1 - up) * (1 - up);   // darker at the foot: cheap contact shade
-      this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
-      this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
+    for (let i = 0; i < count; i++) {
+      const j = i * 3, y = p[j + 1], up = (y - y0) / h, k = 1 - ao * (1 - up) * (1 - up);   // darker at the foot: cheap contact shade
+      this.pos.push(p[j], y, p[j + 2]);
+      this.nor.push(n[j], n[j + 1], n[j + 2]);
       if (own) col.setRGB(own.getX(i), own.getY(i), own.getZ(i));
       this.col.push(col.r * k, col.g * k, col.b * k);
-      this.aux.push(this.mode, o.glow ?? 0, (o.sway ?? 0) * Math.max(0, p.getY(i) - this.c[1]));
-      this.cen.push(...this.c);
+      this.aux.push(mode, glow, sway * Math.max(0, y - cy));
+      this.cen.push(cx, cy, cz);
     }
     geo.dispose(); g.dispose();
     return this;

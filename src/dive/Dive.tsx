@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { detectQuality } from '@/shared/quality/detectQuality';
 import { STOPS } from './copy';
@@ -17,6 +18,11 @@ import css from './dive.module.css';
 const ARCADE = '/arcade?from=dive';
 const NAV = [['/games', 'Games'], ['/lab', 'Dev Lab'], ['/contact', 'Contact']];
 type Boot = 'loading' | 'ready' | 'flat';
+/**
+ * Draws nothing. It makes Next put preload links for the 3D code in the page's HTML, so it downloads beside React instead
+ * of after it. why not a normal import: every page that links here would then fetch the 3D code too.
+ */
+const Preload3D = dynamic(() => import('./engine').then(() => () => null));
 
 export function Dive() {
   const { mode, count, ended, pearls, toggles, muted, looking } = useDive();
@@ -90,6 +96,7 @@ export function Dive() {
         <canvas ref={canvas} className={css.canvas} data-on={boot === 'ready' || undefined} aria-hidden="true" />
         {nav}
         <Loader gone={boot === 'ready'} built={built} />
+        <Preload3D />
 
         {mode === 'hero' ? (
           <section className={css.hero}>

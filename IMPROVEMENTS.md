@@ -41,8 +41,8 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] A stronger mood per depth; darker and lonelier before Light (started 2026-12-28: Sound now comes before Light, so you hear the whale in the dark)
 
 **Performance**
-- [ ] First visit on 4G in 3 s or less (4 s measured by the owner)
-- [ ] Remove the last loading freeze (0.65 s on the laptop's first visit)
+- [x] First visit on 4G in 3 s or less (2026-12-28: 4.3 s -> 2.75 s on a simulated mid phone; confirm on the owner's phone)
+- [x] Remove the last loading freeze (2026-12-28: it was the browser decoding a 7480 px tab icon)
 - [ ] Test on a cheap Android phone
 
 **Polish**
