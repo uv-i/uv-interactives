@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { closed, LIFE, spawn, step, type Kind } from './life';
 
 /**
- * Makes the animals behind the pages swim and the corals sway. One flat picture each, drawn in thin strips that are moved
- * along the same body wave as in the dive (flex() in dive/shaders.ts): sharks and fish beat side to side, the whale up and
- * down, turtles row, jellyfish pulse.
- * why not the 3D engine or rows of frames: this is 2 KB of code and one small picture per animal, and it stops off screen.
+ * Draws the animals behind the pages, and the corals. How they move is in life.ts. One flat picture each, drawn in thin strips
+ * that follow the same body wave as in the dive (flex() in dive/shaders.ts): sharks and fish beat side to side, the whale up
+ * and down, turtles row, jellyfish squeeze.
+ * why not the 3D engine or rows of frames: this is a few KB of code and one small picture per animal, and it draws only what is on screen.
  */
-type Draw = (c: CanvasRenderingContext2D, img: HTMLImageElement, W: number, H: number, beat: number, amp: number) => void;
+type Draw = (c: CanvasRenderingContext2D, img: HTMLImageElement, W: number, H: number, beat: number, amp: number, vy?: number) => void;
 const TAIL = 0.1;   // empty room behind the tail, as a share of the picture's width
 
 /** A swimmer facing right, nose fixed. `up` = a whale: the wave goes up and down instead of toward the viewer and away. */
@@ -38,12 +39,14 @@ const turtle: Draw = (c, img, W, H, beat) => {
   }
   c.setTransform(1, 0, 0, 1, 0, 0);
 };
-/** The bell snaps shut and drifts open; everything under it follows late, more the further down it hangs. */
-const jelly: Draw = (c, img, W, H, beat) => {
-  const w = W / 1.3, h = (w * img.height) / img.width, step = Math.max(2, Math.round(h / 70)), kick = Math.round((H - h) * (0.5 - 0.5 * Math.max(0, Math.sin(beat - 0.5)) ** 2));
-  for (let y = 0; y < h; y += step) {
-    const low = (1.35 * y) / h, q = Math.max(0, Math.sin(beat - low * 3)) ** 2, k = 1 - q * (low < 0.3 ? 0.26 * Math.min(1, low / 0.16) : 0.16), sway = w * 0.2 * Math.max(0, low - 0.2) * Math.sin(beat * 0.6 - low * 5);
-    c.drawImage(img, 0, (y / h) * img.height, img.width, (step / h) * img.height, (W - w * k) / 2 + sway, y + kick, w * k, step);
+/** The bell squeezes shut, which is what moves it, then opens wide again. Arms and tentacles are pulled along behind: stretched on the push, spreading as it sinks. */
+const jelly = (bell: number): Draw => (c, img, W, H, beat, amp, vy = 0) => {
+  const w = W / 1.4, h = (w * img.height) / img.width, now = closed(beat) * amp, pull = Math.max(-1, Math.min(1, -vy / 28));
+  const hB = bell * h * (0.92 + 0.36 * now), hT = (1 - bell) * h * (1 + 0.16 * pull), top = 2, rim = 1.13 - 0.5 * now, dome = 1 - 0.14 * now, row = Math.max(1, Math.round(W / 90));
+  for (let y = 0; y < Math.min(H - top, hB + hT); y += row) {
+    const in1 = y / hB, u = (y - hB) / hT, v = in1 < 1 ? in1 * bell : bell + u * (1 - bell);
+    const k = in1 < 1 ? dome + (rim - dome) * in1 ** 1.6 : (rim + (1.05 - 0.4 * closed(beat - 0.12 - u * 0.3) * amp - 0.12 * pull - rim) * Math.min(1, u * 2.5));   // the squeeze runs down the tentacles, late
+    c.drawImage(img, 0, v * img.height, img.width, Math.min(img.height * (1 - v), (row / (in1 < 1 ? hB / bell : hT / (1 - bell))) * img.height), (W - w * k) / 2, top + y, w * k, row);
   }
 };
 /** Coral sheets: [width, height, pieces], a piece being [x, y, width, height, where it sits, how much it gives to the water]. Hard corals give none. */
@@ -61,38 +64,43 @@ const reef = (name: string): Draw => (c, img, W, H, beat) => {
     }
   }
 };
-/** Per animal: how to draw it, how fast it beats (radians a second), how wide, and the canvas's height as a share of its width. */
-export const MOVES: Record<string, { draw: Draw; speed: number; amp: number; tall: number }> = {
-  shark: { draw: swimmer(false), speed: 3.3, amp: 0.42, tall: 0.42 }, hammerhead: { draw: swimmer(false), speed: 3, amp: 0.42, tall: 0.43 }, whale: { draw: swimmer(true), speed: 1.7, amp: 0.2, tall: 0.5 },
-  golden: { draw: swimmer(false), speed: 8, amp: 0.5, tall: 0.75 }, banner: { draw: swimmer(false), speed: 7, amp: 0.45, tall: 1.1 }, sweetlips: { draw: swimmer(false), speed: 8.5, amp: 0.5, tall: 0.52 },
-  turtle: { draw: turtle, speed: 2.1, amp: 1, tall: 0.8 }, jelly: { draw: jelly, speed: 2.4, amp: 1, tall: 2.3 }, spotjelly: { draw: jelly, speed: 2.9, amp: 1, tall: 2 },
-  reef1: { draw: reef('reef1'), speed: 1.1, amp: 1, tall: 254 / 960 }, reef2: { draw: reef('reef2'), speed: 1, amp: 1, tall: 307 / 960 },
+/** Per animal: how to draw it, how big a tail stroke, and its canvas's height as a share of the width. */
+const LOOKS: Record<Kind, { draw: Draw; amp: number; tall: number }> = {
+  shark: { draw: swimmer(false), amp: 0.4, tall: 0.42 }, hammerhead: { draw: swimmer(false), amp: 0.42, tall: 0.43 }, whale: { draw: swimmer(true), amp: 0.2, tall: 0.5 },
+  golden: { draw: swimmer(false), amp: 0.42, tall: 0.75 }, banner: { draw: swimmer(false), amp: 0.4, tall: 1.1 }, sweetlips: { draw: swimmer(false), amp: 0.42, tall: 0.52 },
+  turtle: { draw: turtle, amp: 1, tall: 0.8 }, jelly: { draw: jelly(0.205), amp: 1, tall: 2.35 }, spotjelly: { draw: jelly(0.265), amp: 1, tall: 2.15 },
 };
+const SHOAL = LIFE.flatMap(({ kind, w }) => w.map((width) => ({ kind, width })));
 
 export function Swim() {
-  const here = useRef<HTMLElement>(null);
+  const first = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const all = [...here.current!.parentElement!.querySelectorAll<HTMLCanvasElement>('canvas[data-swim]')], seen = new Set<HTMLCanvasElement>(), pics: Record<string, HTMLImageElement> = {};
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, sharp = Math.min(1.6, devicePixelRatio || 1);
-    const at = new Map(all.map((c, i) => [c, { move: MOVES[c.dataset.swim!], beat: i * 1.7, seed: i * 2.3 }]));
-    const paint = (c: HTMLCanvasElement, dt: number) => {
-      const me = at.get(c)!, { move, seed } = me, img = pics[c.dataset.swim!]; if (!img?.complete || !img.naturalWidth) return;
-      if (!c.dataset.ready) { c.width = Math.round(c.offsetWidth * sharp); c.height = Math.round(c.width * move.tall); c.dataset.ready = '1'; }
-      me.beat += dt * move.speed * (1 + 0.4 * Math.sin(now / 1700 + seed));   // a few strong beats, then an easier stretch
-      const g = c.getContext('2d')!; g.clearRect(0, 0, c.width, c.height); move.draw(g, img, c.width, c.height, me.beat, move.amp);
+    const sea = first.current!.parentElement!, still = matchMedia('(prefers-reduced-motion: reduce)').matches, sharp = Math.min(1.6, devicePixelRatio || 1), small = innerWidth <= 700 ? 0.7 : 1;
+    const pics: Record<string, HTMLImageElement> = {}, pic = (n: string) => { if (!pics[n]) { pics[n] = new Image(); pics[n].src = `/sea/${n}.webp`; if (still) pics[n].onload = () => frame(performance.now()); } return pics[n].complete && pics[n].naturalWidth ? pics[n] : null; };
+    const bodies = [...sea.querySelectorAll<HTMLCanvasElement>('.sea-one')], reefs = [...sea.querySelectorAll<HTMLCanvasElement>('.sea-reef')];
+    const all = spawn(sea.offsetWidth, sea.offsetHeight); all.forEach((a) => { a.w *= small; a.off[0] *= small; a.off[1] *= small; });
+    const paint = (c: HTMLCanvasElement, img: HTMLImageElement, wide: number, tall: number, go: (g: CanvasRenderingContext2D) => void) => {
+      const W = Math.round(wide * sharp), H = Math.round(W * tall); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+      const g = c.getContext('2d')!; g.clearRect(0, 0, W, H); go(g);
     };
-    let now = 0, last = 0, raf = 0;
-    const tick = (t: number) => { raf = seen.size ? requestAnimationFrame(tick) : 0; if (t - last < 28) return; const dt = Math.min(0.1, (t - last) / 1000); last = now = t; seen.forEach((c) => paint(c, dt)); };   // about 30 a second is plenty here
-    const eye = new IntersectionObserver((list) => {
-      for (const { target, isIntersecting } of list) {
-        const c = target as HTMLCanvasElement, name = c.dataset.swim!; if (!isIntersecting) { seen.delete(c); continue; }
-        if (!pics[name]) { const img = pics[name] = new Image(); img.src = `/sea/${name}.webp`; if (still) img.onload = () => all.forEach((o) => o.dataset.swim === name && paint(o, 0)); }
-        if (!still) seen.add(c);
-      }
-      if (seen.size && !raf) raf = requestAnimationFrame(tick);
-    }, { rootMargin: '150px' });
-    all.forEach((c) => eye.observe(c));
-    return () => { eye.disconnect(); cancelAnimationFrame(raf); };
+    let last = 0, drawn = 0, raf = 0;
+    function frame(t: number) {
+      const box = sea.getBoundingClientRect(), dt = still ? 0 : Math.min(0.05, (t - last) / 1000), draw = still || t - drawn > 28; last = t; if (draw) drawn = t;   // moves every frame, redraws about 30 times a second
+      if (dt) step(all, box.width, box.height, dt, t / 1000);
+      all.forEach((a, i) => {
+        const c = bodies[i], look = LOOKS[a.kind], on = a.y + box.top > -260 && a.y + box.top < innerHeight + 260 && a.x > -a.w * 0.7 && a.x < box.width + a.w * 0.7, img = on && pic(a.kind);
+        c.style.visibility = img ? 'visible' : 'hidden'; if (!img) return;
+        const flat = a.kind === 'jelly' || a.kind === 'spotjelly', face = flat ? 1 : Math.abs(a.face) < 0.12 ? (a.face < 0 ? -0.12 : 0.12) : a.face;
+        c.style.transform = `translate3d(${(a.x - a.w / 2).toFixed(1)}px,${(a.y - (a.w * look.tall) / 2).toFixed(1)}px,0) scaleX(${face.toFixed(3)}) rotate(${a.tilt.toFixed(3)}rad)`;
+        if (draw) paint(c, img, a.w, look.tall, (g) => look.draw(g, img, c.width, c.height, a.beat, look.amp * (flat ? Math.min(1, a.push) : a.kind === 'turtle' ? 1 : a.push), a.vy));
+      });
+      if (draw && box.bottom < innerHeight + 400) reefs.forEach((c, i) => { const n = c.dataset.swim!, img = pic(n); if (img) paint(c, img, c.offsetWidth, REEF[n][1] / REEF[n][0], (g) => reef(n)(g, img, c.width, c.height, t / 900 + i * 2, 1)); });
+      if (!still) raf = requestAnimationFrame(frame);
+    }
+    raf = requestAnimationFrame((t) => { last = t; frame(t); });
+    if (still) addEventListener('scroll', onScroll, { passive: true });
+    function onScroll() { frame(performance.now()); }
+    return () => { cancelAnimationFrame(raf); removeEventListener('scroll', onScroll); };
   }, []);
-  return <i ref={here} hidden />;
+  return <>{SHOAL.map(({ kind, width }, i) => <canvas key={i} ref={i ? undefined : first} className="sea-one" data-swim={kind} style={{ width: `calc(${width}px * var(--small, 1))` }} />)}</>;
 }
