@@ -18,6 +18,7 @@ type Boot = 'loading' | 'ready' | 'flat';
 export function Dive() {
   const { mode, count, ended, pearls, toggles, muted, looking } = useDive();
   const [boot, setBoot] = useState<Boot>('loading');
+  const [built, setBuilt] = useState(0);   // 0..1, real build stages
   const [menu, setMenu] = useState(false);
   const [read, setRead] = useState<number | null>(null);   // an earlier layer reopened from the list
   const [touch, setTouch] = useState(false);
@@ -31,9 +32,11 @@ export function Dive() {
     const seed = asked >= 1 && asked <= 9999 ? asked : 1 + Math.floor(Math.random() * 9999);
     useDive.setState(useDive.getInitialState());
     if (!q.enable3D) { setBoot('flat'); return; }
-    import('./engine').then(({ createDive }) => {
+    import('./engine').then(async ({ createDive }) => {
       if (gone || !canvas.current) return;
-      api.current = createDive({ canvas: canvas.current, tag: tag.current!, coach: coach.current!, tether: tether.current!, needle: needle.current!, metres: metres.current! }, { tier: q.tier, seed });
+      const made = await createDive({ canvas: canvas.current, tag: tag.current!, coach: coach.current!, tether: tether.current!, needle: needle.current!, metres: metres.current! }, { tier: q.tier, seed }, (k) => { if (!gone) setBuilt(k); });
+      if (gone) { made.dispose(); return; }
+      api.current = made;
       if (process.env.NODE_ENV === 'development' || location.search.includes('debug')) (window as unknown as { dive: DiveApi }).dive = api.current;
       setBoot('ready');
       if (queued.current) api.current.begin(queued.current);
@@ -72,7 +75,7 @@ export function Dive() {
       <div className={css.stage}>
         <canvas ref={canvas} className={css.canvas} data-on={boot === 'ready' || undefined} aria-hidden="true" />
         {nav}
-        <Loader gone={boot === 'ready'} />
+        <Loader gone={boot === 'ready'} built={built} />
 
         {mode === 'hero' ? (
           <section className={css.hero}>
@@ -143,7 +146,7 @@ export function Dive() {
           </section>
         ) : null}
 
-        {!diving && boot === 'ready' ? <p className={css.lookHint}><Rotate3d />{touch ? 'One finger turns it, two zoom and move' : 'Drag to turn, scroll to zoom, middle-drag to move'}</p> : null}
+        {!diving && boot === 'ready' ? <p className={`${css.pill} ${css.lookHint}`}><Rotate3d />{touch ? 'One finger turns it, two zoom and move' : 'Drag to turn, scroll to zoom, middle-drag to move'}</p> : null}
       </div>
     </div>
   );

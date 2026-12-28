@@ -19,7 +19,7 @@ import { HALOS, buildJar } from './city';
 import { LAMP, SCREEN, buildBoat, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
 
 export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
-export type DiveApi = ReturnType<typeof createDive>;
+export type DiveApi = Awaited<ReturnType<typeof createDive>>;
 
 // Pixels the canvas may draw. Fill rate, not triangles, is what weak GPUs run out of.
 const BUDGET = { low: 0.9e6, medium: 1.3e6, high: 3.2e6 }, MAX_DPR = { low: 1.5, medium: 1.25, high: 1.75 };
@@ -38,7 +38,14 @@ const { lerp, smooth, clamp } = S;
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NL = 18, NX = 7 + NG + NL;     // bubbles, plankton, sparks, pearls + city lamps + gold trail + halo
 
-export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'; seed: number }) {
+/** Stages between two frames of the loader. Only the count matters: it is what `onStep` is measured against. */
+const STEPS = 13;
+
+export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'; seed: number }, onStep: (done: number) => void) {
+  // why: the build used to be one long task, which froze the loader on a phone. A timer, not
+  // requestAnimationFrame, so a tab opened in the background still finishes loading.
+  let steps = 0;
+  const step = () => { onStep(Math.min(1, ++steps / STEPS)); return new Promise<void>((r) => setTimeout(r, 8)); };
   const { canvas } = els, stage = canvas.parentElement!, set = useDive.setState, get = useDive.getState;
   const gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   gl.info.autoReset = true;
@@ -51,7 +58,8 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   /* ---------------------------------------------------------------- scenery */
   const sky = skyMaterial(); mesh(new PlaneGeometry(2, 2), sky, -10);
   const world = keep(worldMaterial()), glossy = keep(worldMaterial(1));
-  mesh(buildWorld(opts.seed), world);
+  await step();
+  mesh(await buildWorld(opts.seed, step), world); await step();
   const shadow = mesh(new PlaneGeometry(11, 11), shadowMaterial(), 1); shadow.rotation.x = -Math.PI / 2; shadow.position.set(0.9, S.BOTTOM - 0.02, -0.6);
 
   const strip = (n: number, at: (u: number) => [number, number], rows: number[][]) => {   // vertical sheet: rows = [yOf(u), k]
@@ -86,6 +94,8 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   }
   const sun = mesh(buildSun(), world), halo2 = mesh(new PlaneGeometry(1, 1), haloMaterial(), 3);
 
+  await step();
+
   /* -------------------------------------------------------------- the submarine */
   const sub = new Group(), hull = new Group(); scene.add(sub); sub.add(hull);
   const body = mesh(buildSub(), glossy), screw = mesh(buildScrew(), glossy); hull.add(body, screw); screw.position.set(...SCREW_AT);
@@ -107,6 +117,8 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   const caught = new Mesh(keep(new SphereGeometry(0.1, 16, 12)), keep(new MeshBasicMaterial({ color: '#fff0c2' }))); caught.position.set(WRIST[0] + 0.29, WRIST[1], WRIST[2]); arms[0].g.add(caught);
   let grab = 0, open = 0.1, bit = 0, whirr = 0, reachT = 0;
 
+  await step();
+
   /* ------------------------------------------------------------------- life */
   const inst = (g: BufferGeometry, n: number) => { const m = new InstancedMesh(keep(g), world, n); m.frustumCulled = false; scene.add(m); keep(m); return m; };
   const M = new Matrix4(), gullM = new Matrix4(), wingM = new Matrix4(), gullE = new Euler();
@@ -122,6 +134,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   BOATS.forEach((b, i) => boatMesh.setColorAt(i, new Color('#' + b[3])));
   // Half the flock circles the lighthouse, half works the water off the jetty.
   const gulls = Array.from({ length: 8 }, (_, i) => ({ x: i % 2 ? 0 : S.LIGHTHOUSE.x, z: i % 2 ? -0.5 : S.LIGHTHOUSE.z, r: (i % 2 ? 0.6 : 0.85) + rand() * 0.5, y: (i % 2 ? 0.75 : 1.75) + rand() * 0.6, a: i * 1.7 + rand(), sp: (0.28 + rand() * 0.14) * (i % 3 ? 1 : -1), s: 0.42 + rand() * 0.14 }));
+  await step();
   /* the two giants: one mesh each, bent along the path it swims */
   const giant = (body: BufferGeometry) => { const m = keep(bendMaterial()); return { g: mesh(body, m), bend: m.uniforms.uBend.value as Vector4, beat: m.uniforms.uBeat }; };
   const whale = giant(buildWhale()), shark = giant(buildShark()), hammer = giant(buildHammerhead());
@@ -565,7 +578,9 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     const dt = Math.min(0.1, (now - last) / 1000 || 0.016); govern((now - last) / 1000); last = now;
     tick(dt); gl.render(scene, cam);
   };
-  resize(); tick(0.016); gl.render(scene, cam);   // compile the shaders here, behind the loader
+  // Shaders compile off the main thread where the browser can; the time limit is for the ones that never report back.
+  resize(); await Promise.race([gl.compileAsync(scene, cam), new Promise((r) => setTimeout(r, 6000))]);
+  tick(0.016); gl.render(scene, cam); await step();   // the first real frame is drawn behind the loader
   raf = requestAnimationFrame((n) => { last = n; loop(n); });
 
   function begin(mode: 'sail' | 'scroll') {

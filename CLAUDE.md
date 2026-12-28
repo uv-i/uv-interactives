@@ -1432,3 +1432,7 @@ for BODY text rejected (readability/credibility) → hand accents only.
   scene: any later change to it means retaking them. Take all shots in one go, without awaiting between them, or the whale swims on.
 - **Site copy never says "unfinished"** (owner: it reads as negative). Headline: "Bring the light back"; the ending answers "The light is back".
 - **Gemini key in `.env.local` is rejected by Google** (400 "API key not valid"), so Leo, Idea Forge and Tidy up run on their offline replies.
+- **Loader = real progress (`Loader.tsx`, `STEPS` in engine.ts):** `createDive` is async and pauses between build stages; each pause paints more of the
+  grey submarine. It used to be one long task (893 ms on the laptop, far longer on a phone) and the owner saw it as "stuck". RULE: new heavy
+  start-up work gets its own `await step()` and bumps `STEPS`. Check with a `longtask` PerformanceObserver.
+- **Text over the 3D needs its own solid backing** (`.lookHint`): the block can be turned and zoomed under any part of the screen.

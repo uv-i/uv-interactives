@@ -232,9 +232,10 @@ export function buildOffLamp() {
 /** Middle of the screen, where the last light lands. */
 export const SCREEN: P3 = [CABINET.x - 0.05, ground(CABINET.x, CABINET.z) - 0.07 + 0.9 * CABINET.s, CABINET.z + 0.2];
 
-export function buildWorld(seed: number) {
+/** Built in slices: `step` lets the page draw between them, so the loader never freezes. */
+export async function buildWorld(seed: number, step: () => Promise<void>) {
   const k = new Kit();
-  terrain(k); footpath(k); island(k); cabinet(k); fossils(k); city(k); reef(k, rng(seed));
+  for (const part of [terrain, footpath, island, cabinet, fossils, city, (kit: Kit) => reef(kit, rng(seed))]) { part(k); await step(); }
   return k.build();
 }
 
