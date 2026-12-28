@@ -404,8 +404,8 @@ export function Figure({ src, alt, caption, mark }: {
 }
 
 export const learnMdxComponents = {
-  // Wide code scrolls sideways, so the keyboard must reach it. Highlighted code is already reachable; plain blocks are not.
-  pre: (p: React.HTMLAttributes<HTMLPreElement> & { 'data-language'?: string }) => <pre {...p} tabIndex={p['data-language'] ? undefined : 0} />,
+  // Wide code scrolls sideways, so the keyboard must reach it. The highlighter does this for its own blocks, not for plain ones.
+  pre: (p: React.HTMLAttributes<HTMLPreElement>) => <pre tabIndex={0} {...p} />,
   // The checklists are drawings, not controls: a screen reader reads the text and skips the box.
   input: (p: React.InputHTMLAttributes<HTMLInputElement>) => <input {...p} aria-hidden="true" />,
   Callout,
