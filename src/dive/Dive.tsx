@@ -60,7 +60,7 @@ export function Dive() {
       {nav}
       <picture><source media="(max-width: 700px)" srcSet="/dive/violet-m.jpg" /><img src="/dive/violet.jpg" alt="A cut-out block of ocean: a gold submarine with a lion’s face, a dark lighthouse on the island above, and an arcade machine on the sea floor." /></picture>
       <div className={css.flatBody}>
-        <h1>Dive into an unfinished game</h1>
+        <h1>Bring the light back</h1>
         <p>A game starts as grey boxes. Each of these layers turns it into something you want to keep playing.</p>
         <ol>{STOPS.map((s) => <li key={s.name} className={css.clay}><h2>{s.name}</h2><p>{s.line}</p><Link href={s.href}>{s.learn}</Link></li>)}</ol>
       </div>
@@ -76,9 +76,9 @@ export function Dive() {
 
         {mode === 'hero' ? (
           <section className={css.hero}>
-            <h1>Dive into an <br />unfinished game</h1>
-            <p className={css.long}>The lighthouse is dark because its game was never finished. Dive for the six lights that turn grey boxes into a game, and bring it back.</p>
-            <p className={css.short}>Find six lights. Relight the lighthouse.</p>
+            <h1>Bring the <br />light back</h1>
+            <p className={css.long}>The old lighthouse has gone dark. Dive for six lights, and watch each one bring a game to life.</p>
+            <p className={css.short}>Dive for six lights. Bring a game to life.</p>
             <div className={css.cta}>
               <button type="button" className={`${css.btn} ${css.gold}`} onClick={() => begin('sail')}>Start the dive</button>
               <button type="button" className={css.btn} onClick={() => begin('scroll')}>Scroll instead</button>
