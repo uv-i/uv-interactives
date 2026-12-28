@@ -24,6 +24,8 @@ export function Arcade() {
   const sound = useRef<ReturnType<typeof createSound> | null>(null), again = useRef<HTMLButtonElement>(null);
   const [phase, setPhase] = useState<Phase>('intro'), [hud, setHud] = useState<Hud>({ left: ROUND, score: 0, next: 0, best: 0 });
   const [result, setResult] = useState<Result | null>(null), [muted, setMuted] = useState(false), [ready, setReady] = useState(false);
+  const [home, setHome] = useState('/');   // whoever came from the ending goes back to the ending
+  useEffect(() => { if (new URLSearchParams(location.search).get('from') === 'dive') setHome('/?end'); }, []);
 
   useEffect(() => {
     const el = root.current!, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -81,7 +83,7 @@ export function Arcade() {
   return (
     <div ref={root} className={css.root} data-phase={phase}>
       <div className={css.bar}>
-        <Link className={css.pill} href="/">Back to the dive</Link>
+        <Link className={css.pill} href={home}>Back to the dive</Link>
         <button type="button" className={css.pill} onClick={toggle} aria-pressed={muted} aria-label="Mute sound">{muted ? <VolumeX aria-hidden /> : <Volume2 aria-hidden />}</button>
       </div>
       <div className={css.game}>

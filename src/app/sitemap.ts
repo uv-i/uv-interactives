@@ -5,7 +5,7 @@ import { TOPICS, getAllPosts, getPostsByTopic, getSeriesList, type LearnTopic } 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = studioConfig.siteUrl;
   const now = new Date();
-  const routes = ['', '/lab', '/games', '/contact', '/path'];
+  const routes = ['', '/lab', '/games', '/contact', '/path', '/arcade'];
 
   const staticEntries: MetadataRoute.Sitemap = routes.map((path) => ({
     url: `${base}${path}`,

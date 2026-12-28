@@ -18,7 +18,7 @@ import { createWhale } from './whale';
 import { HALOS, buildJar } from './city';
 import { LAMP, SCREEN, buildBoat, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
 
-export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
+export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; play: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
 export type DiveApi = Awaited<ReturnType<typeof createDive>>;
 
 // Pixels the canvas may draw. Fill rate, not triangles, is what weak GPUs run out of.
@@ -209,7 +209,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const orb3 = { yaw: 0, pitch: 0, zoom: 1, yawTo: 0, pitchTo: 0, zoomTo: 1, vyaw: 0, at: new Vector3(), atTo: new Vector3() };
   const shot = { ox: 0, oy: 0, H: 18 }, fingers = new Map<number, { x: number; y: number }>(), right3 = new Vector3(), up3 = new Vector3();
   let lookT = 0, cloudT = 0;
-  const lampPos = new Vector3(), v3 = new Vector3(), subWorld = new Vector3();
+  const machineAt = new Vector3(...SCREEN), lampPos = new Vector3(), v3 = new Vector3(), subWorld = new Vector3();
   U.uArtR.value = 20; U.uArtPos.value.set(HERO.x, HERO.y, HERO.z); U.uPhys.value = U.uLight.value = U.uJuice.value = 1; U.uDawn.value = U.uDeep.value = 0;
 
   const on = (i: number) => { const g = get(); return g.mode === 'hero' ? true : g.ended ? g.toggles[S.LAYERS[i]] : g.count > i; };
@@ -283,6 +283,11 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     f.x = x; f.y = y;
   };
   const clear = (e: PointerEvent) => {
+    // A tap on the lit machine is a press on its label. A drag that starts there still turns the block.
+    if (e.type === 'pointerup' && fingers.size === 1 && !midDrag && machine.r) {
+      const f = fingers.get(e.pointerId);
+      if (f && e.timeStamp - from.t < 300 && Math.hypot(f.x - from.x, f.y - from.y) < 10 && Math.hypot(f.x - machine.x, f.y - machine.y) < machine.r) els.play.click();
+    }
     fingers.delete(e.pointerId); if (!ptr) return;
     // A quick tap means "go there": the sub carries on after the finger lifts.
     if (e.type === 'pointerup' && e.timeStamp - from.t < 300 && Math.hypot(ptr.x - from.x, ptr.y - from.y) < 14) {
@@ -292,6 +297,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   }, blur = () => { ptr = goal = null; keys.clear(); fingers.clear(); };
   // Stops Windows' middle-click auto-scroll from taking the drag.
   const noAuto = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+  const machine = { x: 0, y: 0, r: 0 };   // the lit arcade screen in pixels; r is 0 while it cannot be played
   let midDrag = false, goalT = 0, playH = 3;
   addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', blur);
   stage.addEventListener('pointerdown', pd); stage.addEventListener('pointermove', pmv); stage.addEventListener('pointerup', clear); stage.addEventListener('pointercancel', clear); stage.addEventListener('wheel', wheel, { passive: false }); stage.addEventListener('mousedown', noAuto);
@@ -524,6 +530,13 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       const q = project(orb.position.x, orb.position.y, S.PLANE_Z), m = 58, tx2 = clamp(q.x, m, w - (wide ? 210 : m)), ty2 = clamp(q.y - Math.min(58, 0.3 * (h / playH)), !wide && q.x > w - 170 ? 290 : 128, h - 210);   // clear of the panel and the card
       els.tag.style.opacity = '1'; els.tag.style.transform = `translate(${tx2}px, ${ty2}px) translate(-50%, -100%)`;
     } else els.tag.style.opacity = '0';
+    /* the machine is lit and facing us: its label opens the arcade game */
+    machine.r = 0;
+    if (get().ended && z < 0.02 && v3.copy(cam.position).sub(machineAt).normalize().z > 0.3) {
+      const q = project(...SCREEN), r = (h / shot.H) * orb3.zoom;   // r: pixels in one unit of the world
+      if (q.x > 0 && q.x < w && q.y > 70 && q.y < h) { machine.x = q.x; machine.y = q.y; machine.r = Math.max(30, r * 0.62); els.play.style.transform = `translate(${clamp(q.x, 60, w - 60)}px, ${q.y - r * 0.75}px) translate(-50%, -100%)`; }
+    }
+    els.play.toggleAttribute('data-on', machine.r > 0);
     offGlass.visible = !get().ended && (!play || get().count < 6 || shipT < SHIP.lit);
     const fly = play && shipT >= SHIP.let && shipT < SHIP.lit; parcel.visible = fly;
     if (fly) {

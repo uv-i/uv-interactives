@@ -23,7 +23,7 @@ function shuffleIndices(len: number): number[] {
 
 const PAGE_LINKS: { keywords: string[]; route: string; label: string }[] = [
   { keywords: ['dev lab', '/lab', 'teaching', 'unity tutorial', 'coin rush', 'oop pillars', 'learn'], route: '/lab', label: 'Dev Lab' },
-  { keywords: ['guess in 10', 'uv originals', 'our games', 'games page', 'in development'], route: '/games', label: 'Games' },
+  { keywords: ['guess in 10', 'mergeverse', 'uv originals', 'our games', 'games page', 'in development'], route: '/games', label: 'Games' },
   { keywords: ['contact', 'get in touch', 'reach out', 'send a message', 'email'], route: '/contact', label: 'Contact' },
 ];
 

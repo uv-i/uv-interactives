@@ -1460,9 +1460,11 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Credits rule (owner, 2026-12-28):** games made at a studio are team work. Name the studio (`credits` in `games.ts`), say only what Bhuvanesh's part was,
   never "solo" and never as UV Interactives games. This replaces every older "never imply authorship" note about Guess In 10 above.
 
-## Session — MergeVerse arcade, test page (2026-12-28, branch `unfinished-game`)
-- **`/arcade`** = a 60-second web cut of the owner's Unity game MergeVerse (`D:\uvi\Unity\MergeVerse`). `noindex`, linked from nowhere until the owner
-  approves the feel; then it opens from the dive's arcade machine. No physics library, no new dependency.
+## Session — MergeVerse arcade (2026-12-28, branch `unfinished-game`)
+- **`/arcade`** = a 60-second web cut of the owner's Unity game MergeVerse (`D:\uvi\Unity\MergeVerse`). Owner passed the feel on their phone. Opened from
+  the lit machine at the ending (`machine` and `els.play` in engine.ts), the ending's text link, and its card on Games. No physics library, no new dependency.
+- **`/?end`** opens the dive at its ending. `toArcade` in Dive.tsx writes it into the history, so Back returns to "Work with me" and not the poster.
+- Never run two dev servers in this folder: they overwrite each other's `.next` and pages answer 500.
 - **`src/arcade/sim.ts`** = rules and circle physics; numbers come from `Wildlife.asset` and `BoardController.cs`. Check: `node src/arcade/sim.check.mjs`
   (also simulates careless to expert players). Drops grow with the biggest animal (`shift`), or nobody passes a Bear in 60 seconds.
 - GOTCHA: apply warm-start impulses only after ALL contacts are measured, or resting animals read as landing and bounce for ever.

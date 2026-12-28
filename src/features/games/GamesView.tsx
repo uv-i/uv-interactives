@@ -37,18 +37,27 @@ export function GamesView({ games }: { games: Game[] }) {
   return (
     <>
       <PageHead title="Games, made and looked after" art={{ src: '/art/cabinet.webp', width: 463, height: 820 }}>
-        One live game to keep running, one you can play right now, and one that is still grey boxes.
+        One live game to keep running, two you can play right now, and one that is still grey boxes.
       </PageHead>
       <Container className="grid gap-7 pb-20">
         {games.filter((g) => g.ownership === 'partner').map((g) => <PartnerGame key={g.id} game={g} />)}
-        <div className="grid gap-7 md:grid-cols-2">
+        <div className="grid gap-7 lg:grid-cols-3">
           <article className="clay flex flex-col p-7 sm:p-9">
             <Image src="/art/half.webp" alt="A block of ocean, half grey boxes and half finished." width={988} height={1100} unoptimized className="mx-auto h-64 w-auto" />
             <h2 className="mt-5 text-3xl">The dive</h2>
             <p className="mb-6 mt-3 text-lg text-pearl/90">The small game on the home page. Steer a submarine through a sea of grey boxes and add physics, art, light, sound and juice on the way down.</p>
             <Link href="/" className="btn btn-gold mt-auto self-start">Play it</Link>
           </article>
-          {games.filter((g) => g.ownership === 'original').map((g) => (
+          {games.filter((g) => g.playableUrl).map((g) => (
+            <article key={g.id} className="clay flex flex-col p-7 sm:p-9">
+              <Image src={g.screenshots![0]} alt="A bamboo frame filled with round cartoon animals of every size." width={768} height={880} unoptimized className="mx-auto h-64 w-auto rounded-2xl" />
+              <h2 className="mt-5 text-3xl">{g.title}</h2>
+              <p className="mt-3 text-lg text-pearl/90">{g.summary}</p>
+              <p className="mb-6 mt-3 text-lg font-bold text-gold">In development, in {g.engine}</p>
+              <Link href={g.playableUrl!} prefetch={false} className="btn btn-gold mt-auto self-start">Play 60 seconds</Link>
+            </article>
+          ))}
+          {games.filter((g) => g.ownership === 'original' && !g.playableUrl).map((g) => (
             <article key={g.id} className="clay clay-grey flex flex-col p-7 sm:p-9">
               <Image src="/art/grey.webp" alt="The same block of ocean, still all grey boxes." width={813} height={900} unoptimized className="mx-auto h-64 w-auto" />
               <h2 className="mt-5 text-3xl">Still grey boxes</h2>

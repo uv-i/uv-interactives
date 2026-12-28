@@ -25,7 +25,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] A 15-second clip of the dive for LinkedIn and YouTube
 
 ## 3. Delight
-- [ ] 60-second MergeVerse in the arcade machine: playable at `/arcade` (2026-12-28); next, your phone test, then open it from the machine
+- [x] 60-second MergeVerse in the arcade machine: tap the lit machine at the ending, or play it from Games (2026-12-28)
 - [ ] A 10-second toy at each light, such as a gravity slider for Physics
 - [ ] Music that gains one instrument per light
 - [ ] Phone vibration on pickups and bumps

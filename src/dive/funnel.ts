@@ -16,7 +16,8 @@ export function stages(mode: 'hero' | 'sail' | 'scroll', count: number, ended: b
  * ponytail: up to 8 views per finished dive, from a free allowance of 50,000 a month. Send fewer stages if it runs out.
  */
 export function recordDive() {
-  const sent = new Set<string>();
+  // Coming back from the arcade opens at the ending: those stages were counted on the way down.
+  const at = useDive.getState(), sent = new Set(stages(at.mode, at.count, at.ended));
   return useDive.subscribe((s) => {
     for (const stage of stages(s.mode, s.count, s.ended)) {
       if (sent.has(stage)) continue;

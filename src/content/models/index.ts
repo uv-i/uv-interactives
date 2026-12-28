@@ -62,7 +62,7 @@ export interface Game {
   trailerYoutubeId?: string;
   /** Array of screenshot URLs. */
   screenshots?: string[];
-  /** URL to play in browser (WebGL builds). */
+  /** Where a version of it can be played in the browser. */
   playableUrl?: string;
 }
 

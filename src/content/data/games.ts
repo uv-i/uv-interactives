@@ -28,13 +28,25 @@ export const games: Game[] = [
     },
   },
   {
+    id: 'mergeverse',
+    title: 'MergeVerse',
+    genre: 'Mobile · Merge puzzle',
+    engine: 'Unity',
+    status: 'in-development',
+    summary:
+      'A merge puzzle for phones. Drop two of the same animal together and they become a bigger one, from a mouse up to an elephant. The 60-second round here is a small version made for this site.',
+    ownership: 'original',
+    screenshots: ['/games/mergeverse.webp'],
+    playableUrl: '/arcade',
+  },
+  {
     id: 'uv-original-01',
     title: 'UV Original — in development',
     genre: 'To be revealed',
     engine: 'Unreal',
     status: 'in-development',
     summary:
-      "The studio's first original game, growing out of the Unreal and Fortnite work. It has no name to show yet.",
+      'An original game growing out of the Unreal and Fortnite work. It has no name to show yet.',
     ownership: 'original',
   },
 ];

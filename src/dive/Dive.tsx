@@ -13,6 +13,8 @@ import { recordDive } from './funnel';
 import { useDive } from './store';
 import css from './dive.module.css';
 
+/** The arcade is opened from the ending, and `?end` brings the player back to it. */
+const ARCADE = '/arcade?from=dive';
 const NAV = [['/games', 'Games'], ['/lab', 'Dev Lab'], ['/contact', 'Contact']];
 type Boot = 'loading' | 'ready' | 'flat';
 
@@ -23,7 +25,7 @@ export function Dive() {
   const [menu, setMenu] = useState(false);
   const [read, setRead] = useState<number | null>(null);   // an earlier layer reopened from the list
   const [touch, setTouch] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLDivElement>(null), coach = useRef<HTMLDivElement>(null), tether = useRef<HTMLDivElement>(null), needle = useRef<SVGPathElement>(null), metres = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLDivElement>(null), play = useRef<HTMLAnchorElement>(null), coach = useRef<HTMLDivElement>(null), tether = useRef<HTMLDivElement>(null), needle = useRef<SVGPathElement>(null), metres = useRef<HTMLElement>(null);
   const api = useRef<DiveApi | null>(null), queued = useRef<'sail' | 'scroll' | null>(null);
 
   useEffect(() => {
@@ -31,16 +33,18 @@ export function Dive() {
     setTouch(window.matchMedia('(pointer: coarse)').matches);
     const asked = Math.floor(Number(new URLSearchParams(location.search).get('sea')));
     const seed = asked >= 1 && asked <= 9999 ? asked : 1 + Math.floor(Math.random() * 9999);
-    useDive.setState(useDive.getInitialState());
+    const back = new URLSearchParams(location.search).has('end');
+    useDive.setState({ ...useDive.getInitialState(), ...(back && q.enable3D ? { mode: 'sail', count: 6, ended: true } : {}) });
     if (!q.enable3D) { setBoot('flat'); return; }
     import('./engine').then(async ({ createDive }) => {
       if (gone || !canvas.current) return;
-      const made = await createDive({ canvas: canvas.current, tag: tag.current!, coach: coach.current!, tether: tether.current!, needle: needle.current!, metres: metres.current! }, { tier: q.tier, seed }, (k) => { if (!gone) setBuilt(k); });
+      const made = await createDive({ canvas: canvas.current, tag: tag.current!, play: play.current!, coach: coach.current!, tether: tether.current!, needle: needle.current!, metres: metres.current! }, { tier: q.tier, seed }, (k) => { if (!gone) setBuilt(k); });
       if (gone) { made.dispose(); return; }
       api.current = made;
       if (process.env.NODE_ENV === 'development' || location.search.includes('debug')) (window as unknown as { dive: DiveApi }).dive = api.current;
       setBoot('ready');
-      if (queued.current) api.current.begin(queued.current);
+      if (back) made.mute(false);   // wakes the sound: this visitor has already pressed something
+      if (queued.current) made.begin(queued.current);
     }).catch((err) => { console.error(err); if (!gone) setBoot('flat'); });
     return () => { gone = true; api.current?.dispose(); api.current = null; };
   }, []);
@@ -48,8 +52,11 @@ export function Dive() {
   useEffect(() => setRead(null), [count, mode]);
   useEffect(recordDive, []);
 
-  const begin = (m: 'sail' | 'scroll') => { setMenu(false); if (api.current) api.current.begin(m); else queued.current = m; };
+  const begin = (m: 'sail' | 'scroll') => { setMenu(false); if (location.search.includes('end')) history.replaceState(null, '', '/'); if (api.current) api.current.begin(m); else queued.current = m; };
   const diving = mode !== 'hero' && !ended, shown = read ?? count - 1, stop = shown >= 0 ? STOPS[shown] : null, next = STOPS[count];
+
+  // Leaves the ending behind in the history, so the phone's own back button returns to it too.
+  const toArcade = () => history.replaceState(null, '', '/?end');
 
   const nav = (
     <header className={css.top}>
@@ -110,6 +117,7 @@ export function Dive() {
 
         <div ref={tether} className={css.tether} aria-hidden="true" />
         <div ref={tag} className={css.tag} aria-hidden="true">{next?.name}</div>
+        <Link ref={play} href={ARCADE} prefetch={false} onClick={toArcade} className={css.play} tabIndex={-1} aria-hidden="true"><Gamepad2 /><span>Play<b> MergeVerse</b></span></Link>
         <div ref={coach} className={css.coach} aria-hidden="true"><span>{touch ? <Pointer /> : <MousePointer2 />}</span></div>
 
         <div aria-live="polite" className={css.cardWrap}>
@@ -145,6 +153,7 @@ export function Dive() {
             </div>
             <p className={css.again}>
               <button type="button" onClick={() => begin('sail')}>Dive again</button>
+              <Link href={ARCADE} prefetch={false} onClick={toArcade}>Play MergeVerse</Link>
             </p>
           </section>
         ) : null}
