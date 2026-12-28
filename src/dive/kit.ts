@@ -49,12 +49,14 @@ export class Kit {
     if (o.flat) { g.deleteAttribute('normal'); g.computeVertexNormals(); }
     const p = g.getAttribute('position'), n = g.getAttribute('normal');
     g.computeBoundingBox();
+    const own = g.getAttribute('color');   // a shape can bring its own colours (the whale's skin)
     const y0 = g.boundingBox!.min.y, h = Math.max(1e-3, g.boundingBox!.max.y - y0), ao = o.ao ?? 0.25;
     col.set('#' + color);
     for (let i = 0; i < p.count; i++) {
       const up = (p.getY(i) - y0) / h, k = 1 - ao * (1 - up) * (1 - up);   // darker at the foot: cheap contact shade
       this.pos.push(p.getX(i), p.getY(i), p.getZ(i));
       this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
+      if (own) col.setRGB(own.getX(i), own.getY(i), own.getZ(i));
       this.col.push(col.r * k, col.g * k, col.b * k);
       this.aux.push(this.mode, o.glow ?? 0, (o.sway ?? 0) * Math.max(0, p.getY(i) - this.c[1]));
       this.cen.push(...this.c);

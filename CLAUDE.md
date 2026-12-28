@@ -1403,6 +1403,8 @@ for BODY text rejected (readability/credibility) → hand accents only.
   made the scene believable and gave the eye nothing to land on.
 - **Story: bring the light back.** Lighthouse and machine are dark (`buildOffLamp`, `buildOffGlass`) until the game is shipped; the lamp comes
   on as the camera pulls out to the pink ending (`lit` in `engine.ts`). The Light switch on the ending puts it out again.
+- **The whale is strictly a humpback** (owner's photos, `buildWhale` in giants.ts): one skin from the `HUMPBACK` profile table; put
+  details on it with `onWhale()`. The fluke is ONE blade tip to tip. No blue-whale or orca traits.
 - **`uCalm`** (shaders.ts) cools and dims reef and rock on the poster only. `Kit.prop({ star: true })` (mode 2) opts a prop out.
 - **`giants.ts` + `whale.ts`:** humpback and great white. The whale picks breach / blow / look at random with uneven cruising between; add a
   move by adding marks to `MOVES`. Shapes face +x: a fin on the +z side needs a NEGATIVE yaw to sweep back (first version was reversed).

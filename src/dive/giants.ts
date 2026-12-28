@@ -5,35 +5,83 @@
  * why a humpback and not a blue whale: blue whales almost never breach, and the calls in
  * sound.ts already slide like a humpback's. why only two: more bodies and the sub stops leading.
  */
+import { BufferAttribute, BufferGeometry, Color, Vector3 } from 'three';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
 
 const whole = (draw: (k: Kit) => void) => { const k = new Kit(); k.prop([0, 0, 0], () => draw(k)); return k.build(); };
-/** A body as rings: x, height of the middle, radius. Rings are added in between, or a bend shows as corners. */
-const loft = (k: Kit, rings: [number, number, number][], color: string, z = 1) => {
-  const n = rings.length, fine: [number, number, number][] = [];
+/** Rows of numbers, first column = x, with smooth rows added in between, or a bend shows as corners. */
+const smooth = (rows: number[][]) => {
+  const n = rows.length, out: number[][] = [];
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < 4; j++) {
-    const u = j / 4, [a, b, c, d] = [rings[Math.max(0, i - 1)], rings[i], rings[i + 1], rings[Math.min(n - 1, i + 2)]], h = c[0] - b[0], u2 = u * u, u3 = u2 * u;
-    const f = (q: 1 | 2) => (2 * u3 - 3 * u2 + 1) * b[q] + (u3 - 2 * u2 + u) * ((c[q] - a[q]) / (c[0] - a[0])) * h + (3 * u2 - 2 * u3) * c[q] + (u3 - u2) * ((d[q] - b[q]) / (d[0] - b[0])) * h;
-    fine.push([b[0] + h * u, f(1), Math.max(0.004, f(2))]);
+    const u = j / 4, [a, b, c, d] = [rows[Math.max(0, i - 1)], rows[i], rows[i + 1], rows[Math.min(n - 1, i + 2)]], h = c[0] - b[0], u2 = u * u, u3 = u2 * u;
+    out.push(b.map((_, q) => (q ? (2 * u3 - 3 * u2 + 1) * b[q] + (u3 - 2 * u2 + u) * ((c[q] - a[q]) / (c[0] - a[0])) * h + (3 * u2 - 2 * u3) * c[q] + (u3 - u2) * ((d[q] - b[q]) / (d[0] - b[0])) * h : b[0] + h * u)));
   }
-  fine.push(rings[n - 1]);
-  k.tube(fine.map(([x, y]): P3 => [x, y, 0]), fine.map((r) => r[2]), color, 14, { ao: 0.2, scale: [1, 1, z] });
+  return [...out, rows[n - 1]];
 };
-const BACK = '4a5fc4', BELLY = 'f0eaff', GREY = '7f93c9';
+/** A round body as rings: x, height of the middle, radius. */
+const loft = (k: Kit, rings: [number, number, number][], color: string, z = 1) => {
+  const f = smooth(rings);
+  k.tube(f.map(([x, y]): P3 => [x, y, 0]), f.map((r) => Math.max(0.004, r[2])), color, 14, { ao: 0.2, scale: [1, 1, z] });
+};
+/** One closed skin over loops of points, each point with its own colour. */
+const skin = (k: Kit, loops: P3[][], paint: (i: number, j: number) => string) => {
+  const m = loops[0].length, pos = loops.flat(2), idx: number[] = [], rgb: number[] = [], c = new Color();
+  loops.forEach((l, i) => l.forEach((_, j) => { c.set('#' + paint(i, j)); rgb.push(c.r, c.g, c.b); }));
+  for (let i = 0; i < loops.length - 1; i++) for (let j = 0; j < m; j++) { const l = (j + 1) % m; idx.push(i * m + j, i * m + l, (i + 1) * m + j, (i + 1) * m + j, i * m + l, (i + 1) * m + l); }
+  let vol = 0; const at = (i: number) => new Vector3(...loops[Math.floor(i / m)][i % m]);
+  for (let i = 0; i < idx.length; i += 3) vol += at(idx[i]).dot(at(idx[i + 1]).cross(at(idx[i + 2])));
+  if (vol < 0) idx.reverse();   // mirrored fins come out inside-out otherwise
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(rgb), 3)); g.setIndex(idx); g.computeVertexNormals();
+  k.add(g, 'ffffff', { ao: 0.1 });
+};
+const BELLY = 'f0eaff', GREY = '7f93c9';
+
+/**
+ * A humpback and only a humpback (owner's photos): flat knobbly head, mouth line dropping under the eye, grooved white
+ * throat, flippers a third of its length with a bumpy front edge, a small hooked fin on a hump, a tail stock that is
+ * deep but thin, and one flat notched fluke. A blue whale has short smooth flippers: do not mix them.
+ */
+const HUMPBACK = smooth([   // x, top, bottom, half width
+  [0.95, 0.03, 0.02, 0.006], [0.935, 0.055, -0.025, 0.05], [0.86, 0.078, -0.085, 0.098], [0.7, 0.1, -0.16, 0.145], [0.5, 0.132, -0.212, 0.183], [0.28, 0.17, -0.235, 0.21],
+  [0.05, 0.188, -0.225, 0.212], [-0.17, 0.186, -0.185, 0.182], [-0.36, 0.16, -0.125, 0.132], [-0.53, 0.125, -0.066, 0.082], [-0.67, 0.093, -0.024, 0.046], [-0.79, 0.066, 0.008, 0.026], [-0.86, 0.046, 0.026, 0.008],
+]);
+/** A point on the body: x along it, up -1 (belly) .. 1 (back), side -1 / 1. */
+const onWhale = (x: number, up: number, side: number, out = 0): P3 => {
+  let i = 0; while (i < HUMPBACK.length - 2 && HUMPBACK[i + 1][0] > x) i++;
+  const a = HUMPBACK[i], b = HUMPBACK[i + 1], u = (x - a[0]) / (b[0] - a[0]), [top, low, w] = [1, 2, 3].map((q) => a[q] + (b[q] - a[q]) * u), flat = Math.sqrt(1 - up * up);
+  return [x, (top + low) / 2 + up * ((top - low) / 2 + out), side * flat * (w + out)];
+};
+const HIDE = '3f4db0', KNOB = '6c79d6', GROOVE = '9f97d2';
 
 export const buildWhale = () => whole((k) => {
-  loft(k, [[1, 0.03, 0.01], [0.95, 0.03, 0.09], [0.8, 0.03, 0.17], [0.5, 0.02, 0.25], [0.15, 0, 0.275], [-0.18, 0.01, 0.235], [-0.42, 0.03, 0.165], [-0.6, 0.04, 0.1], [-0.72, 0.04, 0.058]], BACK, 1.05);
-  loft(k, [[0.97, -0.03, 0.01], [0.9, -0.05, 0.08], [0.7, -0.075, 0.15], [0.45, -0.085, 0.195], [0.15, -0.075, 0.21], [-0.12, -0.03, 0.15], [-0.3, 0.02, 0.05]], BELLY, 1.12);
-  for (const z of [-0.12, -0.06, 0, 0.06, 0.12]) k.tube([[0.86, -0.125, z * 0.6], [0.6, -0.232 + z * z * 2.2, z], [0.3, -0.29 + z * z * 2.2, z], [0.08, -0.268 + z * z * 2.2, z * 0.9]], [0.004, 0.009, 0.009, 0.003], 'b7aee0', 5, { ao: 0 });   // throat pleats
+  const N = 30, turn = (j: number) => (j / N) * Math.PI * 2;
+  skin(k, HUMPBACK.map(([x]) => Array.from({ length: N }, (_, j) => onWhale(x, Math.sin(turn(j)), Math.cos(turn(j)) < 0 ? -1 : 1))), (i, j) => {
+    const x = HUMPBACK[i][0], ragged = 0.13 * Math.sin(x * 29 + j * 1.7) + 0.08 * Math.sin(x * 53 - j);
+    return x < 0.93 && Math.sin(turn(j)) < -0.42 - 0.42 * Math.max(0, 0.35 - x) + ragged * (x > 0.35 ? 0.35 : 1) ? BELLY : HIDE;
+  });
   for (const s of [-1, 1]) {
-    k.ball(0.026, 'ffffff', { at: [0.66, 0.01, s * 0.222], seg: 10, ao: 0 }).ball(0.017, PAL.dark, { at: [0.672, 0.012, s * 0.24], seg: 8, ao: 0 });
-    // Fins sweep back: tips point at the tail, so the yaw is minus on the +z side.
-    // The long knobbly flippers are what make it a humpback.
-    k.ball([0.1, 0.022, 0.32], BACK, { at: [0.28, -0.14, s * 0.42], rot: [s * 0.42, s * -0.5, 0], seg: 12 }).ball([0.06, 0.018, 0.2], BELLY, { at: [0.265, -0.162, s * 0.42], rot: [s * 0.42, s * -0.5, 0], seg: 10 });
+    for (const up of [-0.55, -0.72, -0.86, -0.96]) k.tube([0.86, 0.72, 0.56, 0.4, 0.24, 0.1].map((x) => onWhale(x, up, s)), [0.002, 0.006, 0.007, 0.007, 0.006, 0.002], GROOVE, 5, { ao: 0 });
+    k.tube([[0.935, 0.3], [0.86, 0.28], [0.76, 0.24], [0.66, 0.16], [0.58, 0], [0.53, -0.24]].map(([x, up]) => onWhale(x, up, s)), [0.003, 0.006, 0.007, 0.007, 0.007, 0.003], '232a6b', 5, { ao: 0 });   // mouth
+    k.ball(0.021, 'ffffff', { at: onWhale(0.515, 0.02, s, -0.006), seg: 10, ao: 0 }).ball(0.015, PAL.dark, { at: onWhale(0.52, 0.02, s, 0.004), seg: 8, ao: 0 });
+    for (const [x, up] of [[0.88, 0.62], [0.8, 0.62], [0.72, 0.6], [0.63, 0.6], [0.9, -0.05], [0.83, -0.02], [0.75, -0.08]]) k.ball(0.0115, KNOB, { at: onWhale(x, up, s), seg: 6, ao: 0 });
+    // Flipper: hangs down, out and back, white under and along its bumpy front edge.
+    const d = new Vector3(-0.42, -0.5, s * 0.75).normalize(), chord = new Vector3(1, 0, 0).addScaledVector(d, -d.x).normalize(), thick = new Vector3().crossVectors(d, chord).multiplyScalar(s), root = new Vector3(0.36, -0.1, s * 0.15);
+    const S = 26, R = 12;
+    skin(k, Array.from({ length: S + 1 }, (_, i) => {
+      const u = i / S, wide = (0.07 + 0.014 * Math.sin(u * 3.1)) * Math.sqrt(Math.max(0.004, 1 - u ** 5)) * (1 - 0.45 * u), knob = 0.009 * Math.sin(u * 50) * Math.min(1, u * 5) * (1 - u ** 6);
+      const mid = root.clone().addScaledVector(d, 0.62 * u).addScaledVector(chord, -0.09 * u * u);
+      return Array.from({ length: R }, (_, j): P3 => { const a = (j / R) * Math.PI * 2, front = Math.cos(a); return mid.clone().addScaledVector(chord, front * wide + Math.max(0, front) * knob).addScaledVector(thick, Math.sin(a) * 0.022 * (1 - 0.6 * u)).toArray(); });
+    }), (i, j) => { const a = (j / R) * Math.PI * 2; return Math.sin(a) < -0.2 || (Math.cos(a) > 0.9 && i > 3) ? BELLY : HIDE; });
   }
-  k.extrude([[-0.12, 0], [0.09, 0], [-0.13, 0.09]], 0.02, BACK, 0.008, { at: [-0.28, 0.19, 0] });
-  for (const s of [-1, 1]) k.ball([0.1, 0.02, 0.25], BACK, { at: [-0.76, 0.04, s * 0.18], rot: [0, s * -0.55, 0], seg: 12 });
+  k.ball([0.05, 0.02, 0.03], HIDE, { at: [0.43, 0.145, 0], seg: 10 });   // blowhole guard
+  k.ball([0.13, 0.03, 0.035], HIDE, { at: [-0.27, 0.172, 0], seg: 12 }).extrude([[0.07, 0], [0, 0.036], [-0.06, 0.062], [-0.045, 0.03], [-0.05, 0]], 0.012, HIDE, 0.006, { at: [-0.28, 0.182, 0] });
+  // The fluke is one level blade from tip to tip: two separate paddles looked twisted from most angles.
+  const F = 40, R = 10;
+  skin(k, Array.from({ length: F + 1 }, (_, i) => {
+    const q = (i / F) * 2 - 1, u = Math.abs(q), lead = -0.7 - 0.27 * u ** 1.5, trail = -0.868 - 0.066 * Math.min(1, u / 0.22) ** 0.7 - 0.06 * u * u + 0.005 * Math.sin(u * 44) * (1 - u), half = Math.max(0.002, (lead - trail) / 2), t = 0.02 * (1 - u) ** 0.8 + 0.004;
+    return Array.from({ length: R }, (_, j): P3 => { const a = (j / R) * Math.PI * 2; return [(lead + trail) / 2 + half * Math.cos(a), 0.037 + 0.02 * u * u + t * Math.sin(a), q * 0.34]; });
+  }), (i, j) => { const a = (j / R) * Math.PI * 2, u = Math.abs((i / F) * 2 - 1); return Math.sin(a) < -0.5 && Math.abs(Math.cos(a)) < 0.7 && u > 0.12 && u < 0.85 ? BELLY : HIDE; });
 });
 
 export const buildShark = () => whole((k) => {
