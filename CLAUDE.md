@@ -1521,4 +1521,6 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Speed rules.** `Kit` shares corners and writes into number buffers. `slice()` cuts the world into slabs of depth and `scene.onBeforeRender` hides the ones out of view; a prop is never split. The backdrop is drawn AFTER solid things. Reef is a
   generator so the loader keeps moving; `STEPS` in engine.ts must equal the number of `step()` calls (16). Rewriting the builder? Compare every number of the geometry before and after.
 - Measured side by side (Intel UHD, 1920x1080, production): before the new animals 50-56 fps in the dive, now 56-65. Load on a throttled phone profile about 3.6 s, same as before.
+- **Sand is never one colour (owner):** `sandAt` in world.ts grades it by depth (`SAND`), distance from land (rubble at a cliff's foot, blue silt far out) and drifts, baked into the vertex colours. On the pages it is one long
+  `.sea-floor` twice the page's width; `<Sea out="near" | "deep">` picks the stretch, and `.sea-foot` (the footer) uses the same colours: change both together.
 - **Sound:** two switches, music and effects (`uvi-music`, `uvi-sound`), music fades between pages, `MUSIC` 0.96.

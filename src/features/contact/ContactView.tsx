@@ -10,7 +10,7 @@ export function ContactView({ config, services }: { config: StudioConfig; servic
       <PageHead title="Tell me what you’re building" art={{ src: '/art/sub.webp', width: 1269, height: 941, className: 'max-h-[240px] md:max-h-[380px]' }}>
         UV Interactives is one person, {config.founderShort}, in {config.contactLocation}. Write about a project, a lesson that lost you, or a game you want to talk through.
       </PageHead>
-      <Sea><Container className="grid gap-12 pb-40 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+      <Sea out="near"><Container className="grid gap-12 pb-40 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
         <ContactForm />
         <div>
           <h2 className="text-3xl">Work I take on</h2>

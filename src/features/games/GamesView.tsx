@@ -41,7 +41,7 @@ export function GamesView({ games }: { games: Game[] }) {
       <PageHead title="Games, made and looked after" art={{ src: '/art/cabinet.webp', width: 463, height: 820 }}>
         One live game to keep running, two you can play right now, and one that is still grey boxes.
       </PageHead>
-      <Sea><Container className="grid gap-7 pb-40">
+      <Sea out="deep"><Container className="grid gap-7 pb-40">
         {games.filter((g) => g.ownership === 'partner').map((g) => <PartnerGame key={g.id} game={g} />)}
         <div className="grid gap-7 lg:grid-cols-3">
           <article className="clay flex flex-col p-7 sm:p-9">

@@ -7,9 +7,25 @@ import { CORALS } from './coral';
 import { fossils } from './fossils';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
-import { BOTTOM, CABINET, GUARD, HALF, HOUSE, KOLAM_AT, LIGHTHOUSE, PATH, PLANE_Z, RUINS, SHIP, WELLS, toPath, ground, rng } from './sim';
+import { BOTTOM, CABINET, GUARD, HALF, HOUSE, KOLAM_AT, LIGHTHOUSE, PATH, PLANE_Z, RUINS, SHIP, WELLS, clamp, smooth, toPath, ground, rng } from './sim';
 
 const c1 = new Color(), c2 = new Color(), c3 = new Color();
+
+/** Sand by depth: x = height, then its colour. Sun-warm on the beach, cooler and darker on every ledge down. */
+const SAND = ([[0.15, 'ffe0bd'], [-0.25, 'fbd3c9'], [-1.4, 'f6cfe4'], [-3.0, 'e0bcee'], [-4.6, 'cfb0ea'], [-5.3, 'b9a2e8']] as [number, string][]).map(([y, c]) => [y, new Color('#' + c)] as const);
+const COARSE = new Color('#935c94'), SILT = new Color('#6676d2'), DRIFT = new Color('#fff0dc');
+/** why: baked into the corners, not worked out in the shader, so a varied floor draws exactly as fast as a plain one. */
+function sandAt(x: number, y: number, z: number, out: Color) {
+  let i = 0; while (i < SAND.length - 2 && y < SAND[i + 1][0]) i++;
+  out.lerpColors(SAND[i][1], SAND[i + 1][1], clamp((SAND[i][0] - y) / (SAND[i][0] - SAND[i + 1][0]), 0, 1));
+  // Distance from land: how much higher the ground stands a short way back toward the island. Rubble gathers at the foot of a cliff.
+  const foot = Math.max(ground(x - 0.13, z - 0.13) - y, 0.6 * (ground(x - 0.28, z - 0.28) - y)), away = Math.hypot(x + HALF, z + HALF) / (2 * HALF);
+  out.lerp(COARSE, 0.62 * smooth(0.12, 0.9, foot));
+  out.lerp(SILT, 0.72 * smooth(0.98, 1.36, away + 0.05 * Math.sin(x * 2.1 - z * 1.3)));   // far out: fine blue silt
+  const heap = Math.sin(x * 2.3 + 1.2 * Math.sin(z * 1.7)) * Math.sin(z * 2.6 + 1.1 * Math.sin(x * 1.4 + 2));   // pale drifts and dark hollows, never in rows
+  out.lerp(heap > 0 ? DRIFT : COARSE, heap > 0 ? 0.8 * smooth(0.12, 0.8, heap) : 0.5 * smooth(0.15, 0.85, -heap));
+  return out;
+}
 
 function terrain(k: Kit) {
   const n = 46, P: Vector3[][] = [], r = rng(7);
@@ -23,11 +39,14 @@ function terrain(k: Kit) {
     }
   }
   const pos: number[] = [], col: number[] = [], a = new Vector3(), b = new Vector3();
-  const snow = new Color('#' + PAL.wall), rock = c1.set('#' + PAL.rock).clone(), sand = c2.set('#' + PAL.sand).clone(), grass = c3.set('#' + PAL.grass).clone();
+  const snow = new Color('#' + PAL.wall), rock = c1.set('#' + PAL.rock).clone(), sand = c2, seen = new Map<Vector3, Color>(), grass = c3.set('#' + PAL.grass).clone();
   const tri = (p: Vector3, q: Vector3, s: Vector3) => {
     const ny = a.subVectors(q, p).cross(b.subVectors(s, p)).normalize().y, y = (p.y + q.y + s.y) / 3;
     const c = y > 1.75 + 0.12 * Math.sin(p.x * 9 + p.z * 7) ? snow : ny > 0.8 || (y > 0.75 && ny > 0.5) ? (y > 0.6 ? grass : sand) : rock, shade = 0.94 + r() * 0.1;
-    for (const t of [p, q, s]) { pos.push(t.x, t.y, t.z); col.push(c.r * shade, c.g * shade, c.b * shade); }
+    for (const t of [p, q, s]) {
+      if (c === sand) { let own = seen.get(t); if (!own) seen.set(t, own = sandAt(t.x, t.y, t.z, new Color())); sand.copy(own); }   // six triangles share a corner: work it out once
+      pos.push(t.x, t.y, t.z); col.push(c.r * shade, c.g * shade, c.b * shade);
+    }
   };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const A = P[j][i], B = P[j][i + 1], C = P[j + 1][i + 1], D = P[j + 1][i];

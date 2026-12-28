@@ -12,11 +12,12 @@ const LIFE = [
 /**
  * The page's own ocean: a waterline under the heading, darker the further you scroll, and a sea floor above the footer.
  * why pictures and CSS, not the 3D: only `transform` moves, so scrolling stays smooth on a cheap phone and no page here
- * downloads the engine. The animals are cut out of the dive's scene (public/sea).
+ * downloads the engine. `out` = how far from land this page's sea floor is; left out = in between.
+ * The animals are cut out of the dive's scene (public/sea).
  */
-export function Sea({ children }: { children: ReactNode }) {
+export function Sea({ children, out }: { children: ReactNode; out?: 'near' | 'deep' }) {
   return (
-    <div className="sea">
+    <div className="sea" data-out={out}>
       <div className="sea-life" aria-hidden="true">
         <i className="sea-wave sea-wave-back" /><i className="sea-wave" />
         <i className="sea-ray" /><i className="sea-ray" /><i className="sea-ray" />
