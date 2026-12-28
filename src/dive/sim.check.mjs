@@ -39,6 +39,11 @@ for (const [i, [x, y, z]] of S.PATH.entries()) {
   if (i) { const [a, b, c] = S.PATH[i - 1]; assert(Math.abs(y - b) / Math.hypot(x - a, z - c) < 0.65, `path too steep at ${x}, ${z}`); }
 }
 for (const [x, z, r] of [[S.HOUSE.x, S.HOUSE.z, 0.32], [S.LIGHTHOUSE.x, S.LIGHTHOUSE.z, 0.5], [-0.95, -1.1, 0.1]]) assert(S.toPath(x, z).d < r);
+// Standing stones need ground under both ends, or they hang off a ledge.
+// Whether a cliff covers the word has to be looked at: the drawn rock is coarser than ground() and bulges past it.
+for (const [kind, x, z] of S.RUINS) if (kind === 'stone') {
+  for (const [a, b] of [[-0.28, 0], [0.28, 0], [-0.2, 0.1], [0.2, 0.1]]) assert(S.ground(x, z) - S.ground(x + a, z + b) < 0.25, `the stone at ${x}, ${z} hangs over an edge`);
+}
 // Physics arriving: every clay jar falls and comes to rest on the floor off the kolam, wood stays afloat; switched off, all go home.
 {
   const cs = S.newCrates(), far = S.newSub({ x: 99, y: 0 }), run = (real, sec) => { for (let i = 0; i < sec * 60; i++) S.stepCrates(cs, far, real, i * S.STEP); };

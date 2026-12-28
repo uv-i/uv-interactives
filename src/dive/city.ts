@@ -28,7 +28,7 @@ function wall(k: Kit, r: () => number, floor: Floor, len: number, high: number, 
     for (let j = Math.floor(foot / bh) - 1; j * bh < high; j++) {
       const x = x0 + (j % 2 ? 0.25 : -0.25) * bw, y = (j + 0.5) * bh;
       if (y > high * top(i / (n - 1)) + (r() - 0.5) * 0.05 || (gap && Math.abs(x - gap[0]) < gap[1] && y < gap[2])) continue;
-      k.add(new BoxGeometry(bw * 0.95, bh * 0.9, d * (0.92 + r() * 0.16)), BRICK[Math.floor(r() * 4)], { at: [x, y + 0.01, 0], rot: [0, (r() - 0.5) * 0.1, (r() - 0.5) * 0.05], ao: 0 });
+      k.add(new BoxGeometry(bw * (0.82 + r() * 0.2), bh * (0.84 + r() * 0.12), d * (0.92 + r() * 0.16)), BRICK[Math.floor(r() * 4)], { at: [x, y + 0.01, (r() - 0.5) * 0.03], rot: [0, (r() - 0.5) * 0.24, (r() - 0.5) * 0.13], ao: 0 });
     }
   }
   rubble(k, r, floor, 5, len * 0.45, 0.2);
@@ -52,6 +52,24 @@ export function buildJar() { const k = new Kit(); k.prop([0, 0, 0], () => jar(k,
 const shards = (k: Kit, r: () => number, floor: Floor, n: number, x: number, z: number) => { for (let i = 0; i < n; i++) { const a = x + (r() - 0.5) * 0.3, b = z + (r() - 0.5) * 0.24; k.add(new CylinderGeometry(0.085, 0.07, 0.08, 4, 1, true, 0, 1.5), i % 2 ? CLAY : CLAY2, { at: [a, floor(a, b) + 0.015, b], rot: [1.3 + r() * 0.5, r() * 6, 0], ao: 0 }); } };
 
 type Light = (x: number, y: number, z: number, market?: boolean) => void;   // y above the ground there
+type V2 = [number, number];
+const inside = (p: V2, poly: V2[]) => { let on = false; poly.forEach(([x, y], i) => { const [a, b] = poly[(i + poly.length - 1) % poly.length]; if (y > p[1] !== b > p[1] && p[0] < ((a - x) * (p[1] - y)) / (b - y) + x) on = !on; }); return on; };
+/** Break a shape in two along a crooked line from a to b (which must cross it once). */
+function snap(poly: V2[], a: V2, b: V2, r: () => number): V2[][] {
+  const side = (p: V2) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]), one: V2[] = [], two: V2[] = [], ends: V2[] = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length], u = side(p), w = side(q); (u > 0 ? one : two).push(p);
+    if (u > 0 !== w > 0) { const t = u / (u - w), c: V2 = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; ends.push(c); one.push(c); two.push(c); }
+  });
+  if (ends.length !== 2) return [poly];
+  const jag = [0.3, 0.68].map((t): V2 => [ends[0][0] + (ends[1][0] - ends[0][0]) * t + (r() - 0.5) * 0.07, ends[0][1] + (ends[1][1] - ends[0][1]) * t + (r() - 0.5) * 0.07]);
+  return [one, two].map((h) => { const i = h.indexOf(ends[0]), next = h[(i + 1) % h.length] === ends[1]; const out = [...h]; out.splice(next ? i + 1 : i, 0, ...(next ? jag : [...jag].reverse())); return out; });
+}
+/** How each standing stone has fared: leaning back, tipped sideways, how deep it has sunk, how thick, and where it snapped. */
+const STONES: { lean: number; tip: number; sink: number; thick: number; snap?: number }[] = [
+  { lean: -0.28, tip: 0.13, sink: 0.03, thick: 0.09, snap: 0.09 }, { lean: -0.06, tip: -0.3, sink: 0.05, thick: 0.05 }, { lean: -0.5, tip: 0.17, sink: 0.0, thick: 0.1 },
+  { lean: -0.16, tip: 0.38, sink: 0.06, thick: 0.06 }, { lean: -0.36, tip: -0.12, sink: 0.02, thick: 0.08 }, { lean: -0.2, tip: -0.2, sink: 0.04, thick: 0.07, snap: -0.1 },
+];
 /** i counts ruins of the same kind, so no two stalls are broken the same way and each stone gets its own word. */
 const DRAW: Record<string, (k: Kit, r: () => number, light: Light, floor: Floor, i: number) => void> = {
   /** A corner of a house: one long wall, one short. */
@@ -86,14 +104,26 @@ const DRAW: Record<string, (k: Kit, r: () => number, light: Light, floor: Floor,
     for (let i = 0; i < 4; i++) { const x = -0.3 + i * 0.22, z = 0.26 + r() * 0.1; k.box([0.2, 0.018, 0.045], i % 2 ? OLD : '8d6470', { at: [x, y(x) + 0.02, z], rot: [r() * 0.3, r() * 3, 0.1], r: 0.006 }); }
     k.cyl(0.018, 0.012, 0.36, OLD, { at: [-0.18, y(-0.18) + 0.28, 0], rot: [0.1, 0, 0.55], seg: 6 });
   },
-  /** A slab with one word cut into it, wide or tall to suit, a corner gone and leaning back. */
-  stone: (k, r, _light, _floor, i) => {
-    const word = WORDS[i], ys = word.flat().map((p) => p[1]), tall = (Math.max(...ys) - Math.min(...ys)) / 2, W = tall < 0.45 ? 0.31 : tall < 0.7 ? 0.24 : 0.19, H = W * tall, lift = 0.09 + H, lean = -0.14, tip = (r() - 0.5) * 0.24;
-    const a = W + 0.055, b = lift + H + 0.065, s = i % 2 ? -1 : 1, pts: [number, number][] = [[-a, -0.3], [a, -0.3], [a * 1.02, b * 0.55], [a * 0.9, b], [a * 0.25, b * 0.97], [-a * 0.2, b * 1.06], [-a * 0.72, b], [-a * 1.03, b * 0.72]];
-    k.extrude(s > 0 ? pts : pts.map(([x, y]): [number, number] => [-x, y]).reverse(), 0.07, STONE, 0.02, { rot: [lean, 0, tip] });
-    // Dark grooves: a line lying in the face reads as cut, and costs no hole in the mesh.
-    const e = new Euler(lean, 0, tip), v = new Vector3();
-    for (const line of word) { const p = line.map(([x, y]): P3 => { v.set(x * W, y * W + lift, 0.055).applyEuler(e); return [v.x, v.y, v.z]; }); k.tube(p, p.map(() => 0.0098), PIT, 5, { ao: 0 }); }
+  /** A slab of broken rock with one word cut into it. No two share an outline: the edge wanders round the word. */
+  stone: (k, r, _light, floor, i) => {
+    const word = WORDS[i], S = STONES[i], ys = word.flat().map((p) => p[1]), tall = (Math.max(...ys) - Math.min(...ys)) / 2, W = tall < 0.45 ? 0.31 : tall < 0.7 ? 0.24 : 0.19, H = W * tall, lift = 0.09 + H - S.sink;
+    const m = () => 0.03 + r() * 0.1, n = 4 + Math.floor(r() * 3), pts: V2[] = [[-W - m(), -0.3], [W + m(), -0.32]];
+    for (const v of [-0.4, 0.25]) pts.push([W + m() * 0.8, lift + H * v]);
+    const slope = (r() - 0.5) * 0.12; for (let q = 0; q <= n; q++) { const u = 1 - (2 * q) / n; pts.push([u * (W + 0.02), lift + H + 0.03 + r() * 0.09 + slope * u]); }   // a ragged top that also slopes
+    for (const v of [0.3, -0.45]) pts.push([-W - m() * 0.8, lift + H * v]);
+    const halves = S.snap === undefined ? [pts] : snap(pts, [S.snap - 0.06, -1], [S.snap + 0.07, 1], r), e = new Euler(S.lean, 0, S.tip), v = new Vector3();
+    halves.forEach((h, q) => {
+      // The half that broke off has dropped and swung away from the other.
+      const mid = h.reduce((a, b) => a + b[0], 0) / h.length, dir = Math.sign(mid - (S.snap ?? 0)), off = q > 0, an = off ? -dir * 0.17 : 0, move = ([x, y]: V2): V2 => (off ? [x * Math.cos(an) - y * Math.sin(an) + dir * 0.05, x * Math.sin(an) + y * Math.cos(an) - 0.035] : [x, y]);
+      v.set(0, 0, off ? 0.03 : 0).applyEuler(e); k.extrude(h.map(move), S.thick, q ? STONE2 : STONE, 0.016, { at: [v.x, v.y, v.z], rot: [S.lean, 0, S.tip] });
+      const face = S.thick / 2 + 0.02 + (off ? 0.03 : 0);   // dark grooves lying in the face read as cut, and cost no hole in the mesh
+      for (const line of word) {   // each stroke in one piece, cut only where the stone itself broke
+        let run: P3[] = []; const cut = () => { if (run.length > 1) k.tube(run, run.map(() => 0.0098), PIT, 5, { ao: 0 }); run = []; };
+        for (const [px, py] of line) { const p: V2 = [px * W, py * W + lift]; if (halves.length > 1 && !inside(p, h)) { cut(); continue; } const [x, y] = move(p); v.set(x, y, face).applyEuler(e); run.push([v.x, v.y, v.z]); }
+        cut();
+      }
+    });
+    for (let q = 0; q < 3; q++) { const x = (r() - 0.5) * 0.7, z = 0.1 + r() * 0.14, y = floor(x, z), c = 0.03 + r() * 0.045; if (y > -0.25) k.lump([c, c * 0.6, c * 0.85], STONE2, 0, 0.2, r, { at: [x, y + 0.01, z], rot: [r(), r() * 6, 0], flat: true }); }
   },
   /** One stall of the market, each broken its own way: cloth torn, a post down, the counter split. */
   stall: (k, r, light, _floor, i) => {
@@ -130,28 +160,33 @@ const LOOPS: [number, number][][] = [
 LOOPS.push(LOOPS[0].map(([x, y]) => [-x, y]));
 /** Rounded path through a closed list of points. */
 const round = (p: [number, number][], per: number) => p.flatMap((_, i) => { const [a, b, c, d] = [-1, 0, 1, 2].map((n) => p[(i + n + p.length) % p.length]); return Array.from({ length: per }, (_, j) => { const t = j / per; return [0, 1].map((q) => b[q] + 0.5 * t * (c[q] - a[q] + t * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + t * (3 * (b[q] - c[q]) + d[q] - a[q])))); }); });
-/** The floor someone drew on. Its tiles have slid apart, tipped and cracked, and the line broke with them, but they
- *  lie close enough to read. Each leans toward us: a flat drawing is only a thin line from down there. */
+/** The floor someone drew on. It cracked like dried mud, not along a grid: the corners wander, every edge has a kink,
+ *  some pieces snapped again, and each has slid, turned, sunk and tipped on its own. The line is cut by whatever cut the floor.
+ *  Pieces lean toward us on the whole: a flat drawing is only a thin line from down there. */
 function court(k: Kit, r: () => number) {
-  // One tile to a dot, so each broken piece still carries its dot and the line bending round it.
-  const [cx, cz] = KOLAM_AT, R = 0.15, T = 2 * R, a = T / 2 - 0.002, all = LOOPS.map((l) => round(l, 6)), n = all.flat().length, bits: [number[], number[], number][] = [];
-  for (const l of all) l.forEach((p, j) => bits.push([p, l[(j + 1) % l.length], bits.length / n]));
-  const slab = (pts: [number, number][], c: string) => k.extrude(pts, 0.08, c, 0.008, { at: [0, -0.05, 0], rot: [-Math.PI / 2, 0, 0] });
+  const [cx, cz] = KOLAM_AT, R = 0.15, T = 2 * R, j2 = (a: number): V2 => [(r() - 0.5) * a, (r() - 0.5) * a], all = LOOPS.map((l) => round(l, 14)), n = all.flat().length, bits: [V2, V2, number][] = [];
+  for (const l of all) l.forEach((p, i) => { const q = l[(i + 1) % l.length]; bits.push([[p[0] * R, p[1] * R], [q[0] * R, q[1] * R], bits.length / n]); });
+  const node = Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j): V2 => { const [a, b] = j2(0.17); return [(i - 1.5) * T + a, (j - 1.5) * T + b]; }));
+  const kinks = new Map<string, V2>(), kink = (a: V2, b: V2) => { const id = [a, b].map(String).sort().join(); if (!kinks.has(id)) { const [u, w] = j2(0.1); kinks.set(id, [(a[0] + b[0]) / 2 + u, (a[1] + b[1]) / 2 + w]); } return kinks.get(id)!; };   // shared by both neighbours, so the pieces once fitted
+  const pieces: V2[][] = [];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-    const mx = (i - 1) * T, mz = (j - 1) * T, far = Math.hypot(i - 1, j - 1), chip = [0, 1, 1, 0, 0, 1, 1, 0, 0][i * 3 + j], sx = i > 1 ? 1 : -1;   // chipped tiles lose their outer near corner
-    const x = cx + mx * 1.08 + (r() - 0.5) * 0.06 * far, z = cz + mz * 0.96 + (r() - 0.5) * 0.04 * far;
-    k.prop([x, ground(x, z) + 0.05 + r() * 0.03, z], () => {
-      const pts: [number, number][] = [[-a, a], [-a, -a * 0.2], [-a * 0.45, -a * 0.5], [-a * 0.3, -a], [a, -a], [a, a]], whole: [number, number][] = [[-a, -a * 0.93], [-a * 0.85, -a], [a, -a], [a, a * 0.85], [a * 0.8, a], [-a, a]];
-      slab(!chip ? whole : sx < 0 ? pts : pts.map(([p, q]): [number, number] => [-p, q]).reverse(), (i + j) % 2 ? STONE : STONE2);
-      k.cyl(0.022, 0.022, 0.012, CHALK, { at: [0, 0.002, 0], seg: 8, ao: 0 });
-      for (const [p, q, t] of bits) {
-        const u = (p[0] + q[0]) / 2 * R - mx, w = (p[1] + q[1]) / 2 * R - mz;
-        if (Math.abs(u) > a || Math.abs(w) > a || (chip && u * sx > a * 0.35 && w > a * 0.3) || Math.sin(t * 61) > 0.96) continue;   // off this tile, on its lost corner, or worn away
-        k.tube([[p[0] * R - mx, 0.004, p[1] * R - mz], [q[0] * R - mx, 0.004, q[1] * R - mz]], [0.013, 0.013], CHALK, 5, { glow: KOLAM + t * 0.9, ao: 0 });
-      }
-    }, { tilt: [0.26 + (r() - 0.5) * 0.2, 0, (r() - 0.5) * 0.2], yaw: (r() - 0.5) * 0.3 * far });
+    const c = [node[i][j], node[i + 1][j], node[i + 1][j + 1], node[i][j + 1]], poly = c.flatMap((p, q) => [p, kink(p, c[(q + 1) % 4])]), mx = (i - 1) * T, mz = (j - 1) * T, a = r() * 3.1, d = 0.05 * (r() < 0.5 ? -1 : 1);
+    // Five of the nine broke again, off centre so the dot survives on one half.
+    pieces.push(...([0, 2, 3, 5, 7].includes(i * 3 + j) ? snap(poly, [mx + d - Math.cos(a), mz + d - Math.sin(a)], [mx + d + Math.cos(a), mz + d + Math.sin(a)], r) : [poly]));
   }
-  for (const [u, w] of [[-0.62, 0.2], [0.6, -0.12], [0.58, 0.3], [-0.58, -0.28]]) { const x = cx + u, z = cz + w; k.prop([x, ground(x, z) + 0.03, z], () => { slab([[-0.08, -0.06], [0.05, -0.08], [0.09, 0.03], [-0.03, 0.08]], STONE2); }, { tilt: [0.15, 0, r() * 0.3], yaw: r() * 6 }); }
+  pieces.forEach((poly, i) => {
+    const mx = poly.reduce((a, p) => a + p[0], 0) / poly.length, mz = poly.reduce((a, p) => a + p[1], 0) / poly.length, far = Math.min(1, Math.hypot(mx, mz) / 0.4), slip = 0.03 + 0.1 * far * r(), an = r() * 6.3;
+    const x = cx + mx * 1.1 + Math.cos(an) * slip, z = cz + mz * 0.98 + Math.sin(an) * slip * 0.5;
+    k.prop([x, ground(x, z) + 0.02 + r() * 0.06, z], () => {
+      const thick = 0.05 + r() * 0.06, top = 0.012;
+      k.extrude(poly.map(([a, b]): V2 => [(a - mx) * 0.96, -(b - mz) * 0.96]), thick, i % 3 ? STONE : STONE2, 0.008, { at: [0, -thick / 2, 0], rot: [-Math.PI / 2, 0, 0] });
+      for (const p of [-2, 0, 2]) for (const q of [-2, 0, 2]) if (inside([p * R, q * R], poly)) k.cyl(0.022, 0.022, 0.04, CHALK, { at: [p * R - mx, top - 0.014, q * R - mz], seg: 8, ao: 0 });
+      for (const [p, q, t] of bits) {
+        if (!inside(p, poly) || !inside(q, poly) || Math.sin(t * 61) > 0.95) continue;   // on another piece, or worn away
+        k.tube([[p[0] - mx, top, p[1] - mz], [q[0] - mx, top, q[1] - mz]], [0.013, 0.013], CHALK, 5, { glow: KOLAM + t * 0.9, ao: 0 });
+      }
+    }, { tilt: [0.24 + (r() - 0.5) * 0.4, 0, (r() - 0.5) * 0.4], yaw: (r() - 0.5) * (0.2 + 0.5 * far) });
+  });
 }
 
 export function city(k: Kit) {

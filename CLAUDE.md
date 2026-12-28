@@ -1414,6 +1414,8 @@ for BODY text rejected (readability/credibility) → hand accents only.
   It wakes through a part's glow number: 2 lamp creatures (`uCity`, Light), 2.5 market and 3+t kolam stretch (`uShip`, shipped).
   Ruins stand on `floor(x, z)`, the ground under each part: ledges slope, and a wall built flat hung in the water.
 - **`words.ts`:** the owner's own handwriting traced from a photo, one word per stone. Worn on purpose: never retype or tidy it.
+- **Nothing broken may look stamped out (owner's rule):** every stone has its own outline, lean and depth (`STONES`), the kolam floor cracks
+  along wandering lines (`court`, `snap`) and never along a grid. After moving a stone, look at it: a cliff can cover its word.
 - **Physics layer is gravity:** clay jars (`JARS`) hang frozen in the grey world and all fall when it is picked up (`shove`, `quake`);
   wood floats, plants only sway with `uPhys`. Keep jar landings off the kolam (sim.check.mjs tests it).
 - **Gold means "you can use this"**: sub, lights, machine only. Roofs and lighthouse bands are red (`PAL.red`, `PAL.tiles`).
