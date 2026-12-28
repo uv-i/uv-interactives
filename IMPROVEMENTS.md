@@ -21,16 +21,16 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 
 ## 2. Prove
 - [x] Games: a picture, the studio's credit and a link for every game (2026-12-28)
-- [ ] Games: gameplay on YouTube for each game, linked (the videos are already on the portfolio)
+- [x] Games: gameplay on YouTube for each game, linked (2026-12-28)
 - [ ] First case study: a browser game cut from 34.9 MB to 18 MB (needs an OK to publish from Visceral and Shopsy)
 - [ ] Test every published lesson in Unity, start to finish
 - [x] A clear next step at the ending: See the games, Learn to build one, Work with me
-- [ ] A 15-second clip of the dive for LinkedIn and YouTube
+- [x] A 15-second clip of the dive for LinkedIn and YouTube, wide and tall (2026-12-28, in `clip/`, not in git). Post it after the site is live: it ends on the address
 
 ## 3. Delight
 - [x] 60-second MergeVerse in the arcade machine: tap the lit machine at the ending, or play it from Games (2026-12-28)
-- [ ] A 10-second toy at each light, such as a gravity slider for Physics
-- [ ] Music that gains one instrument per light
+- [x] A 10-second toy at each light: gravity, paint, whale call, lamp, juice (2026-12-28)
+- [x] Music that gains one instrument per light, written by hand in code (2026-12-28; the owner still has to judge it by ear)
 - [x] Phone vibration on pickups and bumps (Android only: iPhones do not allow it; 2026-12-28)
 - [x] Stronger claw snap: opens wider, shuts in 0.05 s, bounces, punches forward, has its own click (2026-12-28)
 - [x] Fish scatter and the whale reacts when you come close (2026-12-28)
@@ -38,8 +38,10 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 
 ## By area
 **Aesthetics and visuals**
-- [ ] Carry the ocean into Games, Dev Lab and Contact
-- [ ] A stronger mood per depth; darker and lonelier before Light (started 2026-12-28: Sound now comes before Light, so you hear the whale in the dark)
+- [x] Carry the ocean into Games, Dev Lab, Contact and The path here (2026-12-28)
+- [x] Water seen from above: you can look into the shallows, with rings round boats and jetty (2026-12-28)
+- [x] Turtles live in the block all the time, and the hammerhead swims behind the pages (2026-12-28)
+- [x] A stronger mood per depth; darker and lonelier before Light (2026-12-28)
 
 **Performance**
 - [x] First visit on 4G in 3 s or less (2026-12-28: 4.3 s -> 2.75 s on a simulated mid phone; confirm on the owner's phone)
@@ -47,7 +49,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] Test on a cheap Android phone
 
 **Polish**
-- [ ] A camera move from the dive into the next page
+- [x] A camera move from the dive into the next page (2026-12-28)
 - [x] Sounds for buttons and menus, one sound setting for the whole site, switch in the footer (2026-12-28)
 
 **UX and accessibility**

@@ -1495,3 +1495,17 @@ for BODY text rejected (readability/credibility) → hand accents only.
   turtles across once. Notes are `NOTES` in copy.ts, shown in order. Never hint at them on screen. Scroll mode has no bottle: it cannot be reached there.
 - **Keyboard:** when a pressed button leaves the page, focus must be put somewhere (`helm` when a dive starts, the ending's heading, Leo's field). "Take me to the next light" is
   invisible until focused and calls `next()`: with it the whole dive works with Tab and Enter only. Escape closes the menus and Leo and returns focus to their button.
+
+## Session — Water, moods, toys, music, ocean pages, camera move, clip (2026-12-28, branch `unfinished-game`)
+- Tag `launch-ready` (4ae1b96, local) = the version before all of this. If something here is not good by launch day, ship that one.
+- **Water from above** (`topMaterial` in shaders.ts): see-through at steep angles only, `byTop()` hides things by depth. `uTouch` = the rings round boats and jetty posts, `uSplash` = the whale's.
+- **Moods:** `MOODS` / `moodAt` in engine.ts, `uTint` and `uLonely`. Between Art and Light the fish leave and only a small pool round the sub is lit.
+- **Toys:** `TOYS` in copy.ts, one slider per light on its card, `api.toy(v)`. 0.5 is the game as designed; the toy resets with the next light.
+- **`music.ts`** is a score typed note by note. No generated audio (owner's rule). Each light adds one instrument; the ending's switches mute them. Bass and drum need overtones or phones play nothing.
+- **`shared/ui/Sea.tsx`** = the ocean behind Games, Dev Lab, Contact and The path here: CSS only, no 3D. The animals in `public/sea` are cut out of the dive's scene and mixed 60-74% into the water colour, so cream
+  text over them keeps 4.9:1 contrast or better. A new animal needs the same treatment. Whatever lives in the block should also swim here, and the other way round (owner).
+- **`fly()` in Dive.tsx + `leave()` in engine.ts:** plain clicks on Games / Dev Lab / Contact fly the camera to the machine / lighthouse / house, and a wave in the next page's own violet covers the change. Modified
+  clicks, reduced motion and the no-3D fallback use the plain link.
+- **Turtles** (`hidden`): always crossing while the block is seen from outside (`calm3`), every 10-20 s in a dive.
+- **Pictures and clip:** stop the page's clock (`requestAnimationFrame = () => 0`), then `dive.debug.step(1/60)` per frame and read the canvas. For sound, log every `dive.debug.sound` call with its time and replay the log
+  into an `OfflineAudioContext`. `clip/` is git-excluded.
