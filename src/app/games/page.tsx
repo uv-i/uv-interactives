@@ -5,7 +5,7 @@ import { pageMetadata } from '@/lib/seo/metadata';
 
 export const metadata: Metadata = pageMetadata(
   'Games',
-  'UV Interactives — original games in development, plus Guess In 10 (owned by Skillmatics, maintained by UV).',
+  'Games by Bhuvanesh: the dive, an original in development, Guess In 10 for Skillmatics, and work with Visceral Technology and Hornbillfx.',
   '/games',
 );
 

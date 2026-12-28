@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Apple, ExternalLink, Smartphone } from 'lucide-react';
 import type { Game } from '@/content/models';
+import { credits } from '@/content/data/games';
 import { Container } from '@/shared/ui/Container';
 import { PageHead } from '@/shared/ui/PageHead';
 
@@ -55,6 +56,27 @@ export function GamesView({ games }: { games: Game[] }) {
             </article>
           ))}
         </div>
+        <section className="mt-14">
+          <h2 className="text-4xl">Made in good company</h2>
+          <p className="mt-3 max-w-[38em] text-lg text-pearl/90">Games Bhuvanesh helped make as part of other studios. They belong to those studios and their clients, and the credit is shared with everyone who built them.</p>
+          <div className="mt-8 grid gap-7 lg:grid-cols-2">
+            {credits.map((c) => (
+              <article key={c.studio} className="clay p-7 sm:p-9">
+                <h3 className="text-3xl">{c.studio}</h3>
+                <ul className="mt-6 grid gap-8">
+                  {c.games.map((g) => (
+                    <li key={g.title}>
+                      <h4 className="text-xl font-bold">{g.title}</h4>
+                      <p className="mt-1 text-lg text-pearl/90">{g.about}</p>
+                      <p className="mt-2 text-lg"><b className="font-bold text-gold">Bhuvanesh&apos;s part:</b> {g.part}</p>
+                      <a className="link mt-2 inline-block" href={g.link.href} target="_blank" rel="noreferrer" aria-label={`${g.title}: ${g.link.label}`}>{g.link.label}</a>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </section>
       </Container>
     </>
   );

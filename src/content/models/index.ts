@@ -66,6 +66,12 @@ export interface Game {
   playableUrl?: string;
 }
 
+/** Games made as part of another studio's team. */
+export interface StudioCredit {
+  studio: string;
+  games: { title: string; about: string; part: string; link: { label: string; href: string } }[];
+}
+
 export interface TeachingPackage {
   id: string;
   title: string;

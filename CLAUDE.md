@@ -429,7 +429,7 @@ GLB without running Three.js: `buf.readUInt32LE(12)` = JSON chunk length,
 
 **Strategy lives in `ROADMAP.md` (repo root) — read it alongside this file.** Key decisions:
 site = one-person studio ("studio of one", never fake-corporate "we"); content = MDX in git
-(Sanity cancelled); GuessIn10 (Skillmatics) is *contract live-ops*, never imply authorship;
+(Sanity cancelled); Guess In 10 credit line (owner, 2026-12-28): "built by Bhuvanesh and team at Hornbillfx", owned by Skillmatics;
 QA gate: no tutorial ships unless empty Unity project → playable game using only the tutorial.
 
 ## Learn/tutorial engine (DONE)
@@ -1457,3 +1457,5 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Footer year is typed in (2027), not calculated: pages are prebuilt, so a calculated year freezes at build and can disagree with the visitor's clock.
 - The laptop's `GEMINI_API_KEY` is rejected by Google; Vercel's works. Test AI wording on the preview.
 - Contact form stops sending when EmailJS loses its email account: reconnect it under Email Services (happened 2026-12-28).
+- **Credits rule (owner, 2026-12-28):** games made at a studio are team work. Name the studio (`credits` in `games.ts`), say only what Bhuvanesh's part was,
+  never "solo" and never as UV Interactives games. This replaces every older "never imply authorship" note about Guess In 10 above.

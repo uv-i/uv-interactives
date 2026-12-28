@@ -29,7 +29,7 @@ export const chatbot: ChatbotPersona = {
       routeLabel: 'See Games',
     },
     {
-      text: 'UV Interactives looks after Skillmatics’ Guess In 10, with 50K+ downloads on Android and iOS.',
+      text: 'Bhuvanesh looks after Skillmatics’ Guess In 10, with 100K+ downloads on Google Play.',
       route: '/games',
       routeLabel: 'See the work',
     },

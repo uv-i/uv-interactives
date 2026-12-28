@@ -1,8 +1,8 @@
-import type { Game } from '@/content/models';
+import type { Game, StudioCredit } from '@/content/models';
 
 /**
  * Only shipped/partner titles UV is authorised to show, plus originals
- * flagged as in-development. No client work beyond Guess In 10.
+ * flagged as in-development. Games made at other studios go in `credits` below.
  */
 export const games: Game[] = [
   {
@@ -11,10 +11,10 @@ export const games: Game[] = [
     genre: 'Mobile · Educational Trivia',
     engine: 'Unity',
     status: 'live',
-    year: '2023 → Now',
+    year: '2020 to now',
     summary:
-      '10+ themes. 500+ question cards. Countless family game nights. Guess In 10 is Skillmatics\' trivia game, and UV Interactives keeps it running: content updates, store releases and fixes, so players always get the best version.',
-    highlights: ['50K+ downloads across Android & iOS', 'Live content updates & store ops'],
+      '10+ themes. 500+ question cards. Countless family game nights. Skillmatics\' trivia game, built by Bhuvanesh and team at Hornbillfx, and maintained by Bhuvanesh ever since: content updates, store releases and fixes.',
+    highlights: ['100K+ downloads on Google Play', 'Live content updates & store ops'],
     tags: ['Unity', 'C#', 'Firebase', 'Android', 'iOS'],
     ownership: 'partner',
     role: 'Live ops & maintenance',
@@ -35,5 +35,43 @@ export const games: Game[] = [
     summary:
       "The studio's first original game, growing out of the Unreal and Fortnite work. It has no name to show yet.",
     ownership: 'original',
+  },
+];
+
+/** Team games from Bhuvanesh's studio jobs. Always name the studio, and never call them solo or UV's own. */
+export const credits: StudioCredit[] = [
+  {
+    studio: 'With Visceral Technology',
+    games: [
+      {
+        title: 'Break The Egg',
+        about: 'A four-player egg-hatching tycoon in Fortnite.',
+        part: 'Gameplay, game design and releases',
+        link: { label: 'See it on Fortnite', href: 'https://www.fortnite.com/@playpalrealms/9101-4167-9416' },
+      },
+      {
+        title: 'YouTube Tycoon',
+        about: 'A Fortnite tycoon about growing a channel, one sponsor at a time.',
+        part: 'Live leaderboard, shop, Battle Pass and economy',
+        link: { label: 'See it on Fortnite', href: 'https://www.fortnite.com/@playpalrealms/5872-1683-6309' },
+      },
+    ],
+  },
+  {
+    studio: 'While at Hornbillfx',
+    games: [
+      {
+        title: 'Harmony: Heroes of Elephantia',
+        about: 'A dungeon puzzle made with the Cincinnati Zoo, about protecting the elephants of Northeast India.',
+        part: 'Lead developer',
+        link: { label: 'Google Play', href: 'https://play.google.com/store/apps/details?id=com.CincinnatiZoo.Harmony' },
+      },
+      {
+        title: 'Makkalin Mudhalvar',
+        about: 'A turn-based strategy game about running a state, where every decision has a cost.',
+        part: 'Team lead and interface design',
+        link: { label: 'App Store', href: 'https://apps.apple.com/in/app/makkalin-mudhalvar/id6504998018' },
+      },
+    ],
   },
 ];

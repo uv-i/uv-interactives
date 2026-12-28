@@ -38,7 +38,12 @@ export function DevLabView({ teaching, config, tutorials }: {
           </ul>
         </section>
 
-        <section className="my-20 max-w-[44em]">
+        <section className="mt-20 max-w-[44em]">
+          <h2 className="text-4xl">Taught in classrooms first</h2>
+          <p className="mt-3 text-lg text-pearl/90">Bhuvanesh started teaching in 2012, with five years of Maya, VFX and Unity classes at MAAC, IMAGE, AIM Multimedia and Arena Animation. These lessons are free for anyone, anywhere.</p>
+        </section>
+
+        <section className="mb-20 mt-14 max-w-[44em]">
           <h2 className="text-4xl">All of it is open source</h2>
           <p className="mt-3 text-lg text-pearl/90">No paywall and no sign-up. Use the packages in class, copy the code into your own game, or <a className="link" href={config.socials.github} target="_blank" rel="noreferrer">send a fix on GitHub</a>.</p>
         </section>
