@@ -21,11 +21,13 @@ export function ContactForm() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState(false);
   const [polishing, setPolishing] = useState(false);
+  const [polishFailed, setPolishFailed] = useState(false);
 
   // Rewrite the message via the server AI route (key stays server-side).
   const polish = async () => {
     if (!form.message.trim() || polishing) return;
     setPolishing(true);
+    setPolishFailed(false);
     try {
       const res = await fetch('/api/leo', {
         method: 'POST',
@@ -34,8 +36,9 @@ export function ContactForm() {
       });
       const data = await res.json();
       if (data.text) setForm((p) => ({ ...p, message: data.text }));
+      else setPolishFailed(true);
     } catch {
-      /* keep original message on failure */
+      setPolishFailed(true); // the original message stays in the box
     } finally {
       setPolishing(false);
     }
@@ -99,6 +102,7 @@ export function ContactForm() {
         <textarea name="message" rows={6} value={form.message} onChange={change} required className="field font-medium" />
       </label>
       {error ? <p role="alert" className="rounded-2xl bg-[#ffe9e4] px-4 pb-2 pt-3 font-bold text-[#8c1d2f]">That didn’t send. Please email {studioConfig.contactEmail} instead.</p> : null}
+      {polishFailed ? <p role="status" className="font-bold text-pearl/90">Couldn’t tidy it up just now. Your message is unchanged, and you can still send it.</p> : null}
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={sending} className="btn btn-gold"><Send />{sending ? 'Sending…' : 'Send message'}</button>
         <button type="button" onClick={polish} disabled={polishing || !form.message.trim()} className="btn"><Sparkles />{polishing ? 'Rewriting…' : 'Tidy up my writing'}</button>
