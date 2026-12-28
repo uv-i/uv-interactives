@@ -6,7 +6,7 @@ import { ContactForm } from '@/features/contact/ContactForm';
 export function ContactView({ config, services }: { config: StudioConfig; services: Service[] }) {
   return (
     <>
-      <PageHead title="Tell me what you’re building" art={{ src: '/art/sub.webp', width: 1536, height: 760, className: 'max-h-[240px] md:max-h-[380px]' }}>
+      <PageHead title="Tell me what you’re building" art={{ src: '/art/sub.webp', width: 1269, height: 760, className: 'max-h-[240px] md:max-h-[380px]' }}>
         UV Interactives is one person, {config.founderShort}, in {config.contactLocation}. Write about a project, a lesson that lost you, or a game you want to talk through.
       </PageHead>
       <Container className="grid gap-12 pb-20 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">

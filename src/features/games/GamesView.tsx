@@ -34,7 +34,7 @@ function PartnerGame({ game }: { game: Game }) {
 export function GamesView({ games }: { games: Game[] }) {
   return (
     <>
-      <PageHead title="Games, made and looked after" art={{ src: '/art/cabinet.webp', width: 425, height: 820 }}>
+      <PageHead title="Games, made and looked after" art={{ src: '/art/cabinet.webp', width: 463, height: 820 }}>
         One live game to keep running, one you can play right now, and one that is still grey boxes.
       </PageHead>
       <Container className="grid gap-7 pb-20">

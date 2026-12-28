@@ -1428,5 +1428,7 @@ for BODY text rejected (readability/credibility) → hand accents only.
   vertical and rolls over. `new Vector4()` starts with w = 1: that wagged the whale's tail
   sideways for five rounds before it was found. Their grey boxes stay stiff.
   Its water is x 1.35..2.65, z -2.3..0.1: keep boats and props out. `sim.check.mjs` runs ten minutes of it.
-- Stills (`public/art`, `public/dive`, `opengraph-image.jpg`) are captures of the scene: retake them if proportions change.
+- **Look frozen 2026-12-28** by the owner; the stills (`public/art`, `public/dive`, `opengraph-image.jpg`) were retaken then. They are captures of the
+  scene: any later change to it means retaking them. Take all shots in one go, without awaiting between them, or the whale swims on.
+- **Site copy never says "unfinished"** (owner: it reads as negative). Headline: "Bring the light back"; the ending answers "The light is back".
 - **Gemini key in `.env.local` is rejected by Google** (400 "API key not valid"), so Leo, Idea Forge and Tidy up run on their offline replies.
