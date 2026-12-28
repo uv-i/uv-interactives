@@ -13,14 +13,15 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [x] Send one real message through the contact form (2026-12-28; if it stops: reconnect the account in EmailJS > Email Services)
 - [ ] Check the link preview in WhatsApp and LinkedIn
 - [ ] Check the Gemini quota and billing limit; there is no per-visitor limit on the AI route
-- [ ] Go live on 1 January 2027 (owner's yes needed): `git push origin unfinished-game unfinished-game:master`
+- [ ] Go live on 1 January 2027 (owner's yes needed): `git push origin unfinished-game:master`
 - [ ] Game artwork on the Games page (`public/games`) belongs to the studios and clients: get their OK, or remove a picture if asked
 
 ## 2. Prove
-- [ ] Games: gameplay clips and screenshots
-- [ ] Games: one case study per title (my role, one hard problem, how it was solved)
+- [x] Games: a picture, the studio's credit and a link for every game (2026-12-28)
+- [ ] Games: gameplay on YouTube for each game, linked (the videos are already on the portfolio)
+- [ ] First case study: a browser game cut from 34.9 MB to 18 MB (needs an OK to publish from Visceral and Shopsy)
 - [ ] Test every published lesson in Unity, start to finish
-- [ ] A clear next step at the ending for students, studios and clients
+- [x] A clear next step at the ending: See the games, Learn to build one, Work with me
 - [ ] A 15-second clip of the dive for LinkedIn and YouTube
 
 ## 3. Delight

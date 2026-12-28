@@ -141,6 +141,7 @@ export function Dive() {
             <div className={css.cta}>
               <Link className={`${css.btn} ${css.gold}`} href="/games">See the games</Link>
               <Link className={css.btn} href="/lab">Learn to build one</Link>
+              <Link className={css.btn} href="/contact">Work with me</Link>
             </div>
             <p className={css.again}>
               <button type="button" onClick={() => begin('sail')}>Dive again</button>
