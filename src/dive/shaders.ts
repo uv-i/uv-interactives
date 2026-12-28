@@ -195,6 +195,25 @@ const WORLD_FRAG = /* glsl */ `
   }
 `;
 export const worldMaterial = (gloss = 0) => new ShaderMaterial({ vertexShader: WORLD_VERT, fragmentShader: WORLD_FRAG, vertexColors: true, uniforms: { ...U, uGloss: { value: gloss } } });
+/** The submarine's bubble: almost nothing face on, bright at the edge, with one window of light on it. Pops in with the rest of the art. */
+export const glassMaterial = () => new ShaderMaterial({
+  uniforms: U, transparent: true, depthWrite: false,
+  vertexShader: /* glsl */ `varying vec3 vP, vN, vL; varying float vF; ${COMMON}
+    void main() {
+      vF = flood((modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz); vec4 w = modelMatrix * vec4(position * vF * (1.0 + 0.32 * sin(vF * 3.14159)), 1.0);
+      vP = w.xyz; vN = mat3(modelMatrix) * normal; vL = normal; gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: /* glsl */ `varying vec3 vP, vN, vL; varying float vF; ${COMMON}
+    void main() {
+      if (vF < 0.01) discard;
+      vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
+      float edge = pow(1.0 - max(dot(N, V), 0.0), 2.4), spec = pow(max(dot(N, normalize(uSun + V)), 0.0), 90.0);
+      float sheen = smoothstep(0.62, 0.7, dot(N, normalize(uSun + V * 0.4 + vec3(-0.25, 0.25, 0.0)))) * 0.16;   // a soft-edged pane of sky
+      vec3 col = mix(vec3(0.42, 0.72, 1.0), vec3(0.9, 0.98, 1.0), edge) * mix(1.0, gloom(vP), 0.6) + spec;
+      gl_FragColor = vec4(col, min(0.09 + 0.62 * edge + sheen + spec, 0.95));
+      #include <colorspace_fragment>
+    }`,
+});
 /** The same clay for many small swimmers at once. Each needs its own aSwim. */
 export const shoalMaterial = (kind: 'SHOAL' | 'JELLY') => { const m = worldMaterial(); m.defines = { [kind]: '' }; return m; };
 /** The same clay on a body that can bend. */

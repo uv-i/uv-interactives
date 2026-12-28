@@ -110,7 +110,7 @@ export function Dive() {
   if (boot === 'flat') return (
     <div className={`${css.root} ${css.flat}`}>
       {nav}
-      <picture><source media="(max-width: 700px)" srcSet="/dive/violet-m.jpg" /><img src="/dive/violet.jpg" alt="A cut-out block of ocean: a gold submarine with a lion’s face, a dark lighthouse on the island above, and an arcade machine on the sea floor." /></picture>
+      <picture><source media="(max-width: 700px)" srcSet="/dive/violet-m.jpg" /><img src="/dive/violet.jpg" alt="A cut-out block of ocean: a gold submarine with a big glass bubble, a dark lighthouse on the island above, and an arcade machine on the sea floor." /></picture>
       <div className={css.flatBody}>
         <h1>Bring the light back</h1>
         <p>A game starts as grey boxes. Each of these layers turns it into something you want to keep playing.</p>

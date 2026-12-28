@@ -10,9 +10,9 @@ import {
 import * as S from './sim';
 import { createSound } from './sound';
 import { ALL_ON, useDive, nextNote } from './store';
-import { U, waveAt, backMaterial, beamMaterial, bendMaterial, shoalMaterial, faceMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
+import { U, waveAt, backMaterial, beamMaterial, bendMaterial, shoalMaterial, faceMaterial, glassMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
 import { PAL } from './palette';
-import { EYE, LAMP_AT, SCREW_AT, SHOULDER, WRIST, buildArm, buildDrill, buildJaw, buildSub } from './submarine';
+import { EYE, LAMP_AT, SCREWS, SHOULDER, WRIST, buildArm, buildDrill, buildGlass, buildJaw, buildSub } from './submarine';
 import { buildBanner, buildBellJelly, buildGolden, buildSpotJelly, buildSweetlips } from './fish';
 import { buildHammerhead, buildShark, buildTurtle, buildWhale } from './giants';
 import { createWhale } from './whale';
@@ -25,7 +25,7 @@ export type DiveApi = Awaited<ReturnType<typeof createDive>>;
 // Pixels the canvas may draw. Fill rate, not triangles, is what weak GPUs run out of.
 const BUDGET = { low: 0.9e6, medium: 1.3e6, high: 3.2e6 }, MAX_DPR = { low: 1.5, medium: 1.25, high: 1.75 };
 const FOV = 22, TAN = 2 * Math.tan((FOV * Math.PI) / 360);
-const HERO = { x: 1.0, y: -1.95, z: 1.75, yaw: -Math.PI + 0.52, scale: 1.3 };
+const HERO = { x: 1.0, y: -1.95, z: 1.75, yaw: -Math.PI + 0.52, scale: 1.42 };
 // The sub shrinks as the camera moves in: big enough to love on the poster,
 // small enough that the same block becomes a deep sea.
 const PLAY_SCALE = 0.34;
@@ -110,8 +110,9 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   /* -------------------------------------------------------------- the submarine */
   const sub = new Group(), hull = new Group(); scene.add(sub); sub.add(hull);
-  const body = mesh(buildSub(), glossy), screw = mesh(buildScrew(), glossy); hull.add(body, screw); screw.position.set(...SCREW_AT);
-  const cones = (() => {   // one beam from each eye
+  const blades = buildScrew(), screws = SCREWS.map(([at, size]) => { const o = mesh(blades, glossy); o.position.set(...at); o.scale.set(size * 1.3, size, size); return o; });
+  hull.add(mesh(buildSub(), glossy), mesh(buildGlass(), glassMaterial(), 2), ...screws);
+  const cones = (() => {   // one beam from each lamp
     const g = new CylinderGeometry(0.7, 0.07, 2.4, 32, 12, true).rotateZ(-Math.PI / 2).translate(1.2, 0, 0), p = g.getAttribute('position'), k = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) k[i] = (1 - p.getX(i) / 2.4) ** 2;
     g.setAttribute('aK', new BufferAttribute(k, 1)); const m = beamMaterial('ff9a2e', 0.075);
@@ -454,7 +455,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     sub.position.set(lerp(HERO.x, px, z), lerp(HERO.y + 0.05 * Math.sin(t * 1.1) * idle, py, z), lerp(HERO.z, S.PLANE_Z, z));
     sub.rotation.y = lerp(HERO.yaw, yaw, z); hull.rotation.z = lerp(0.05 * Math.sin(t * 0.9) * L.physics, pitch, z);
     const sc = lerp(HERO.scale, PLAY_SCALE, z); sub.scale.setScalar(sc); hull.scale.set(1 + stretch, 1 - stretch * 0.5, 1 - stretch * 0.5);
-    screw.rotation.x = spin += dt * (2 + speed * 14) * (play ? 1 : 1.6);
+    spin += dt * (2 + speed * 14) * (play ? 1 : 1.6); screws.forEach((o, i) => { o.rotation.x = i < 2 ? spin : -spin; });   // the two sides turn against each other
     /* arms: the claw opens wide as a light comes near, snaps shut on it and holds it a moment.
        The drill all but stops when you do and screams at full speed. Both tuck back out of the flow when moving fast. */
     const prize = play ? S.PICKUPS[get().count] : undefined, near = prize && grab <= 0 ? smooth(1.5, 0.7, Math.hypot(prize.x - px, prize.y - py)) : 0;

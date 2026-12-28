@@ -21,9 +21,9 @@ const STEPS = [
     text: 'A new idea: a block of ocean you can dive through. One scene, five styles, side by side. Violet and gold won.',
     kept: 'Compare options next to each other, never from memory.' },
   { when: 'December 2026', title: 'Five submarines', src: 'submarines', w: 1500, h: 562, alt: 'Five toy submarines: classic, bubble, lion, angler and bell.',
-    text: 'The lion was already my logo, so it got the job. Then I rebuilt it as one smooth hull, so it looks like something water would flow around.',
+    text: 'The lion was already my logo, so it got the job. Later I redrew it from photos of real two-seaters, with a glass bubble in front. The claw and the drill stayed.',
     kept: 'A character has to work as a machine before it can be cute.' },
-  { when: 'January 2027', version: 'v1.0', title: 'Bring the light back', src: 'dive', w: 1080, h: 900, alt: 'A gold lion submarine in a cut-out block of ocean, with a lighthouse above it and a whale leaping.',
+  { when: 'January 2027', version: 'v1.0', title: 'Bring the light back', src: 'dive', w: 1080, h: 900, alt: 'A gold submarine with a glass bubble in a cut-out block of ocean, with a lighthouse above it and a whale leaping.',
     text: 'The home page became a small game. Each light you find adds a layer: physics, art, sound, light and juice, until it ships.',
     kept: 'With realistic sizes, nothing stood out. The submarine and lighthouse are far too big, and that’s why it works.' },
 ];

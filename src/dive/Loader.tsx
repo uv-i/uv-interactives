@@ -5,13 +5,12 @@ const LINES = ['Building your submarine…', 'Raising the island…', 'Waking th
 const Sub = () => (
   <svg viewBox="0 0 240 170" aria-hidden="true">
       <g>
-        <g><path d="M196 98c0-22-22-38-54-38-38 0-72 18-96 32v12c24 14 58 28 96 28 32 0 54-12 54-34z" fill="#ffc23c" /><path d="M192 112c-8 14-26 20-50 20-38 0-72-14-96-28v-2c50 14 100 18 146 10z" fill="#ef7f2e" /></g>
-        <g><path d="M78 66q18-24 48-22 18 2 24 16z" fill="#6f86e8" /><path d="M72 68q40-10 80-8" stroke="#43368f" strokeWidth="6" strokeLinecap="round" fill="none" /><ellipse cx="112" cy="142" rx="42" ry="8" fill="#43368f" /></g>
-        <g><circle cx="82" cy="95" r="10" fill="#43368f" /><circle cx="82" cy="95" r="7" fill="#ffd98a" /><circle cx="108" cy="95" r="11" fill="#43368f" /><circle cx="108" cy="95" r="8" fill="#ffd98a" /></g>
-        <g><path d="M146 63q-26 1-32 9q6 8 32 9z" fill="#d9601f" /><path d="M146 79q-26 1-32 9q6 8 32 9z" fill="#d9601f" /><path d="M146 95q-26 1-32 9q6 8 32 9z" fill="#d9601f" /><path d="M146 111q-26 1-32 9q6 8 32 9z" fill="#d9601f" /><path d="M156 55q-26 1-32 9q6 8 32 9z" fill="#ef7f2e" /><path d="M156 71q-26 1-32 9q6 8 32 9z" fill="#ef7f2e" /><path d="M156 87q-26 1-32 9q6 8 32 9z" fill="#ef7f2e" /><path d="M156 103q-26 1-32 9q6 8 32 9z" fill="#ef7f2e" /><path d="M156 118q-26 1-32 9q6 8 32 9z" fill="#ef7f2e" /><ellipse cx="190" cy="107" rx="10" ry="7" fill="#fff3da" /><ellipse cx="196" cy="98" rx="5" ry="4" fill="#2a1a52" /><circle cx="175" cy="86" r="10" fill="#43368f" /><circle cx="175" cy="86" r="7" fill="#fff0b8" /><path d="M163 78q10-8 22-2" stroke="#ef7f2e" strokeWidth="5" strokeLinecap="round" fill="none" /></g>
-        <g><path d="M146 126l24 14 26-6" fill="none" stroke="#43368f" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" /><path d="M194 134q10-18 28-10l-14 8M194 134q14 12 28 2l-14-4" fill="#ef7f2e" /></g>
-        <g><path d="M70 82L40 56l-8 4 10 34zM70 112L42 126l0-24z" fill="#ef7f2e" /><rect x="30" y="80" width="13" height="36" rx="5" fill="#ffc23c" /></g>
-        <g><ellipse cx="27" cy="86" rx="4" ry="11" fill="#fff3da" /><ellipse cx="27" cy="108" rx="4" ry="11" fill="#fff3da" /></g>
+        <path d="M52 74L26 44l14-2 30 24z" fill="#ef7f2e" /><path d="M76 38v24M76 39h9" stroke="#43368f" strokeWidth="5" strokeLinecap="round" /><circle cx="76" cy="34" r="4" fill="#ff8f7a" />
+        <path d="M44 138h104" stroke="#ffc23c" strokeWidth="14" strokeLinecap="round" /><path d="M150 138h12" stroke="#2a2458" strokeWidth="14" strokeLinecap="round" /><path d="M72 118v14M118 118v14" stroke="#43368f" strokeWidth="10" />
+        <path d="M34 84C60 60 92 50 142 50l8 74C104 126 60 116 34 98z" fill="#ffc23c" /><path d="M40 103c30 14 66 20 109 21l-1-13c-42 0-78-4-108-8z" fill="#43368f" /><path d="M96 64q22-10 38 0-6 12-28 8z" fill="#2a2458" />
+        <circle cx="166" cy="86" r="39" fill="#8fb4ff" /><path d="M129 100a39 39 0 0 0 74 0z" fill="#ffc23c" /><path d="M150 100V66M150 99h16" stroke="#fff3da" strokeWidth="10" strokeLinecap="round" /><path d="M178 98l10-8" stroke="#43368f" strokeWidth="8" strokeLinecap="round" /><path d="M176 58q14 4 18 18" stroke="#fff" strokeWidth="6" strokeLinecap="round" fill="none" /><path d="M140 46l12 82" stroke="#2a2458" strokeWidth="9" strokeLinecap="round" />
+        <rect x="22" y="68" width="24" height="44" rx="8" fill="#ffc23c" /><rect x="31" y="66" width="6" height="48" rx="3" fill="#43368f" /><rect x="106" y="86" width="20" height="36" rx="7" fill="#ffc23c" stroke="#43368f" strokeWidth="3" /><rect x="113" y="84" width="6" height="40" rx="3" fill="#43368f" />
+        <path d="M128 128l24 20 34-6" fill="none" stroke="#43368f" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" /><circle cx="152" cy="148" r="4" fill="#ffc23c" /><path d="M186 142q8-22 34-14l-16 8M186 142q16 16 36 2l-18-4" fill="#ef7f2e" /><circle cx="176" cy="128" r="8" fill="#fff0b8" stroke="#43368f" strokeWidth="4" />
       </g>
     </svg>
 );

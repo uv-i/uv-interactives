@@ -1,99 +1,104 @@
 /**
- * The player's submarine: one streamlined hull with a lion worked into its skin.
- * The rules it follows, taken from real low-drag hulls: a teardrop with its widest point about
- * 38% back, nothing on the skin that is not faired or swept aft, a cross of fins ahead of a
- * ducted propeller. So the mane is a collar of flush scales, the ears are low blisters, the
- * eyes are the headlights, and the tail tuft is the tip of the top fin.
- * The arms are separate so they can move: see `arms` in engine.ts. Nose along +x.
+ * The player's submarine, from the owner's photos of modern two-seaters: one big glass bubble bolted to a collar, a shell that
+ * sweeps back from it, four ducted thrusters, two skids. The lamps hang under the chin so they light the claw and the drill.
+ * The arms are separate so they can move (see `arms` in engine.ts), and so is the glass (it needs its own material). Nose along +x.
  */
-import { BufferAttribute, BufferGeometry, Euler, LatheGeometry, Quaternion, Vector2, Vector3 } from 'three';
+import { BufferGeometry, LatheGeometry, SphereGeometry, Vector2 } from 'three';
+import { skin, smooth } from './giants';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
 
-const X: P3 = [0, 0, Math.PI / 2], ORANGE = 'ef7f2e', RUST = 'd9601f', STEEL = '43368f', DARK = PAL.dark, GOLD = PAL.sub, CREAM = PAL.cream, LAMP = PAL.lamp;
+const X: P3 = [0, 0, Math.PI / 2], ORANGE = 'ef7f2e', STEEL = '43368f', DARK = PAL.dark, GOLD = PAL.sub, CREAM = PAL.cream, LAMP = PAL.lamp;
+type Along = (t: number) => number;
 const curve = (n: number, f: (t: number) => P3) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
-const same = (n: number, r: number) => Array(n).fill(r) as number[];
 
-/* ---- the hull: a body of revolution. Angles run from the top (0) round the side (pi / 2). */
-const NOSE = 0.95, STERN = -0.95, WIDE = 0.38, R = 0.45, END = 0.13;
-const radius = (x: number) => {
-  const t = (NOSE - x) / (NOSE - STERN);
-  return t < WIDE ? R * Math.max(0, 1 - ((WIDE - t) / WIDE) ** 2.2) ** (1 / 2.2) : R + (END - R) * ((t - WIDE) / (1 - WIDE)) ** 1.9;
+/** The bubble: middle, radius, and how far the collar leans back. */
+const B: P3 = [0.42, 0.13, 0], BR = 0.44, LEAN = 0.2, BACK = 0.07;
+/** A point in the collar's own frame: `f` forward along its axis, `r` out from it, `a` round it (0 = up). */
+const rim = (f: number, r: number, a: number): P3 => { const u = Math.cos(a) * r; return [B[0] + f * Math.cos(LEAN) - u * Math.sin(LEAN), B[1] + f * Math.sin(LEAN) + u * Math.cos(LEAN), Math.sin(a) * r]; };
+
+/** The shell, collar to tail: x, middle, up, down, half width, squareness, lean. */
+const SHELL = smooth([[0.35, 0.13, 0.45, 0.45, 0.45, 2, 1], [0.24, 0.13, 0.49, 0.47, 0.48, 2.1, 0.95], [0.02, 0.12, 0.5, 0.46, 0.5, 2.3, 0.75], [-0.26, 0.11, 0.42, 0.41, 0.46, 2.5, 0.5], [-0.55, 0.12, 0.3, 0.32, 0.37, 2.6, 0.25], [-0.82, 0.15, 0.19, 0.2, 0.25, 2.6, 0], [-1.0, 0.17, 0.1, 0.1, 0.15, 2.4, 0]].map(([x, ...r]) => [-x, ...r]), 6).map(([x, ...r]) => [-x, ...r]);
+const onShell = (row: number[], a: number, out = 0): P3 => {
+  const [x, mid, up, down, wide, sq, lean] = row, c = Math.cos(a), s = Math.sin(a), f = (v: number) => Math.sign(v) * Math.abs(v) ** (2 / sq), y = f(c) * ((c > 0 ? up : down) + out);
+  return [x - y * Math.sin(LEAN) * lean, mid + y, f(s) * (wide + out)];
 };
-const at = (x: number, a: number, out = 0): P3 => [x, Math.cos(a) * (radius(x) + out), Math.sin(a) * (radius(x) + out)];
-/** Rotation that stands a part's own y axis along `d`. */
-const facing = (d: P3): P3 => { const e = new Euler().setFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(...d).normalize())); return [e.x, e.y, e.z]; };
-const normal = (x: number, a: number): P3 => [-(radius(x + 0.01) - radius(x - 0.01)) / 0.02, Math.cos(a), Math.sin(a)];
-/** A patch lying on the hull: f gives x, angle and height above the skin for u, v in 0..1. */
-function skin(nu: number, nv: number, f: (u: number, v: number) => P3) {
-  const pos: number[] = [], idx: number[] = [];
-  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) pos.push(...at(...f(i / nu, j / nv)));
-  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, b, d, a, d, c); }
-  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx); g.computeVertexNormals();
-  const n = g.getAttribute('normal'); let out = 0;
-  for (let i = 0; i < n.count; i++) out += n.getY(i) * pos[i * 3 + 1] + n.getZ(i) * pos[i * 3 + 2];
-  if (out < 0) { g.setIndex([...idx].reverse()); g.computeVertexNormals(); }
-  return g;
-}
 
-/** Between the eyes, which are the headlights; one eye; the propeller; a shoulder; a wrist. */
-export const LAMP_AT: P3 = [0.72, 0.16, 0], EYE: P3 = [0.7, 0.165, 0.335], SCREW_AT: P3 = [-1.05, 0, 0];
-export const SHOULDER: P3 = [0.2, -0.27, 0.37], WRIST: P3 = [0.86, -0.12, 0.04];
+/** Lamps under the chin and the point between them; the four propellers with their size; a shoulder; a wrist. */
+export const LAMP_AT: P3 = [0.62, -0.34, 0], EYE: P3 = [0.62, -0.35, 0.15];
+export const SCREWS: [P3, number][] = [1, -1].flatMap((s): [P3, number][] => [[[0.16, -0.1, s * 0.62], 0.4], [[-0.8, 0.13, s * 0.42], 0.52]]);
+export const SHOULDER: P3 = [0.3, -0.32, 0.4], WRIST: P3 = [0.86, -0.12, 0.04];
 
 export function buildSub() {
-  const k = new Kit();
+  const k = new Kit(), N = 72;
   k.prop([0, 0, 0], () => {
-    k.add(skin(48, 60, (u, v) => [NOSE + (STERN - NOSE) * v ** 1.35, u * Math.PI * 2, 0]), GOLD, { ao: 0.12 });
-    k.add(skin(24, 50, (u, v) => [0.93 - 1.86 * v ** 1.2, Math.PI * (0.66 + 0.68 * u), 0.006]), ORANGE, { ao: 0.2 });   // belly
-
-    /* the mane: two rows of scales, each lying on the skin with its tip swept aft */
-    const row = (n: number, x0: number, len: number, half: number, lift: number, turn: number, c: string) => {
-      for (let i = 0; i < n; i++) k.add(skin(8, 10, (u, v) => { const s = u * 2 - 1; return [x0 - len * v + 0.045 * (1 - s * s) * (1 - v), ((i + turn) / n) * Math.PI * 2 + s * half * Math.sqrt(1 - v ** 3), 0.004 + (lift * Math.min(1, v * 5) * (0.4 + 0.6 * v)) * (1 - s ** 4) * (1 - v ** 9)]; }), c, { ao: 0 });
-    };
-    row(13, 0.36, 0.4, 0.27, 0.032, 0.5, RUST); row(13, 0.44, 0.3, 0.27, 0.055, 0, ORANGE);
-
-    /* the face: eyes that are headlights, a muzzle blended into the bow, a dark sonar nose */
+    /* shell: gold over a dark keel. Stripes are thin skins laid on top, so their edges stay sharp. */
+    const low = (t: number) => (118 - 16 * t) * Math.PI / 180;   // where the keel starts, measured from the top
+    skin(k, [...SHELL.map((row) => Array.from({ length: N }, (_, j) => onShell(row, (j / N) * Math.PI * 2))), Array.from({ length: N }, () => [-1.03, 0.17, 0] as P3)], (i, j) => (Math.abs(((j / N) * 360 + 180) % 360 - 180) * Math.PI / 180 > low(i / SHELL.length) ? STEEL : GOLD));
+    const stripe = (i0: number, i1: number, mid: Along, half: Along, lift: number, c: string, across = 3) => skin(k, SHELL.slice(i0, i1 + 1).map((row, i) => {
+      const t = i / (i1 - i0), w = half(t), over = Array.from({ length: across }, (_, q) => (q / (across - 1)) * 2 - 1); return [...over.map((q) => onShell(row, mid(t) + q * w, lift)), onShell(row, mid(t) + w, -0.004), onShell(row, mid(t) - w, -0.004)];
+    }), () => c);
+    const swell = (h: number) => (t: number) => h * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.6 + 0.002, end = SHELL.length - 1;
+    stripe(2, end - 3, () => 0, (t) => 0.36 - 0.16 * t, 0.006, DARK, 11);
     for (const s of [-1, 1]) {
-      const e: P3 = [EYE[0], EYE[1], s * EYE[2]], d: P3 = [0.62, 0.1, s * 0.78], rot = facing(d), off = (n: number): P3 => [e[0] + d[0] * n, e[1] + d[1] * n, e[2] + d[2] * n];
-      k.ball([0.2, 0.125, 0.09], GOLD, { at: [e[0] - 0.09, e[1], e[2] - s * 0.015], rot: [0, s * 0.42, 0], seg: 20, ao: 0 });                       // fairing behind the lamp
-      k.cyl(0.118, 0.112, 0.07, STEEL, { at: off(0.0), rot, seg: 26 }).ball([0.092, 0.035, 0.092], 'fff0b8', { at: off(0.036), rot, glow: 1, seg: 20, ao: 0 });
-      k.ball([0.15, 0.036, 0.075], ORANGE, { at: [e[0] - 0.02, e[1] + 0.098, e[2] - s * 0.03], rot: [s * 0.55, s * 0.62, -0.42], seg: 18, ao: 0 });      // brow: the lion's look, and a glare shield
-      k.ball([0.17, 0.1, 0.115], CREAM, { at: [0.825, -0.115, s * 0.095], rot: [0, -s * 0.3, -0.12], seg: 22, ao: 0 });
-      for (const [a, b] of [[0.25, 0.1], [-0.1, -0.15], [0.35, -0.35]]) k.ball(0.011, DARK, { at: [0.85 + a * 0.1, -0.115 + b * 0.1, s * (0.2 - a * 0.045)], seg: 6, ao: 0 });   // whisker dots
-      k.ball([0.15, 0.055, 0.075], GOLD, { at: at(0.42, s * 0.62, 0.035), rot: [s * 0.62, 0, 0.3], seg: 18, ao: 0 }).ball([0.08, 0.03, 0.045], 'ffb0a0', { at: at(0.49, s * 0.62, 0.066), rot: [s * 0.62, 0, 0.05], seg: 14, ao: 0 });   // ears
+      stripe(0, end, (t) => s * low(t * 0.97), () => 0.05, 0.007, ORANGE);
+      stripe(3, 25, (t) => s * (1.5 - 0.22 * t), swell(0.045), 0.007, CREAM); stripe(9, 17, (t) => s * (1.12 - 0.1 * t), swell(0.1), 0.009, DARK, 5);   // a flash, and a scoop ahead of the rear thruster
     }
-    k.ball([0.06, 0.05, 0.085], DARK, { at: [0.955, -0.02, 0], rot: [0, 0, -0.25], seg: 18, ao: 0 });
 
-    /* glass canopy, low and drawn out aft */
-    k.ball([0.47, 0.13, 0.235], STEEL, { at: [-0.22, 0.375, 0], rot: [0, 0, 0.07], seg: 30, ao: 0 }).ball([0.42, 0.175, 0.2], '6f86e8', { at: [-0.21, 0.4, 0], rot: [0, 0, 0.07], glow: 0.25, seg: 30, ao: 0.3 });
-    for (const dx of [-0.17, 0.02, 0.2]) { const q = Math.sqrt(1 - (dx / 0.42) ** 2); k.tube(curve(12, (t) => [-0.21 + dx, 0.4 + dx * 0.07 + 0.176 * q * Math.sin(t * Math.PI), 0.202 * q * Math.cos(t * Math.PI)]), same(13, 0.011), GOLD, 6, { ao: 0 }); }
-    for (const s of [-1, 1]) k.tube(curve(8, (t) => { const dx = 0.27 - 0.5 * t, q = Math.sqrt(1 - (dx / 0.42) ** 2); return [-0.21 + dx, 0.4 + dx * 0.07 + 0.15 * q, s * 0.107 * q]; }), [0.002, 0.009, 0.011, 0.011, 0.011, 0.011, 0.011, 0.009, 0.002], 'ffffff', 6, { glow: 0.9, ao: 0 });
+    /* collar: a dark ring, bolted all round */
+    k.add(new LatheGeometry([[0.415, 0.02], [0.445, 0.055], [0.482, 0.045], [0.495, 0], [0.49, -0.05], [0.44, -0.06], [0.415, 0.02]].map(([r, y]) => new Vector2(r, y)), 56), DARK, { at: rim(-BACK, 0, 0), rot: [0, 0, LEAN - Math.PI / 2], ao: 0 });
+    for (let i = 0; i < 20; i++) k.ball(0.013, CREAM, { at: rim(-BACK + 0.05, 0.464, (i / 20) * Math.PI * 2), seg: 6, ao: 0 });
 
+    /* the cabin, seen through the glass: bulkhead, floor, two seats, a lit console */
+    k.cyl(0.43, 0.43, 0.03, STEEL, { at: rim(-BACK - 0.02, 0, 0), rot: [0, 0, LEAN - Math.PI / 2], seg: 44, ao: 0 });
+    k.add(new SphereGeometry(BR * 0.985, 40, 10, 0, Math.PI * 2, 2.05, Math.PI - 2.05), GOLD, { at: B, ao: 0.1 });   // the bowl under the floor
+    k.cyl(0.385, 0.385, 0.02, DARK, { at: [B[0], B[1] - 0.2, 0], seg: 40, ao: 0 });
     for (const s of [-1, 1]) {
-      const side = s * Math.PI / 2;
-      for (const [x, r] of [[-0.12, 0.092], [-0.37, 0.082]]) { const rot = facing(normal(x, side)); k.cyl(r * 1.28, r * 1.22, 0.05, STEEL, { at: at(x, side, -0.004), rot, seg: 26 }).cyl(r, r, 0.056, LAMP, { at: at(x, side, 0), rot, glow: 0.95, seg: 26 }); }
-      for (let i = 0; i < 5; i++) k.add(skin(3, 4, (u, v) => [-0.53 - i * 0.06 + 0.034 * u - 0.05 * v, s * (1.42 + 0.3 * v), 0.006]), i % 2 ? CREAM : DARK, { ao: 0 });   // hazard stripes, painted on
-      k.add(skin(2, 40, (u, v) => [0.02 - 0.86 * v, s * (2.0 + 0.05 * u), 0.009]), CREAM, { ao: 0 });
-      // ballast pods: small torpedoes tucked under the hull
-      k.ball([0.42, 0.085, 0.085], STEEL, { at: [-0.2, -0.465, s * 0.235], seg: 26, ao: 0 }).cyl(0.088, 0.088, 0.05, GOLD, { at: [-0.12, -0.465, s * 0.235], rot: X, seg: 24 }).cyl(0.08, 0.08, 0.035, GOLD, { at: [-0.34, -0.465, s * 0.235], rot: X, seg: 24 });
-      k.ball([0.13, 0.12, 0.075], GOLD, { at: [SHOULDER[0] - 0.05, SHOULDER[1], s * (SHOULDER[2] - 0.05)], rot: [-s * 0.6, 0, 0], seg: 18, ao: 0 });      // shoulder fairing
+      const z = s * 0.155;
+      k.box([0.2, 0.06, 0.17], CREAM, { at: [0.55, -0.005, z], rot: [0, 0, 0.12], r: 0.025 }).box([0.07, 0.3, 0.17], CREAM, { at: [0.45, 0.14, z], rot: [0, 0, 0.2], r: 0.03 }).box([0.05, 0.075, 0.1], ORANGE, { at: [0.415, 0.325, z], rot: [0, 0, 0.2], r: 0.022 });
+      k.box([0.12, 0.06, 0.12], STEEL, { at: [0.54, -0.05, z], r: 0.015 });
+      k.cyl(0.008, 0.011, 0.09, STEEL, { at: [0.68, 0.045, z * 0.75], rot: [0, 0, -0.2], seg: 8 }).ball(0.02, ORANGE, { at: [0.69, 0.095, z * 0.75], seg: 8, ao: 0 });
+    }
+    k.box([0.1, 0.09, 0.34], STEEL, { at: [0.74, -0.015, 0], rot: [0, 0, 0.35], r: 0.025 });
+    for (const [z, c] of [[-0.11, PAL.coral[3]], [0, LAMP], [0.11, PAL.coral[3]]] as [number, string][]) k.box([0.014, 0.05, 0.085], c, { at: [0.692, 0.005, z], rot: [0, 0, 0.35], glow: 1, r: 0.005 });
+
+    /* thrusters: a duct on a stub wing, the propellers are separate */
+    for (const [at, size] of SCREWS) {
+      const s = Math.sign(at[2]), r = 0.35 * size, half = r * 0.72, front = at[0] > 0;
+      const wall = [[r, -half], [r * 1.02, half * 0.5], [r * 1.12, half], [r * 1.28, half * 0.82], [r * 1.34, half * 0.2], [r * 1.16, -half], [r, -half]].map(([a, b]) => new Vector2(a, b));
+      k.add(new LatheGeometry(wall, 36), GOLD, { at, rot: [0, 0, -Math.PI / 2], ao: 0 });
+      k.add(new LatheGeometry([[r * 1.3, -half * 0.02], [r * 1.37, 0], [r * 1.37, half * 0.3], [r * 1.3, half * 0.32]].map(([a, b]) => new Vector2(a, b)), 36), STEEL, { at, rot: [0, 0, -Math.PI / 2], ao: 0 });
+      for (let i = 0; i < 3; i++) k.box([0.03, r * 2, 0.014], STEEL, { at: [at[0] - half * 0.7, at[1], at[2]], rot: [i * Math.PI / 3, 0, 0], r: 0.004, ao: 0 });
+      k.ball([half * 0.9, r * 0.24, r * 0.24], ORANGE, { at, seg: 14, ao: 0 });
+      k.ball([front ? 0.2 : 0.24, 0.05, front ? 0.13 : 0.16], GOLD, { at: [at[0] - 0.03, at[1] + 0.01, s * (Math.abs(at[2]) - r * 1.2)], rot: [front ? s * 0.1 : 0, 0, 0], seg: 18, ao: 0 });
     }
 
-    // plating seams, thin enough to vanish at play size
-    for (const x of [-0.24, -0.5, -0.74]) k.add(skin(48, 1, (u, v) => [x - 0.007 * v, u * Math.PI * 2, 0.0075]), 'c98412', { ao: 0 });
-
-    /* tail: four swept fins into the propeller's duct. The top one carries the tuft. */
-    for (let i = 0; i < 4; i++) {
-      const rot: P3 = [i * Math.PI / 2, 0, 0], top = i === 0;
-      k.extrude([[-0.5, 0.24], [-0.86, top ? 0.48 : 0.36], [-1.0, top ? 0.5 : 0.36], [-0.97, 0.24], [-0.94, 0.08]], 0.03, ORANGE, 0.012, { rot, ao: 0 });
-      if (top) k.ball([0.13, 0.06, 0.04], RUST, { at: [-0.98, 0.52, 0], rot: [0, 0, -0.32], seg: 16, ao: 0 });
+    /* skids with rubber noses, and what holds them */
+    for (const s of [-1, 1]) {
+      const z = s * 0.36, foot = smooth([[-0.74, 0.02, 0.02], [-0.66, 0.06, 0.06], [-0.3, 0.075, 0.085], [0.3, 0.08, 0.1], [0.5, 0.075, 0.1], [0.6, 0.05, 0.075], [0.65, 0.012, 0.02]], 9);
+      skin(k, foot.map(([x, h, w]) => Array.from({ length: 20 }, (_, j): P3 => { const a = (j / 20) * Math.PI * 2; return [x, -0.47 + 0.05 * Math.max(0, x - 0.3) + Math.cos(a) * h, z + Math.sin(a) * w]; })), (i, j) => (foot[i][0] > 0.4 || foot[i][0] < -0.62 ? DARK : j > 5 && j < 15 ? STEEL : GOLD));
+      for (const x of [0.12, -0.38]) k.box([0.13, 0.2, 0.07], STEEL, { at: [x, -0.35, z * 0.92], rot: [s * 0.25, 0, 0.12], r: 0.025 });
+      k.ball([0.1, 0.085, 0.085], GOLD, { at: [SHOULDER[0] - 0.02, SHOULDER[1], s * (SHOULDER[2] - 0.03)], seg: 16, ao: 0 });   // where the arm grows out
+      const e: P3 = [EYE[0], EYE[1], s * EYE[2]];
+      k.cyl(0.062, 0.088, 0.12, STEEL, { at: [e[0] - 0.055, e[1], e[2]], rot: [0, 0, -Math.PI / 2], seg: 24 }).ball([0.035, 0.074, 0.074], 'fff0b8', { at: e, glow: 1, seg: 18, ao: 0 });
+      // two small eyes in the collar's shoulders, as on the real ones
+      k.box([0.12, 0.06, 0.05], DARK, { at: rim(-BACK - 0.03, 0.5, s * 0.72), rot: [s * 0.72, 0, LEAN], r: 0.018, ao: 0 }).ball([0.014, 0.02, 0.02], 'fff0b8', { at: rim(-BACK + 0.032, 0.505, s * 0.72), glow: 1, seg: 10, ao: 0 });
     }
-    const duct = new LatheGeometry([[0.262, -0.11], [0.275, 0.06], [0.295, 0.105], [0.318, 0.09], [0.322, 0.03], [0.285, -0.11], [0.262, -0.11]].map(([r, y]) => new Vector2(r, y)), 40);
-    k.add(duct, GOLD, { at: [-1.04, 0, 0], rot: [0, 0, -Math.PI / 2], ao: 0 });
-    k.cyl(0.05, 0.125, 0.16, STEEL, { at: [-1.0, 0, 0], rot: [0, 0, -Math.PI / 2], seg: 22 });
+    k.box([0.09, 0.05, 0.4], STEEL, { at: [0.52, -0.33, 0], r: 0.02 });
+
+    /* on top: hatch, grab rails, mast with its light; behind: two canted fins */
+    k.cyl(0.15, 0.13, 0.05, STEEL, { at: [-0.16, 0.6, 0], rot: [0, 0, 0.2], seg: 28, ao: 0 }).ball([0.11, 0.035, 0.11], GOLD, { at: [-0.165, 0.622, 0], rot: [0, 0, 0.2], seg: 20, ao: 0 });
+    k.cyl(0.016, 0.022, 0.24, STEEL, { at: [-0.4, 0.62, 0], seg: 10 }).box([0.09, 0.035, 0.035], STEEL, { at: [-0.38, 0.74, 0], r: 0.012 }).ball(0.022, 'ff8f7a', { at: [-0.4, 0.775, 0], glow: 1, seg: 10, ao: 0 });
+    for (const s of [-1, 1]) {
+      k.tube(curve(8, (t) => { const row = SHELL[Math.round(3 + t * 12)]; return onShell(row, s * 0.52, 0.03 * Math.min(1, Math.sin(t * Math.PI) * 3) - 0.004); }), Array(9).fill(0.011), STEEL, 6, { ao: 0 });
+      k.extrude([[-0.56, 0.2], [-0.84, 0.5], [-1.0, 0.53], [-0.98, 0.42], [-0.86, 0.2]], 0.028, ORANGE, 0.011, { at: [0, 0.03, s * 0.05], rot: [s * 0.42, 0, 0], ao: 0 });
+    }
   }, { box: GOLD });   // a gold box from the start: the player must never be lost among the grey ones
   return k.build();
 }
+
+/** The bubble itself, only as far back as the collar. */
+export const buildGlass = (): BufferGeometry => new SphereGeometry(BR, 48, 28, 0, Math.PI * 2, 0, Math.PI - Math.acos(BACK / BR)).rotateZ(LEAN - Math.PI / 2).translate(...B);
 
 const part = (fn: (k: Kit) => void) => { const k = new Kit(); k.prop([0, 0, 0], () => fn(k), { box: false }); return k.build(); };
 const joint = (k: Kit, p: P3, r: number) => k.cyl(r, r, 0.12, STEEL, { at: p, rot: [Math.PI / 2, 0, 0], seg: 18 }).cyl(r * 0.5, r * 0.5, 0.14, GOLD, { at: p, rot: [Math.PI / 2, 0, 0], seg: 14 });
