@@ -2,415 +2,77 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Design tokens (single source of truth, shared with 3D scene) ───────── */
+/* ── Violet & Gold clay ───────────────────────────────────────────────────
+   Same colours as the dive (src/dive/dive.module.css), so moving between the
+   game and a page feels like one place. --c-* are "R G B" triplets because
+   Tailwind mixes opacity into them (text-pearl/80). */
 :root {
-  /* Brand violet */
-  --c-violet: 99 32 238;
-  --c-violet-deep: 58 12 163;
-  --c-violet-night: 22 11 50;
-
-  /* Brand amber/gold */
-  --c-gold: 245 166 35;
-  --c-gold-warm: 255 140 26;
-
-  /* Neutrals */
-  --c-sand: 232 213 181;
-  --c-pearl: 245 240 230;
-  --c-ink: 12 7 23;
-
-  /* Surfaces */
-  --bg: var(--c-violet-night);
-  --fg: var(--c-pearl);
-
-  /* --font-sans / --font-display set on <html> by next/font (layout.tsx) */
-
-  /* ── Easing tokens ───────────────────────────────────────────────────────── */
-  --ease-out-expo:  cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-out-back:  cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ease-in-expo:   cubic-bezier(0.7, 0, 0.84, 0);
-  --ease-in-out:    cubic-bezier(0.65, 0, 0.35, 1);
-  --ease-spring:    cubic-bezier(0.34, 1.56, 0.64, 1);
-
-  /* ── Duration tokens ─────────────────────────────────────────────────────── */
-  --dur-fast:   80ms;
-  --dur-base:   200ms;
-  --dur-slow:   400ms;
-  --dur-enter:  320ms;
-  --dur-exit:   200ms;
+  --c-pearl: 255 248 234;      /* text */
+  --c-gold: 255 223 154;       /* accent text */
+  --c-violet: 176 158 255;     /* thin lines */
+  --c-ink: 42 20 102;          /* text on gold */
+  --page: #4433b2;             /* top of the page; the menu bar uses it to blend in */
+  --clay: #5a45c8;
+  --clay-lo: #2f1f8a;
+  --clay-hi: #ffffff4d;
+  --well: #3b2ba0;             /* pressed-in surfaces: inputs, progress tracks */
 }
 
-html {
+/* Tutorials only: readers stay here for an hour, so they get the light or dark
+   their device asks for (data-reading is set before first paint in layout.tsx).
+   why on .reading and not on <html>: while two pages slide past each other,
+   each one has to keep its own colours. */
+.reading {
+  --page: #211457; --clay: #35247f; --clay-lo: #120836; --clay-hi: #ffffff2e; --well: #170d42;
+  --note: #1d2943; --note-ink: #eef2f7;
+  color: rgb(var(--c-pearl));
+  background: var(--page);
   color-scheme: dark;
 }
-
-html[data-theme='dawn'] {
+html[data-reading='light'] .reading {
+  --c-pearl: 47 26 94; --c-gold: 156 66 0; --c-violet: 109 85 218;
+  --page: #fff3ee; --clay: #ffe4dc; --clay-lo: #d79ca0; --clay-hi: #ffffff; --well: #ffffff;
+  --note: #ffffff; --note-ink: #185fa5;
   color-scheme: light;
-  /* Flip foreground token so rgb(var(--fg)) resolves to dark ink in dawn */
-  --fg: 41 36 63;
-  /* Flip pearl→dark-ink so text-pearl/X classes are readable on cream bg */
-  --c-pearl: 41 36 63;
 }
 
-body {
-  background-color: transparent;
-  color: rgb(var(--fg));
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
+html { overflow-x: clip; color-scheme: dark; background: var(--page); }   /* clip: the page slide must not widen the window */
+body { color: rgb(var(--c-pearl)); font-weight: 500; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(#4433b2, #5b46cc); }
+main { overflow-x: clip; position: relative; }
+h1, h2, h3, h4 { font-family: var(--font-ui), system-ui, sans-serif; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; text-wrap: balance; }
 
-h1, h2, h3, h4 {
-  font-family: var(--font-display), sans-serif;
-}
-
-/* Lenis smooth-scroll baseline */
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-.lenis.lenis-stopped {
-  overflow: hidden;
-}
-
-/* ── Island mode — hide page chrome when 3D view is fullscreen ──────────────── */
-html[data-island='1'] main,
-html[data-island='1'] footer,
-html[data-island='1'] header {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* dvh fix — full viewport on mobile without browser chrome overlap */
-.min-h-screen {
-  min-height: 100vh;
-  min-height: 100dvh;
-}
-
-/* Touch target minimum — ensure 44px hit area on mobile without forcing layout height.
-   Uses padding-based expansion so desktop compact buttons are unaffected. */
-@media (pointer: coarse) {
-  :where(button, a, [role="button"]):not([data-no-touch-expand]) {
-    min-height: 44px;
-    min-width: 44px;
+@layer components {
+  .clay, .pill, .btn {
+    background: var(--clay);
+    box-shadow: 0 10px 18px -8px color-mix(in srgb, var(--clay-lo) 85%, transparent), inset 0 -6px 10px color-mix(in srgb, var(--clay-lo) 45%, transparent), inset 0 5px 8px var(--clay-hi);
   }
+  .clay { border-radius: 1.75rem; }
+  /* Grey-box version: things that are not finished yet. */
+  .clay-grey { --clay: #6f6c86; --clay-lo: #35324d; }
+  .pill, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.45em; font-weight: 700; line-height: 1.1; text-align: center; cursor: pointer; transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.6, 1); }
+  .pill { min-height: 44px; padding: 0.4em 1.15em 0.25em; border-radius: 22px; font-size: 1.02rem; }
+  .btn { min-height: 54px; padding: 0.5em 1.4em 0.35em; border-radius: 26px; font-size: 1.15rem; }
+  .pill svg, .btn svg { flex: none; width: 1.15em; height: 1.15em; margin-top: -0.12em; }
+  .pill:hover, .btn:hover { transform: translateY(-2px); }
+  .pill:active, .btn:active { transform: scale(0.96); }
+  .pill:disabled, .btn:disabled { opacity: 0.55; pointer-events: none; }
+  .btn-gold { background: #ffa21f; color: #2a1466; box-shadow: 0 10px 20px -9px #ffa21f, inset 0 -6px 9px #0003, inset 0 5px 8px #ffffff66; }
+  .field { width: 100%; padding: 0.8rem 1rem 0.65rem; border: 0; border-radius: 1.1rem; background: var(--well); box-shadow: inset 0 4px 9px color-mix(in srgb, var(--clay-lo) 80%, transparent); color: inherit; font: inherit; }
+  .field::placeholder { color: rgb(var(--c-pearl) / 0.72); }
+  .link { font-weight: 700; color: rgb(var(--c-gold)); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; text-decoration-color: rgb(var(--c-gold) / 0.45); }
+  .link:hover { text-decoration-color: currentColor; }
 }
 
-/* 3D scene fallback gradient when WebGL is unavailable */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -20;
-  /* dusk = storm night: cold navy, matches scene/theme/grade.ts dusk sky */
-  background: radial-gradient(ellipse 80% 60% at 60% 40%, #1f2a52 0%, #0d1226 55%, #05070f 100%);
-  pointer-events: none;
-}
-html[data-theme='dawn'] body::before {
-  background: linear-gradient(155deg, #f2e8d5 0%, #e4cfb0 45%, #d9c49f 100%);
-}
+:where(a, button, input, textarea, summary):focus-visible { outline: 3px solid rgb(var(--c-pearl)); outline-offset: 3px; border-radius: 6px; }
 
-/* Mobile backdrop base colour — CSS-driven so it flips the instant data-theme is set,
-   before React's Zustand re-render cycle completes. Orb overlays remain inline. */
-.mobile-backdrop {
-  background: radial-gradient(ellipse 85% 65% at 65% 35%, #1f2a52 0%, #0d1226 55%, #05070f 100%);
-}
-
-/* Rain for the mobile backdrop (dusk only — MobileBackdrop.tsx mounts it).
-   One SVG tile of slanted streaks, moved by exactly 1 tile across / 2 tiles
-   down so the loop is seamless. why transform, not background-position:
-   transform runs on the compositor; background-position repaints every frame.
-   Reduced motion: the global rule above freezes it into still streaks. */
-.storm-rain {
-  position: absolute;
-  top: -600px;
-  left: 0;
-  width: calc(100% + 150px);
-  height: calc(100% + 600px);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='300'%3E%3Cg stroke='%23aac3ff' stroke-linecap='round' opacity='.32'%3E%3Cpath d='M20 10l-9 36M95 60l-11 44M140 150l-8 32M55 200l-10 40M118 250l-7 28'/%3E%3C/g%3E%3C/svg%3E");
-  animation: storm-rain 0.75s linear infinite;
-  will-change: transform;
-}
-@keyframes storm-rain {
-  to { transform: translate3d(-150px, 600px, 0); }
-}
-html[data-theme='dawn'] .mobile-backdrop {
-  background: linear-gradient(155deg, #f2e8d5 0%, #e4cfb0 45%, #d9c49f 100%);
-}
-
-/* Respect reduced motion globally */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
 
-/* Utility: subtle gold focus ring */
-:where(a, button, [tabindex]):focus-visible {
-  outline: 2px solid rgb(var(--c-gold));
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-/* Press state — scale-down on active for all buttons/links not handled by useMagnetic.
-   Uses will-change so the compositor layer is ready before the gesture. */
-:where(button, [role="button"]):not([data-magnetic]):not([disabled]):active {
-  transform: scale(0.96);
-  transition: transform var(--dur-fast) var(--ease-in-expo);
-}
-:where(button, [role="button"]):not([data-magnetic]):not([disabled]) {
-  transition: transform var(--dur-base) var(--ease-out-back),
-              opacity   var(--dur-base) ease,
-              box-shadow var(--dur-base) ease,
-              background-color var(--dur-base) ease,
-              border-color var(--dur-base) ease;
-  will-change: transform;
-}
-
-/* ── Theme transition tween ─────────────────────────────────────────────────
- * Smooth lerp between dusk/dawn. Applied to elements that change color on theme
- * switch. backdrop-filter can't tween, but bg-color/color/border-color can.
- * ponytail: targeting key elements only — * selector would tank perf.
- */
-html.theme-transitioning *,
-html.theme-transitioning *::before,
-html.theme-transitioning *::after {
-  transition:
-    background-color 420ms ease,
-    color            420ms ease,
-    border-color     420ms ease,
-    box-shadow       420ms ease !important;
-}
-
-/* ── Frost panel ─────────────────────────────────────────────────────────── */
-/*
- * DUSK  = Dark Glassmorphism — frosted violet glass over night-sky 3D.
- *         backdrop-filter frosts each panel individually; 3D still visible.
- * DAWN  = Claymorphism — chunky warm cream panels echoing the 3D art style.
- *         No backdrop-filter; depth from dual soft shadows instead.
- */
-.frost-panel {
-  position: relative;
-  /* storm navy with a trace of the brand violet (was pure violet 22,11,50) */
-  /* Flat tint, no backdrop blur. why: only calm open water sits behind content
-     now, so the blur had nothing to hide, and blurring a live WebGL canvas
-     every frame is the costliest thing the page did outside the canvas. */
-  background-color: rgba(13, 15, 40, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-/* Top-edge catch-light — thin specular highlight on the glass surface */
-.frost-panel::after {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.20) 25%,
-    rgba(255, 255, 255, 0.28) 50%,
-    rgba(255, 255, 255, 0.20) 75%,
-    transparent 100%
-  );
-  z-index: 2;
-}
-
-/* Ambient blob — warm violet glow top-right, gold hint bottom-left */
-.frost-panel::before {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 55% 40% at 85% 10%, rgba(70, 80, 210, 0.16) 0%, transparent 70%),
-    radial-gradient(ellipse 40% 35% at 12% 88%, rgba(245, 166, 35, 0.10) 0%, transparent 65%);
-  z-index: 0;
-}
-
-/* Ensure direct children sit above the blob + catch-light layers */
-.frost-panel > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* Dusk NavBar: same storm navy as the panels. NavBar.tsx sets a literal violet
-   background class; this overrides it without touching the component.
-   Selector must stay `header.fixed` (see CLAUDE.md gotcha). */
-html:not([data-theme='dawn']) header.fixed {
-  background-color: rgba(11, 13, 34, 0.6);
-}
-
-/* ── Dawn (light) — Warm Frosted Glass ─────────────────────────────────────
- * Same glass mechanic as dusk but warmer + thicker:
- *   higher opacity tint (0.72 vs 0.55), more blur (22px vs 16px),
- *   gold-tinted border, amber catch-light, warm blob gradients.
- */
-html[data-theme='dawn'] .frost-panel {
-  background-color: rgba(244, 238, 224, 0.86);
-  border: 1px solid rgba(175, 135, 55, 0.28);
-  box-shadow: none;
-}
-
-/* Amber catch-light on the top edge */
-html[data-theme='dawn'] .frost-panel::after {
-  display: block;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(210, 160, 60, 0.22) 25%,
-    rgba(210, 160, 60, 0.32) 50%,
-    rgba(210, 160, 60, 0.22) 75%,
-    transparent 100%
-  );
-}
-
-/* Warm amber blob top-right, soft cream glow bottom-left */
-html[data-theme='dawn'] .frost-panel::before {
-  background:
-    radial-gradient(ellipse 55% 40% at 85% 10%, rgba(215, 155, 40, 0.14) 0%, transparent 70%),
-    radial-gradient(ellipse 40% 35% at 12% 88%, rgba(255, 220, 140, 0.18) 0%, transparent 65%);
-}
-
-/* Inner cards: flip white-based Tailwind utilities to dark equivalents */
-html[data-theme='dawn'] .frost-panel [class*='border-white'] {
-  border-color: rgba(20, 16, 44, 0.12) !important;
-}
-html[data-theme='dawn'] .frost-panel [class*='bg-white'] {
-  background-color: rgba(20, 16, 44, 0.04) !important;
-}
-
-/* Body text flips via --fg token (set above on html[data-theme='dawn']).
-   Only reset explicit light overrides that don't inherit from body. */
-html[data-theme='dawn'] .frost-panel input,
-html[data-theme='dawn'] .frost-panel textarea {
-  background-color: rgba(20, 16, 44, 0.04);
-  border-color: rgba(20, 16, 44, 0.18);
-  color: #29243f;
-}
-html[data-theme='dawn'] .frost-panel input::placeholder,
-html[data-theme='dawn'] .frost-panel textarea::placeholder {
-  color: #6b6680;
-}
-/* Links: amber-brown instead of violet */
-html[data-theme='dawn'] .frost-panel a:not([class*='text-']) {
-  color: #9a5b00;
-}
-/* Gold accent text: slightly deeper for cream bg readability */
-html[data-theme='dawn'] .text-gold,
-html[data-theme='dawn'] [class*='text-gold'] {
-  color: #c47500;
-}
-
-/* Ghost buttons on dawn: dark ink on a cream glass pill.
-   why: the rule above matches "hover:text-gold" too, which turned every ghost
-   button orange — unreadable over the peach dawn sky. */
-html[data-theme='dawn'] a.btn-ghost,
-html[data-theme='dawn'] button.btn-ghost {
-  color: rgb(41 36 63);
-  background-color: rgba(250, 244, 230, 0.6);
-  border-color: rgba(41, 36, 63, 0.22);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-html[data-theme='dawn'] a.btn-ghost:hover,
-html[data-theme='dawn'] button.btn-ghost:hover {
-  color: #8a4f00;
-  border-color: #c47500;
-}
-
-/* Navbar flips light on dawn — scoped to fixed nav header only */
-html[data-theme='dawn'] header.fixed {
-  background-color: rgba(247, 244, 237, 0.65) !important;
-  border-color: rgba(20, 16, 44, 0.1) !important;
-}
-html[data-theme='dawn'] header.fixed a,
-html[data-theme='dawn'] header.fixed span,
-html[data-theme='dawn'] header.fixed button {
-  color: #29243f;
-}
-html[data-theme='dawn'] header.fixed button {
-  border-color: rgba(20, 16, 44, 0.25);
-  background-color: rgba(20, 16, 44, 0.06);
-}
-/* Mobile nav drawer: flip dark bg to cream in dawn so dark-ink text is readable */
-/* Mobile drawer ONLY: a bare "nav" also matched the desktop links and drew a
-   cream box behind them. */
-html[data-theme='dawn'] header.fixed nav[aria-label='Mobile'] {
-  background-color: rgba(242, 235, 218, 0.97) !important;
-  border-color: rgba(20, 16, 44, 0.10) !important;
-}
-
-/* ── Dawn: GameDetailPanel (modal — outside frost-panel, needs own dawn overrides) ── */
-html[data-theme='dawn'] .game-detail-panel {
-  background-color: rgba(242, 235, 218, 0.98) !important;
-  border-color: rgba(175, 135, 55, 0.28) !important;
-}
-html[data-theme='dawn'] .game-detail-panel [class*='border-white'] {
-  border-color: rgba(20, 16, 44, 0.10) !important;
-}
-html[data-theme='dawn'] .game-detail-panel [class*='bg-white'] {
-  background-color: rgba(20, 16, 44, 0.04) !important;
-}
-/* Separator pip inside panel header */
-html[data-theme='dawn'] .game-detail-panel .bg-white\/10 {
-  background-color: rgba(20, 16, 44, 0.10) !important;
-}
-/* MediaArea placeholder border */
-html[data-theme='dawn'] .game-detail-panel [class*='border-dashed'] {
-  border-color: rgba(20, 16, 44, 0.15) !important;
-}
-/* Store links: non-accent buttons */
-html[data-theme='dawn'] .game-detail-panel a[class*='border-white'] {
-  border-color: rgba(20, 16, 44, 0.18) !important;
-}
-
-/* ── Dawn: status badge text — light hues fail WCAG on cream ─────────────────
- * emerald-400 (#4ade80) and amber-400 (#fbbf24) are < 1.6:1 contrast on cream.
- * Darken to emerald-700 / amber-800 while preserving badge bg tint.
- */
-html[data-theme='dawn'] .status-badge-live {
-  color: #047857 !important;   /* emerald-700 */
-  border-color: rgba(4, 120, 87, 0.45) !important;
-}
-html[data-theme='dawn'] .status-badge-dev {
-  color: #92400e !important;   /* amber-800 */
-  border-color: rgba(146, 64, 14, 0.45) !important;
-}
-
-/* ── Dawn: ForgeTeaser tag badge ─────────────────────────────────────────────
- * text-violet-300 (light lavender) is unreadable on cream frost panel.
- */
-html[data-theme='dawn'] .forge-tag {
-  color: rgb(79, 22, 204) !important;          /* brand violet, darkened */
-  background-color: rgba(99, 32, 238, 0.12) !important;
-}
-
-/* Leo bubble progress bar */
-@keyframes leoBubbleShrink {
-  from { width: 100%; }
-  to   { width: 0%; }
-}
-@keyframes leoFadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-/* ── Learn prose (MDX tutorials) ─────────────────────────────────────
-   Theme-aware via --c-pearl / --c-gold channel vars: dusk = light text,
-   dawn = dark ink automatically (pearl flips in html[data-theme='dawn']). */
+/* ── Lesson text. Colours come from the page tokens, so light and dark need no extra rules. ── */
 .learn-prose {
+  font-family: var(--font-read), system-ui, sans-serif;
   --tw-prose-body: rgb(var(--c-pearl) / 0.85);
   --tw-prose-headings: rgb(var(--c-pearl));
   --tw-prose-lead: rgb(var(--c-pearl) / 0.75);
@@ -422,18 +84,18 @@ html[data-theme='dawn'] .forge-tag {
   --tw-prose-quotes: rgb(var(--c-pearl) / 0.9);
   --tw-prose-quote-borders: rgb(var(--c-gold) / 0.5);
   --tw-prose-captions: rgb(var(--c-pearl) / 0.6);
-  --tw-prose-code: rgb(var(--c-gold-warm));
+  --tw-prose-code: rgb(var(--c-gold));
   --tw-prose-pre-code: #e2e2ee;
-  --tw-prose-pre-bg: rgba(10, 6, 24, 0.85);
+  --tw-prose-pre-bg: #1a1046;
   --tw-prose-th-borders: rgb(var(--c-pearl) / 0.25);
   --tw-prose-td-borders: rgb(var(--c-pearl) / 0.15);
 }
 .learn-prose pre {
   border: 1px solid rgb(var(--c-pearl) / 0.12);
-  border-radius: 0.75rem;
+  border-radius: 1.1rem;
   padding: 1rem 1.25rem;
   overflow-x: auto;
-  background: rgba(10, 6, 24, 0.85); /* code stays dark in both themes */
+  background: #1a1046; /* code stays dark in both themes */
 }
 .learn-prose :not(pre) > code {
   background: rgb(var(--c-pearl) / 0.08);
@@ -449,50 +111,20 @@ html[data-theme='dawn'] .forge-tag {
 html[data-teacher='0'] .instructor-notes,
 html:not([data-teacher]) .instructor-notes { display: none; }
 
-/* Chalk on slate (dusk) */
-.instructor-notes {
-  margin: 1.5rem 0;
-  padding: 0.85rem 1.1rem;
-  border-radius: 0.75rem;
-  background: #1d2430;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-.instructor-notes-label {
-  margin: 0 0 0.2rem;
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: rgb(var(--c-gold));
-}
-.instructor-notes-body,
-.instructor-notes-body p,
-.instructor-notes-body li {
-  font-family: var(--font-hand), cursive;
-  font-size: 1.25rem;
-  line-height: 1.35;
-  color: #eef2f7;
-}
+/* Handwritten margin note: chalk on slate in the dark, pen on paper in the light. */
+.instructor-notes { margin: 1.5rem 0; padding: 0.85rem 1.1rem; border-radius: 1.1rem; background: var(--note); }
+.instructor-notes-label { margin: 0 0 0.2rem; font-size: 0.85rem; font-weight: 700; color: rgb(var(--c-gold)); }
+.instructor-notes-body, .instructor-notes-body p, .instructor-notes-body li { font-family: var(--font-hand), cursive; font-size: 1.25rem; line-height: 1.35; color: var(--note-ink); }
 .instructor-notes-body ul { margin: 0.2rem 0 0; padding-left: 1.1rem; }
 .instructor-notes-body li { margin: 0.15rem 0; }
 .instructor-notes-body li::marker { color: rgb(var(--c-gold) / 0.7); }
-
-/* Marker on whiteboard (dawn) */
-html[data-theme='dawn'] .instructor-notes {
-  background: #fdfcf8;
-  border-color: #d8d0bc;
-}
-html[data-theme='dawn'] .instructor-notes-label { color: #a06a10; }
-html[data-theme='dawn'] .instructor-notes-body,
-html[data-theme='dawn'] .instructor-notes-body p,
-html[data-theme='dawn'] .instructor-notes-body li { color: #185fa5; }
 
 /* Diagram frame */
 .learn-diagram {
   margin: 1.5rem 0;
   padding: 0.9rem 1rem 0.5rem;
-  border-radius: 0.75rem;
-  background: rgb(var(--c-pearl) / 0.03);
+  border-radius: 1.1rem;
+  background: rgb(var(--c-pearl) / 0.04);
   border: 1px solid rgb(var(--c-pearl) / 0.1);
 }
 /* On a phone the drawing scrolls sideways instead of shrinking (each svg sets its own min-width). */
@@ -523,48 +155,5 @@ html[data-theme='dawn'] .instructor-notes-body li { color: #185fa5; }
   transform: rotate(1.5deg);
 }
 
-/* Shell header (learn pages) — dawn skin, mirrors the NavBar override */
-html[data-theme='dawn'] .shell-header {
-  background-color: rgba(247, 244, 237, 0.7) !important;
-  border-color: rgba(20, 16, 44, 0.1) !important;
-}
-
-/* Dawn page cut: the drone passes through a cloud (SceneBackdrop mounts this
-   for one second after a landmark shot). */
-.cloud-pass {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 60%, rgba(255, 250, 242, 0.97) 0%, rgba(255, 244, 230, 0.92) 55%, rgba(255, 236, 214, 0.8) 100%);
-  opacity: 0;
-  animation: cloud-pass 900ms ease-out both;
-}
-@keyframes cloud-pass {
-  0%   { opacity: 0; }
-  25%  { opacity: 0.92; }
-  100% { opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cloud-pass { display: none; }
-}
-
-/* Landmark shot: the page content and the placards fade out so the shot plays clean. */
-main, .landmark-overlay { transition: opacity 220ms ease; }
-html[data-shot] main, html[data-shot] .landmark-overlay { opacity: 0 !important; }
-
-/* The sideways page drift (PageTransition) must not widen the page. clip, not
-   hidden: hidden would make main a scroll container and break sticky children. */
-/* position: relative so the outgoing page (absolute during the slide) is clipped too. */
-main { overflow-x: clip; position: relative; }
-/* ...and the window itself never scrolls sideways (the clip on main alone still
-   let a horizontal scrollbar appear during the slide). */
-html { overflow-x: clip; }
-
-/* Phones: no blur on the nav bar. Blurring what is behind it means re-blurring
-   the moving 3D canvas every frame, which phones pay for dearly. A more opaque
-   bar reads the same at this size. */
-@media (max-width: 768px) and (pointer: coarse) {
-  header.fixed { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  html:not([data-theme='dawn']) header.fixed { background-color: rgba(13, 15, 40, 0.9) !important; }
-  html[data-theme='dawn'] header.fixed { background-color: rgba(244, 238, 224, 0.93) !important; }
-}
+/* The toggle shows what you would switch to. */
+html[data-reading='light'] .reading-toggle .lucide-sun, html:not([data-reading='light']) .reading-toggle .lucide-moon { display: none; }

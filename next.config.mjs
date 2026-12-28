@@ -7,6 +7,12 @@ const nextConfig = {
   images: {
     formats: ['image/avif', 'image/webp'],
   },
+  // The dive was tested at /dive before it became the home page.
+  // why temporary (307) and not permanent: /dive was never public, so there is no search ranking to hand
+  // over, and browsers remember a permanent redirect for good if /dive is ever wanted again.
+  async redirects() {
+    return [{ source: '/dive', destination: '/', permanent: false }];
+  },
   // Private invitations: static sites in public/i/<slug>/ (built by gamepipe). Next doesn't serve a folder's
   // index.html, so map the clean URL to it; the page carries <base href> so its relative assets resolve.
   async rewrites() {

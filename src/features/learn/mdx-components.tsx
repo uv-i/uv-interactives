@@ -35,7 +35,7 @@ export function InstructorNotes({ title, children }: { title?: string; children:
   return (
     <aside className="instructor-notes" role="note">
       <p className="instructor-notes-label">
-        {'\u{1F4CB}'} Instructor notes{title ? ` — ${title}` : ''}
+        Teacher notes{title ? `: ${title}` : ''}
       </p>
       <div className="instructor-notes-body">{children}</div>
     </aside>
@@ -87,7 +87,7 @@ export function EventFanout({ source, hub, listeners, note }: {
         <rect x={sourceX} y={midY - 16} width={sourceW} height={32} rx={6} fill="rgba(245,166,35,0.12)" stroke={GOLD} strokeWidth={1} />
         <text x={sourceX + sourceW / 2} y={midY + 4} textAnchor="middle" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: sourceFS, fill: GOLD }}>{source}</text>
         <line x1={sourceX + sourceW + 4} y1={midY} x2={hubX - 4} y2={midY} stroke={GOLD} strokeWidth={1.2} />
-        <rect x={hubX} y={midY - 16} width={hubW} height={32} rx={6} fill="rgba(124,111,221,0.15)" stroke={VIOLET} strokeWidth={1} />
+        <rect x={hubX} y={midY - 16} width={hubW} height={32} rx={6} fill="rgb(var(--c-violet) / 0.15)" stroke={VIOLET} strokeWidth={1} />
         <text x={hubX + hubW / 2} y={midY + 4} textAnchor="middle" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: hubFS, fill: PEARL }}>{hub}</text>
         {listenerBoxes.map((l, i) => {
           const y = 20 + i * 44 + 16;
@@ -215,9 +215,9 @@ export function StateDiagram({ states, transitions, note }: {
       <svg style={{ minWidth: w * MIN_SCALE }} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`State machine: ${ss.map((s) => s.label).join(', ')}`}>
         {ss.map((s, i) => (
           <g key={`${s.label}-${i}`}>
-            <rect x={cx(i) - bw / 2} y={top} width={bw} height={BOX_H} rx={8} fill={i === 0 ? 'rgba(245,166,35,0.12)' : 'rgba(124,111,221,0.14)'} stroke={i === 0 ? GOLD : VIOLET} strokeWidth={1} />
+            <rect x={cx(i) - bw / 2} y={top} width={bw} height={BOX_H} rx={8} fill={i === 0 ? 'rgba(245,166,35,0.12)' : 'rgb(var(--c-violet) / 0.14)'} stroke={i === 0 ? GOLD : VIOLET} strokeWidth={1} />
             <text x={cx(i)} y={top + (s.sub ? 18 : 24)} textAnchor="middle" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12, fill: PEARL }}>{s.label}</text>
-            {s.sub && <text x={cx(i)} y={top + 33} textAnchor="middle" style={{ fontSize: 9.5, fill: `rgb(var(--c-pearl) / 0.55)` }}>{s.sub}</text>}
+            {s.sub && <text x={cx(i)} y={top + 33} textAnchor="middle" style={{ fontSize: 9.5, fill: `rgb(var(--c-pearl) / 0.8)` }}>{s.sub}</text>}
           </g>
         ))}
         {trans.map((t, i) => {
@@ -277,9 +277,9 @@ export function CycleDiagram({ steps, note }: { steps: string; note?: string }) 
           const n = i < ss.length - 1 ? at(i + 1) : null;
           return (
             <g key={`${s.label}-${i}`}>
-              <rect x={p.x - boxW / 2} y={p.y - BOX_H / 2} width={boxW} height={BOX_H} rx={7} fill="rgba(124,111,221,0.14)" stroke={VIOLET} strokeWidth={1} />
+              <rect x={p.x - boxW / 2} y={p.y - BOX_H / 2} width={boxW} height={BOX_H} rx={7} fill="rgb(var(--c-violet) / 0.14)" stroke={VIOLET} strokeWidth={1} />
               <text x={p.x} y={p.y + (s.sub ? -2 : 4)} textAnchor="middle" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12, fill: PEARL }}>{s.label}</text>
-              {s.sub && <text x={p.x} y={p.y + 13} textAnchor="middle" style={{ fontSize: 9.5, fill: `rgb(var(--c-pearl) / 0.55)` }}>{s.sub}</text>}
+              {s.sub && <text x={p.x} y={p.y + 13} textAnchor="middle" style={{ fontSize: 9.5, fill: `rgb(var(--c-pearl) / 0.8)` }}>{s.sub}</text>}
               {n && n.row === p.row && (() => {
                 const dir = n.x > p.x ? 1 : -1;
                 const x1 = p.x + dir * (boxW / 2 + 1);
@@ -335,15 +335,15 @@ export function TreeDiagram({ root, leaves, note }: { root: string; leaves: stri
       <svg style={{ minWidth: w * MIN_SCALE }} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${r.label} is the base of ${ls.map((l) => l.label).join(', ')}`}>
         <rect x={w / 2 - rootW / 2} y={8} width={rootW} height={36} rx={7} fill="rgba(245,166,35,0.12)" stroke={GOLD} strokeWidth={1} />
         <text x={w / 2} y={r.sub ? 24 : 30} textAnchor="middle" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12, fill: GOLD }}>{r.label}</text>
-        {r.sub && <text x={w / 2} y={38} textAnchor="middle" style={{ fontSize: 9.5, fill: `rgb(var(--c-pearl) / 0.55)` }}>{r.sub}</text>}
+        {r.sub && <text x={w / 2} y={38} textAnchor="middle" style={{ fontSize: 9.5, fill: `rgb(var(--c-pearl) / 0.8)` }}>{r.sub}</text>}
         {ls.map((l, i) => {
           const cx = gap * i + gap / 2;
           return (
             <g key={`${l.label}-${i}`}>
               <path d={`M${w / 2} 44 C ${w / 2} 66, ${cx} 70, ${cx} 88`} fill="none" stroke={VIOLET} strokeWidth={1} opacity={0.8} />
-              <rect x={cx - gap / 2 + 8} y={88} width={gap - 16} height={leafH} rx={6} fill="rgba(124,111,221,0.14)" stroke={VIOLET} strokeWidth={1} />
+              <rect x={cx - gap / 2 + 8} y={88} width={gap - 16} height={leafH} rx={6} fill="rgb(var(--c-violet) / 0.14)" stroke={VIOLET} strokeWidth={1} />
               <text x={cx} y={l.sub ? 105 : 88 + leafH / 2 + 4} textAnchor="middle" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 10.5, fill: PEARL }}>{l.label}</text>
-              {l.sub && <text x={cx} y={120} textAnchor="middle" style={{ fontSize: 9.5, fill: `rgb(var(--c-pearl) / 0.55)` }}>{l.sub}</text>}
+              {l.sub && <text x={cx} y={120} textAnchor="middle" style={{ fontSize: 9.5, fill: `rgb(var(--c-pearl) / 0.8)` }}>{l.sub}</text>}
             </g>
           );
         })}
@@ -354,9 +354,9 @@ export function TreeDiagram({ root, leaves, note }: { root: string; leaves: stri
 }
 
 const CALLOUTS = {
-  note:    { label: 'Note',    cls: 'border-violet/50 bg-violet/10' },
-  tip:     { label: 'Tip',     cls: 'border-gold/50 bg-gold/10' },
-  warning: { label: 'Warning', cls: 'border-red-400/60 bg-red-400/10' },
+  note:    { label: 'Note',    cls: 'border-violet bg-violet/15' },
+  tip:     { label: 'Tip',     cls: 'border-gold bg-gold/15' },
+  warning: { label: 'Warning', cls: 'border-[#ff6fa3] bg-[#ff6fa3]/15' },
 } as const;
 
 /** Boxed aside. `<Callout type="warning" title="Close the editor first">…</Callout>` */
@@ -365,8 +365,8 @@ export function Callout({ type = 'note', title, children }: {
 }) {
   const c = CALLOUTS[type as keyof typeof CALLOUTS] ?? CALLOUTS.note;
   return (
-    <aside role="note" className={`not-prose my-6 rounded-xl border-l-4 px-4 py-3 text-sm leading-relaxed text-pearl/85 ${c.cls}`}>
-      <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-pearl/70">{title ?? c.label}</p>
+    <aside role="note" className={`not-prose my-6 rounded-2xl border-l-8 px-5 py-4 text-base leading-relaxed text-pearl/95 ${c.cls}`}>
+      <p className="mb-1 font-bold">{title ?? c.label}</p>
       <div className="[&>p]:my-1.5 [&_a]:text-gold [&_a]:underline [&_code]:text-gold">{children}</div>
     </aside>
   );
@@ -386,7 +386,7 @@ export function Figure({ src, alt, caption, mark }: {
     .filter((b) => b.length === 4 && b.every((n) => Number.isFinite(n)));
   return (
     <figure className="not-prose my-8">
-      <div className="relative overflow-hidden rounded-xl border border-white/10">
+      <div className="relative overflow-hidden rounded-3xl">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt={alt} loading="lazy" className="block h-auto w-full" />
         {boxes.map(([x, y, w, h], i) => (
@@ -398,7 +398,7 @@ export function Figure({ src, alt, caption, mark }: {
           />
         ))}
       </div>
-      {caption && <figcaption className="mt-2 text-sm italic text-pearl/60">{caption}</figcaption>}
+      {caption && <figcaption className="mt-2 text-pearl/85">{caption}</figcaption>}
     </figure>
   );
 }

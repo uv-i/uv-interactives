@@ -498,7 +498,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     dash() { dash = true; },
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
-    debug: { gl, cam, arms: () => ({ open, grab, whirr, shipT }), sound, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
+    debug: { gl, cam, scene, U, arms: () => ({ open, grab, whirr, shipT }), sound, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); sound.dispose(); trash.forEach((d) => d.dispose()); gl.dispose();
       removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);

@@ -1,64 +1,25 @@
-import type { StudioConfig } from '@/content/models';
+import type { Service, StudioConfig } from '@/content/models';
 import { Container } from '@/shared/ui/Container';
-import { SectionHeader } from '@/shared/ui/SectionHeader';
+import { PageHead } from '@/shared/ui/PageHead';
 import { ContactForm } from '@/features/contact/ContactForm';
 
-/** Contact — Set Sail Together. EmailJS-backed form + studio details. */
-export function ContactView({ config }: { config: StudioConfig }) {
+export function ContactView({ config, services }: { config: StudioConfig; services: Service[] }) {
   return (
-    <section className="frost-panel relative min-h-screen pt-24 pb-20 md:pt-32 md:pb-24">
-      <Container>
-        <SectionHeader
-          eyebrow="Contact"
-          title="Set sail together."
-          subtitle="Building something, learning game dev, or just want to talk shop? Reach out."
-        />
-
-        <div className="grid gap-10 md:grid-cols-[1.15fr_0.85fr]">
-          <ContactForm />
-
-          <div className="space-y-6">
-            <div>
-              <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-pearl/40">
-                Email
-              </div>
-              <a className="text-lg text-gold hover:underline" href={`mailto:${config.contactEmail}`}>
-                {config.contactEmail}
-              </a>
-            </div>
-
-            <div>
-              <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-pearl/40">
-                Based in
-              </div>
-              <p className="text-lg text-pearl/80">{config.contactLocation}</p>
-            </div>
-
-            <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-pearl/40">
-                Elsewhere
-              </div>
-              <div className="flex gap-5 text-base">
-                {config.socials.github ? (
-                  <a className="text-gold hover:underline" href={config.socials.github} target="_blank" rel="noreferrer">
-                    GitHub
-                  </a>
-                ) : null}
-                {config.socials.linkedin ? (
-                  <a className="text-gold hover:underline" href={config.socials.linkedin} target="_blank" rel="noreferrer">
-                    LinkedIn
-                  </a>
-                ) : null}
-              </div>
-            </div>
-
-            <p className="border-t border-white/10 pt-5 text-sm leading-relaxed text-pearl/60">
-              {config.studio} is a small studio in {config.contactLocation} — building games and
-              sharing the craft through free, open learning.
-            </p>
-          </div>
+    <>
+      <PageHead title="Tell me what you’re building" art={{ src: '/art/sub.webp', width: 1294, height: 760, className: 'max-h-[240px] md:max-h-[380px]' }}>
+        UV Interactives is one person, {config.founderShort}, in {config.contactLocation}. Write about a project, a lesson that lost you, or a game you want to talk through.
+      </PageHead>
+      <Container className="grid gap-12 pb-20 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+        <ContactForm />
+        <div>
+          <h2 className="text-3xl">Work I take on</h2>
+          <dl className="mt-5 grid gap-5 text-lg">
+            {services.map((s) => <div key={s.id}><dt className="font-bold text-gold">{s.title}</dt><dd className="text-pearl/90">{s.description}</dd></div>)}
+          </dl>
+          <h2 className="mt-10 text-3xl">Rather use email?</h2>
+          <p className="mt-3 text-lg"><a className="link break-all" href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a></p>
         </div>
       </Container>
-    </section>
+    </>
   );
 }

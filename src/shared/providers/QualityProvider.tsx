@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { detectQuality, type QualityProfile } from '@/scene/quality/detectQuality';
+import { detectQuality, type QualityProfile } from '@/shared/quality/detectQuality';
 import { useQualityStore } from '@/scene/quality/qualityStore';
 
 const SSR_DEFAULT: QualityProfile = {

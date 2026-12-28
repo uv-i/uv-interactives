@@ -110,7 +110,6 @@
 @keyframes rise { from { opacity: 0; margin-top: 30px; } }
 
 /* 3D off: stills and a readable list */
-.flat { margin-bottom: -3rem; }
 .flat picture img { width: 100%; height: 100svh; object-fit: cover; object-position: 70% 50%; display: block; }
 .flatBody { max-width: 1100px; margin: 0 auto; padding: 40px 20px 90px; }
 .flatBody h1 { font-size: clamp(2.4rem, 5vw, 4.4rem); }

@@ -11,6 +11,6 @@ export const metadata: Metadata = pageMetadata(
 
 export default async function ContactPage() {
   const repo = getContentRepository();
-  const config = await repo.getConfig();
-  return <ContactView config={config} />;
+  const [config, services] = await Promise.all([repo.getConfig(), repo.getServices()]);
+  return <ContactView config={config} services={services} />;
 }

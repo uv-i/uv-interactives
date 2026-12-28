@@ -34,19 +34,19 @@ export function PageToc({ headings }: { headings: TocHeading[] }) {
   if (headings.length === 0) return null;
 
   return (
-    <nav aria-label="On this page" className="sticky top-36 hidden max-h-[calc(100vh-10.5rem)] self-start overflow-y-auto lg:block">
-      <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-pearl/45">On this page</p>
-      <ul className="space-y-1 text-xs">
+    <nav aria-label="On this page" className="sticky top-40 hidden max-h-[calc(100vh-11rem)] self-start overflow-y-auto lg:block">
+      <p className="mb-3 text-xl font-extrabold">On this page</p>
+      <ul className="space-y-1">
         {headings.map((h) => (
           <li key={h.id}>
             <a
               href={`#${h.id}`}
               className={clsx(
-                '-ml-px block border-l-2 py-0.5 transition-colors',
+                '-ml-px block border-l-[3px] py-0.5 leading-snug transition-colors',
                 h.depth === 3 ? 'pl-6' : 'pl-3',
                 active === h.id
-                  ? 'border-gold font-semibold text-gold'
-                  : 'border-white/10 text-pearl/55 hover:text-pearl',
+                  ? 'border-gold font-bold text-gold'
+                  : 'border-pearl/15 text-pearl/85 hover:text-gold',
               )}
             >
               {h.text}

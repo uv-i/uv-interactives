@@ -1,20 +1,20 @@
 import type { Metadata } from 'next';
 import { studioConfig } from '@/content/data/config';
 
-const { studio, tagline, siteUrl } = studioConfig;
+const { studio, siteUrl } = studioConfig;
 
 /** The share card (src/app/opengraph-image.jpg), for pages that set their own openGraph. */
-export const SHARE_IMAGE = { url: '/opengraph-image.jpg', width: 1200, height: 630, alt: `${studio} — storm-night archipelago` };
+export const SHARE_IMAGE = { url: '/opengraph-image.jpg', width: 1200, height: 630, alt: `${studio} — a submarine in a cut-out block of ocean, with the headline "Dive into an unfinished game"` };
 
 /** Site-wide metadata defaults (App Router merges per-route overrides). */
 export const baseMetadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: `${studio} — Game Studio & Free Learning`,
+    default: `${studio} — Dive into an unfinished game`,
     template: `%s · ${studio}`,
   },
   description:
-    'UV Interactives builds games and shares free Unity & C# learning packages. Unreal, UEFN and Fortnite tracks coming soon. A rising tide lifts all boats.',
+    'Steer a submarine through a game that starts as grey boxes and add physics, art, light, sound and juice on the way down. Plus free Unity and C# tutorials from a one-person game studio.',
   applicationName: studio,
   keywords: [
     'game development',
@@ -30,14 +30,14 @@ export const baseMetadata: Metadata = {
   openGraph: {
     type: 'website',
     siteName: studio,
-    title: `${studio} — Game Studio & Free Learning`,
-    description: tagline,
+    title: `${studio} — Dive into an unfinished game`,
+    description: 'Every depth adds a layer. Play it in your browser.',
     url: siteUrl,
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${studio} — Game Studio & Free Learning`,
-    description: tagline,
+    title: `${studio} — Dive into an unfinished game`,
+    description: 'Every depth adds a layer. Play it in your browser.',
   },
   robots: { index: true, follow: true },
 };

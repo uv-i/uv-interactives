@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { QualityProfile } from '@/scene/quality/detectQuality';
+import type { QualityProfile } from '@/shared/quality/detectQuality';
 
 /**
  * Quality mirror as a zustand singleton so scene components INSIDE the R3F

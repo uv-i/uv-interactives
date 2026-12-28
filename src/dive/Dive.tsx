@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
-import { detectQuality } from '@/scene/quality/detectQuality';
+import { detectQuality } from '@/shared/quality/detectQuality';
 import { STOPS } from './copy';
 import { Loader } from './Loader';
 import type { DiveApi } from './engine';
@@ -15,7 +15,7 @@ import css from './dive.module.css';
 const NAV = [['/games', 'Games'], ['/lab', 'Dev Lab'], ['/contact', 'Contact']];
 type Boot = 'loading' | 'ready' | 'flat';
 
-export function Dive({ font }: { font: string }) {
+export function Dive() {
   const { mode, count, ended, pearls, toggles, muted, looking } = useDive();
   const [boot, setBoot] = useState<Boot>('loading');
   const [menu, setMenu] = useState(false);
@@ -56,7 +56,7 @@ export function Dive({ font }: { font: string }) {
   );
 
   if (boot === 'flat') return (
-    <div className={`${css.root} ${css.flat} ${font}`}>
+    <div className={`${css.root} ${css.flat}`}>
       {nav}
       <picture><source media="(max-width: 700px)" srcSet="/dive/violet-m.jpg" /><img src="/dive/violet.jpg" alt="A cut-out block of ocean with a lighthouse on top and a yellow submarine exploring the reef below." /></picture>
       <div className={css.flatBody}>
@@ -68,7 +68,7 @@ export function Dive({ font }: { font: string }) {
   );
 
   return (
-    <div className={`${css.root} ${font}`} data-mode={mode} data-ended={ended || undefined} data-looking={looking || undefined}>
+    <div className={css.root} data-mode={mode} data-ended={ended || undefined} data-looking={looking || undefined}>
       <div className={css.stage}>
         <canvas ref={canvas} className={css.canvas} data-on={boot === 'ready' || undefined} aria-hidden="true" />
         {nav}

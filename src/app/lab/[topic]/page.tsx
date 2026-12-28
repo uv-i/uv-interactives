@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Container } from '@/shared/ui/Container';
 import { pageMetadata } from '@/lib/seo/metadata';
+import { ShellHeader } from '@/features/learn/ShellHeader';
 import { TOPICS, getPostsByTopic, isTopic, type LearnMeta, type LearnTopic } from '@/features/learn/learn';
 
 export function generateStaticParams() {
@@ -24,21 +25,12 @@ export async function generateMetadata(
 
 function PostRow({ m }: { m: LearnMeta }) {
   return (
-    <Link
-      href={`/lab/${m.topic}/${m.slug}`}
-      className="group flex items-baseline justify-between gap-4 rounded-xl border border-transparent px-4 py-3 transition-colors hover:border-gold/40 hover:bg-violet/10"
-    >
-      <span>
-        {typeof m.part === 'number' && (
-          <span className="mr-3 text-xs font-semibold uppercase tracking-widest text-gold">
-            Ch. {m.part}
-          </span>
-        )}
-        <span className="font-semibold text-pearl group-hover:text-gold">{m.title}</span>
-        <span className="ml-3 hidden text-sm text-pearl/55 sm:inline">{m.description}</span>
-      </span>
-      {m.level && <span className="shrink-0 text-xs text-pearl/50">{m.level}</span>}
-    </Link>
+    <li>
+      <Link href={`/lab/${m.topic}/${m.slug}`} className="grid grid-cols-[2.2rem_1fr] items-baseline gap-x-2 rounded-2xl py-2.5 hover:text-gold">
+        <span className="text-right text-lg font-extrabold tabular-nums text-gold">{m.part ?? ''}</span>
+        <span className="pl-2"><b className="text-lg font-bold">{m.title}</b><span className="block text-pearl/85">{m.description}</span></span>
+      </Link>
+    </li>
   );
 }
 
@@ -57,43 +49,21 @@ export default async function LabTopicPage(
     else standalone.push(m);
   }
 
+  const label = TOPICS[topic].label;
   return (
-    <section className="frost-panel relative min-h-screen pt-24 pb-20 md:pt-32 md:pb-24">
-      <Container>
-        <nav aria-label="Breadcrumb" className="mb-6 text-sm text-pearl/60">
-          <Link href="/lab" className="hover:text-gold">Dev Lab</Link>
-          <span className="mx-2">/</span>
-          <span className="text-pearl">{TOPICS[topic].label}</span>
-        </nav>
-        <h1 className="text-3xl font-bold sm:text-4xl">{TOPICS[topic].label} tutorials</h1>
-        <p className="mt-3 max-w-2xl text-pearl/65">{TOPICS[topic].blurb}</p>
-
-        <div className="mt-12 space-y-12">
+    <section className="reading min-h-screen pb-20 pt-20">
+      <ShellHeader trail={[['/lab', 'Dev Lab']]} here={label} />
+      <Container className="pt-10">
+        <h1 className="text-4xl sm:text-5xl">{label} tutorials</h1>
+        <p className="mt-4 max-w-[38em] text-xl text-pearl/85">{TOPICS[topic].blurb}</p>
+        <div className="mt-10 grid items-start gap-7 lg:grid-cols-2">
           {[...series.entries()].map(([name, chapters]) => (
-            <div key={name}>
-              <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest text-gold">
-                <Link href={`/lab/${topic}/${name}`} className="hover:underline">
-                  Series — {chapters.find((m) => m.seriesTitle)?.seriesTitle ?? name.replace(/-/g, ' ')} →
-                </Link>
-              </h2>
-              <div className="space-y-1">
-                {chapters
-                  .slice()
-                  .sort((a, b) => (a.part ?? 0) - (b.part ?? 0))
-                  .map((m) => <PostRow key={m.slug} m={m} />)}
-              </div>
-            </div>
+            <section key={name} className="clay p-6 sm:p-8">
+              <h2 className="mb-4 text-3xl"><Link href={`/lab/${topic}/${name}`} className="hover:text-gold">{chapters.find((m) => m.seriesTitle)?.seriesTitle ?? name.replace(/-/g, ' ')}</Link></h2>
+              <ol>{chapters.slice().sort((a, b) => (a.part ?? 0) - (b.part ?? 0)).map((m) => <PostRow key={m.slug} m={m} />)}</ol>
+            </section>
           ))}
-          {standalone.length > 0 && (
-            <div>
-              <h2 className="mb-4 text-xs font-semibold uppercase tracking-widest text-gold">
-                Standalone
-              </h2>
-              <div className="space-y-1">
-                {standalone.map((m) => <PostRow key={m.slug} m={m} />)}
-              </div>
-            </div>
-          )}
+          {standalone.length > 0 ? <section className="clay p-6 sm:p-8"><h2 className="mb-4 text-3xl">On their own</h2><ul>{standalone.map((m) => <PostRow key={m.slug} m={m} />)}</ul></section> : null}
         </div>
       </Container>
     </section>

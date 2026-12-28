@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import { MDXRemote } from 'next-mdx-remote/rsc';
 import remarkGfm from 'remark-gfm';
 import rehypeSlug from 'rehype-slug';
@@ -14,6 +13,7 @@ import {
   TOPICS, getAllPosts, getPost, getSeriesChapters, getSeriesList, getSeriesNav, getTopicTree,
   isTopic, seriesTitleOf, versionLabel, type LearnTopic,
 } from '@/features/learn/learn';
+import { ShellHeader } from '@/features/learn/ShellHeader';
 import { ShellSidebar } from '@/features/learn/ShellSidebar';
 import { PageToc, type TocHeading } from '@/features/learn/PageToc';
 import { SeriesLanding } from '@/features/learn/SeriesLanding';
@@ -107,7 +107,7 @@ export default async function LabArticlePage({ params }: { params: Params }) {
   const headings = extractHeadings(content);
 
   return (
-    <section className="relative min-h-screen pt-20 pb-36 sm:pb-20">
+    <section className="reading min-h-screen pb-20 pt-20">
       <JsonLd
         data={{
           '@context': 'https://schema.org',
@@ -119,31 +119,12 @@ export default async function LabArticlePage({ params }: { params: Params }) {
           url: `${studioConfig.siteUrl}/lab/${topic}/${slug}`,
         }}
       />
-      {/* Shell header — sticks under the NavBar so the teacher toggle is always in reach */}
-      <div className="shell-header sticky top-20 z-40 border-b border-white/5 bg-[rgba(22,11,50,0.7)] backdrop-blur-xl backdrop-saturate-150">
-        <Container className="flex min-h-12 items-center justify-between gap-2 py-1.5">
-          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap text-sm text-pearl/60">
-            <Link
-              href="/lab"
-              className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-gold transition-transform hover:-translate-x-0.5"
-            >
-              <ArrowLeft size={15} />
-              Dev Lab
-            </Link>
-            <span aria-hidden className="hidden sm:inline">/</span>
-            <Link href={`/lab/${topic}`} className="hidden shrink-0 hover:text-gold sm:inline">{TOPICS[topic].label}</Link>
-            {meta.series && (
-              <>
-                <span aria-hidden className="hidden md:inline">/</span>
-                <Link href={`/lab/${topic}/${meta.series}`} className="hidden shrink-0 hover:text-gold md:inline">{seriesTitle}</Link>
-              </>
-            )}
-            <span aria-hidden>/</span>
-            <span className="truncate text-pearl/80">{meta.title}</span>
-          </nav>
-          <TeacherToggle />
-        </Container>
-      </div>
+      <ShellHeader
+        trail={[['/lab', 'Dev Lab'], [`/lab/${topic}`, TOPICS[topic].label], ...(meta.series ? [[`/lab/${topic}/${meta.series}`, seriesTitle] as [string, string]] : [])]}
+        here={meta.title}
+      >
+        <TeacherToggle />
+      </ShellHeader>
 
       <Container className="pt-8">
 
@@ -164,14 +145,14 @@ export default async function LabArticlePage({ params }: { params: Params }) {
           <div className="min-w-0 max-w-[820px]">
             <header className="mb-10">
               {meta.series && (
-                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-gold">
+                <p className="mb-3 font-bold text-gold">
                   <Link href={`/lab/${topic}/${meta.series}`} className="hover:underline">{seriesTitle}</Link>
-                  {typeof meta.part === 'number' && ` — Chapter ${meta.part}`}
+                  {typeof meta.part === 'number' && `, chapter ${meta.part}`}
                 </p>
               )}
-              <h1 className="text-3xl font-bold sm:text-4xl">{meta.title}</h1>
-              <p className="mt-3 text-pearl/65">{meta.description}</p>
-              <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-pearl/55">
+              <h1 className="text-4xl sm:text-5xl">{meta.title}</h1>
+              <p className="mt-4 text-xl text-pearl/85">{meta.description}</p>
+              <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-pearl/85">
                 {meta.level && <span className="capitalize">{meta.level}</span>}
                 {version && <span>{version}</span>}
                 <span>Updated {meta.updated}</span>
@@ -180,9 +161,9 @@ export default async function LabArticlePage({ params }: { params: Params }) {
                     href={meta.packageRepo}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-semibold text-gold hover:underline"
+                    className="link"
                   >
-                    Get the package on GitHub →
+                    Get the package on GitHub
                   </a>
                 )}
               </div>
@@ -190,7 +171,7 @@ export default async function LabArticlePage({ params }: { params: Params }) {
 
             {meta.hero && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={meta.hero} alt="" className="mb-10 block max-h-64 w-full rounded-xl border border-white/10 object-cover" />
+              <img src={meta.hero} alt="" className="mb-10 block max-h-64 w-full rounded-3xl object-cover" />
             )}
 
             <article className="prose learn-prose max-w-none">
@@ -199,28 +180,11 @@ export default async function LabArticlePage({ params }: { params: Params }) {
             {process.env.NODE_ENV === 'development' && <DiagramLint />}
 
             {meta.series && (
-              <nav
-                aria-label="Series navigation"
-                className="mt-14 flex flex-col justify-between gap-4 border-t border-white/10 pt-8 text-sm sm:flex-row"
-              >
-                {prev ? (
-                  <Link href={`/lab/${prev.topic}/${prev.slug}`} className="text-pearl/70 hover:text-gold">
-                    ← Ch. {prev.part}: {prev.title}
-                  </Link>
-                ) : (
-                  <Link href="/lab" className="text-pearl/70 hover:text-gold">
-                    ← This tutorial&apos;s package lives in the Dev Lab
-                  </Link>
-                )}
-                {next ? (
-                  <Link href={`/lab/${next.topic}/${next.slug}`} className="text-right text-pearl/70 hover:text-gold">
-                    Ch. {next.part}: {next.title} →
-                  </Link>
-                ) : (
-                  <Link href="/lab" className="text-right font-semibold text-gold hover:underline">
-                    Series complete — pick your next package →
-                  </Link>
-                )}
+              <nav aria-label="Series navigation" className="mt-14 grid gap-4 sm:grid-cols-2">
+                {prev ? <Link href={`/lab/${prev.topic}/${prev.slug}`} className="clay block px-6 pb-4 pt-5 hover:text-gold"><span className="block text-pearl/85">Back to chapter {prev.part}</span><b className="font-bold">{prev.title}</b></Link> : <span />}
+                {next
+                  ? <Link href={`/lab/${next.topic}/${next.slug}`} className="clay btn-gold block px-6 pb-4 pt-5 text-right"><span className="block">Next, chapter {next.part}</span><b className="font-bold">{next.title}</b></Link>
+                  : <Link href="/lab" className="clay btn-gold block px-6 pb-4 pt-5 text-right"><span className="block">Series complete</span><b className="font-bold">Pick your next package</b></Link>}
               </nav>
             )}
           </div>

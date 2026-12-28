@@ -13,7 +13,7 @@ export const games: Game[] = [
     status: 'live',
     year: '2023 → Now',
     summary:
-      '10+ themes. 500+ question cards. Countless family game nights. Guess In 10 is Skillmatics\' flagship trivia experience — and UV Interactives keeps it live and loved, quietly handling everything behind the scenes so players always get the best version of the game.',
+      '10+ themes. 500+ question cards. Countless family game nights. Guess In 10 is Skillmatics\' trivia game, and UV Interactives keeps it running: content updates, store releases and fixes, so players always get the best version.',
     highlights: ['50K+ downloads across Android & iOS', 'Live content updates & store ops'],
     tags: ['Unity', 'C#', 'Firebase', 'Android', 'iOS'],
     ownership: 'partner',
@@ -33,7 +33,7 @@ export const games: Game[] = [
     engine: 'Unreal',
     status: 'in-development',
     summary:
-      "The studio's own games are under construction — expected to grow out of our Unreal / UEFN / Fortnite work. Setting sail soon.",
+      "The studio's first original game, growing out of the Unreal and Fortnite work. It has no name to show yet.",
     ownership: 'original',
   },
 ];

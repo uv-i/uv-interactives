@@ -2,13 +2,11 @@
 
 import { useState } from 'react';
 import { Send, Sparkles } from 'lucide-react';
+import { studioConfig } from '@/content/data/config';
 
 const SERVICE_ID = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID ?? '';
 const TEMPLATE_ID = process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID ?? '';
 const PUBLIC_KEY = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY ?? '';
-
-const field =
-  'w-full rounded-lg border border-white/15 bg-white/[0.04] p-3 text-sm text-pearl placeholder-pearl/40 transition-colors focus:border-gold/60 focus:outline-none focus:ring-2 focus:ring-gold/20';
 
 type Form = { name: string; email: string; subject: string; message: string };
 const EMPTY: Form = { name: '', email: '', subject: '', message: '' };
@@ -77,93 +75,33 @@ export function ContactForm() {
     }
   };
 
-  if (sent) {
-    return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-gold/30 bg-white/[0.03] py-16 text-center">
-        <div className="mb-3 text-4xl">🛥️</div>
-        <h3 className="text-xl font-semibold text-pearl">Message sent!</h3>
-        <p className="mt-2 text-sm text-pearl/70">Thanks for reaching out — we’ll get back to you soon.</p>
-        <button
-          type="button"
-          onClick={() => setSent(false)}
-          className="mt-6 text-sm font-medium text-gold hover:underline"
-        >
-          Send another
-        </button>
-      </div>
-    );
-  }
+  if (sent) return (
+    <div className="clay grid place-items-center gap-4 p-10 text-center">
+      <h2 className="text-3xl">Message sent</h2>
+      <p className="text-lg text-pearl/90">Thanks for writing. You’ll get a reply by email.</p>
+      <button type="button" onClick={() => setSent(false)} className="btn">Send another</button>
+    </div>
+  );
 
+  const input = (name: 'name' | 'email' | 'subject', label: string, type = 'text', auto = 'off') => (
+    <label className="grid gap-1.5 font-bold">{label}
+      <input name={name} type={type} autoComplete={auto} value={form[name]} onChange={change} required className="field font-medium" />
+    </label>
+  );
   return (
-    <form className="space-y-4" onSubmit={submit}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <input
-          name="name"
-          value={form.name}
-          onChange={change}
-          type="text"
-          required
-          placeholder="Your name"
-          aria-label="Your name"
-          className={field}
-        />
-        <input
-          name="email"
-          value={form.email}
-          onChange={change}
-          type="email"
-          required
-          placeholder="Your email"
-          aria-label="Your email"
-          className={field}
-        />
+    <form className="clay grid gap-5 p-7 sm:p-9" onSubmit={submit}>
+      <div className="grid gap-5 sm:grid-cols-2">
+        {input('name', 'Your name', 'text', 'name')}
+        {input('email', 'Your email', 'email', 'email')}
       </div>
-      <input
-        name="subject"
-        value={form.subject}
-        onChange={change}
-        type="text"
-        required
-        placeholder="Subject"
-        aria-label="Subject"
-        className={field}
-      />
-      <textarea
-        name="message"
-        value={form.message}
-        onChange={change}
-        rows={5}
-        required
-        placeholder="Tell us what you’re building or learning…"
-        aria-label="Message"
-        className={field}
-      />
-
-      {error ? (
-        <p className="text-xs text-red-400">
-          Something went wrong — please email us directly at the address on the right.
-        </p>
-      ) : null}
-
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={polish}
-          disabled={polishing || !form.message.trim()}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-gold transition-opacity hover:opacity-80 disabled:opacity-40"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          {polishing ? 'Polishing…' : 'Polish with AI'}
-        </button>
-
-        <button
-          type="submit"
-          disabled={sending}
-          className="inline-flex items-center gap-2 rounded-full bg-gold px-6 py-3 text-sm font-semibold text-ink shadow-glow transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
-          <Send className="h-4 w-4" />
-          {sending ? 'Sending…' : 'Send message'}
-        </button>
+      {input('subject', 'Subject')}
+      <label className="grid gap-1.5 font-bold">Message
+        <textarea name="message" rows={6} value={form.message} onChange={change} required className="field font-medium" />
+      </label>
+      {error ? <p role="alert" className="rounded-2xl bg-[#ffe9e4] px-4 pb-2 pt-3 font-bold text-[#8c1d2f]">That didn’t send. Please email {studioConfig.contactEmail} instead.</p> : null}
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" disabled={sending} className="btn btn-gold"><Send />{sending ? 'Sending…' : 'Send message'}</button>
+        <button type="button" onClick={polish} disabled={polishing || !form.message.trim()} className="btn"><Sparkles />{polishing ? 'Rewriting…' : 'Tidy up my writing'}</button>
       </div>
     </form>
   );

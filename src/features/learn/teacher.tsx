@@ -34,15 +34,11 @@ export function TeacherToggle() {
       type="button"
       onClick={toggle}
       aria-pressed={mounted ? teacher : false}
-      aria-label="Toggle teacher view"
-      className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors sm:px-3 ${
-        mounted && teacher
-          ? 'border-gold/60 bg-gold/15 text-gold'
-          : 'border-white/20 text-pearl/60 hover:border-gold/40 hover:text-gold'
-      }`}
+      aria-label="Teacher notes"
+      className={`pill shrink-0 ${mounted && teacher ? 'btn-gold' : ''}`}
     >
-      <GraduationCap size={14} />
-      <span className="hidden sm:inline">Teacher view{mounted && teacher ? ': on' : ''}</span>
+      <GraduationCap />
+      <span className="hidden sm:inline">Teacher notes</span>
     </button>
   );
 }

@@ -1,40 +1,23 @@
+'use client';
+
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { isReading } from '@/app/SiteOnly';
 import { Container } from '@/shared/ui/Container';
 import { studioConfig } from '@/content/data/config';
 
-/** Slim fixed status-bar footer — mirrors the frosted NavBar. */
 export function Footer() {
-  const year = new Date().getFullYear();
   const { studio, motto, contactEmail, socials } = studioConfig;
-
   return (
-    <footer className="frost-panel !fixed inset-x-0 bottom-0 z-[60] h-12 border-t border-white/5 text-xs text-pearl/60">
-      <Container className="flex h-full items-center justify-between gap-3">
-        <p className="min-w-0 truncate">
-          <span className="font-semibold text-pearl/90">{studio}</span>
-          <span className="mx-2 hidden md:inline">·</span>
-          <span className="hidden italic md:inline">{motto}</span>
-          <span className="mx-2">·</span>© {year}
-        </p>
-        <nav aria-label="Footer" className="shrink-0">
-          <ul className="flex items-center gap-3 sm:gap-4">
-            <li>
-              <a className="hover:text-gold" href={`mailto:${contactEmail}`}>Email</a>
-            </li>
-            {socials.github ? (
-              <li>
-                <a className="hover:text-gold" href={socials.github} target="_blank" rel="noreferrer">GitHub</a>
-              </li>
-            ) : null}
-            {socials.linkedin ? (
-              <li>
-                <a className="hover:text-gold" href={socials.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
-              </li>
-            ) : null}
-            <li className="hidden sm:block">
-              <Link className="hover:text-gold" href="/lab">Dev Lab</Link>
-            </li>
-          </ul>
+    <footer className={isReading(usePathname()) ? 'reading' : ''}>
+      {/* right padding: Leo's button floats in that corner */}
+      <Container className="flex flex-col gap-4 pb-9 pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-pearl/85"><b className="font-bold text-pearl">{studio}</b>, {new Date().getFullYear()}. {motto}</p>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 pr-20">
+          {[['Email', `mailto:${contactEmail}`], ['GitHub', socials.github], ['LinkedIn', socials.linkedin]].map(([label, href]) => (
+            <a key={label} className="link inline-flex min-h-11 items-center" href={href} {...(label === 'Email' ? {} : { target: '_blank', rel: 'noreferrer' })}>{label}</a>
+          ))}
+          <Link className="link inline-flex min-h-11 items-center" href="/">Dive again</Link>
         </nav>
       </Container>
     </footer>

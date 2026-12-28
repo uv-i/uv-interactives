@@ -10,7 +10,5 @@ export const metadata: Metadata = pageMetadata(
 );
 
 export default async function GamesPage() {
-  const repo = getContentRepository();
-  const [games, config] = await Promise.all([repo.getGames(), repo.getConfig()]);
-  return <GamesView games={games} config={config} />;
+  return <GamesView games={await getContentRepository().getGames()} />;
 }

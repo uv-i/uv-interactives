@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { getContentRepository } from '@/content';
-import { DevLabView, type TutorialLink } from '@/features/devlab/DevLabView';
+import { DevLabView } from '@/features/devlab/DevLabView';
 import { pageMetadata } from '@/lib/seo/metadata';
+import type { SeriesProgressData } from '@/features/learn/progress';
 import { getSeriesList } from '@/features/learn/learn';
 
 export const metadata: Metadata = pageMetadata(
@@ -11,14 +12,13 @@ export const metadata: Metadata = pageMetadata(
 );
 
 /** Club each package with its tutorial series, matched by GitHub repo URL. */
-function tutorialsByRepo(): Record<string, TutorialLink> {
-  const out: Record<string, TutorialLink> = {};
+function tutorialsByRepo(): Record<string, SeriesProgressData> {
+  const out: Record<string, SeriesProgressData> = {};
   for (const s of getSeriesList()) {
     if (!s.packageRepo) continue;
     out[s.packageRepo] = {
       series: s.series,
       topic: s.topic,
-      topicHref: `/lab/${s.topic}`,
       chapters: s.chapterRefs.map(({ part, slug }) => ({ part, slug })),
     };
   }
