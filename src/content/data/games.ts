@@ -22,6 +22,7 @@ export const games: Game[] = [
     partnerName: 'Skillmatics',
     attribution: 'IP © Skillmatics',
     links: {
+      video: 'https://youtu.be/vu9Pp7upYeo',
       android: 'https://play.google.com/store/apps/details?id=com.skillmatics.guessin10',
       ios: 'https://apps.apple.com/in/app/guess-in-10-by-skillmatics/id1532193910',
       partnerUrl: 'https://www.skillmatics.in/collections/guess-in-10',
@@ -59,6 +60,7 @@ export const credits: StudioCredit[] = [
     games: [
       {
         title: 'Break The Egg',
+        video: 'https://youtu.be/y-kKN8Ozy4g',
         image: '/games/break-the-egg.webp',
         about: 'A four-player egg-hatching tycoon in Fortnite.',
         part: 'Gameplay, game design and releases',
@@ -66,6 +68,7 @@ export const credits: StudioCredit[] = [
       },
       {
         title: 'YouTube Tycoon',
+        video: 'https://youtu.be/3ksC3IW5kXU',
         image: '/games/youtube-tycoon.webp',
         about: 'A Fortnite tycoon about growing a channel, one sponsor at a time.',
         part: 'Live leaderboard, shop, Battle Pass and economy',
@@ -79,6 +82,7 @@ export const credits: StudioCredit[] = [
     games: [
       {
         title: 'Harmony: Heroes of Elephantia',
+        video: 'https://youtu.be/IqlS6iGr1wQ',
         image: '/games/harmony.webp',
         about: 'A dungeon puzzle made with the Cincinnati Zoo, about protecting the elephants of Northeast India.',
         part: 'Lead developer',
@@ -86,6 +90,7 @@ export const credits: StudioCredit[] = [
       },
       {
         title: 'Makkalin Mudhalvar',
+        video: 'https://youtu.be/KRy2pu9woNI',
         image: '/games/makkalin.webp',
         about: 'A turn-based strategy game about running a state, where every decision has a cost.',
         part: 'Team lead and interface design',

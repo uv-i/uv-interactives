@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { Apple, ExternalLink, Smartphone } from 'lucide-react';
+import { Apple, ExternalLink, Play, Smartphone } from 'lucide-react';
 import type { Game } from '@/content/models';
 import { credits } from '@/content/data/games';
 import { Container } from '@/shared/ui/Container';
@@ -20,6 +20,7 @@ function PartnerGame({ game }: { game: Game }) {
         <div className="mt-7 flex flex-wrap gap-3">
           {links.android ? <a className="btn btn-gold" href={links.android} target="_blank" rel="noreferrer"><Smartphone />Google Play</a> : null}
           {links.ios ? <a className="btn" href={links.ios} target="_blank" rel="noreferrer"><Apple />App Store</a> : null}
+          {links.video ? <a className="btn" href={links.video} target="_blank" rel="noreferrer"><Play />Watch gameplay</a> : null}
           {links.partnerUrl ? <a className="btn" href={links.partnerUrl} target="_blank" rel="noreferrer"><ExternalLink />{game.partnerName}</a> : null}
         </div>
       </div>
@@ -82,6 +83,7 @@ export function GamesView({ games }: { games: Game[] }) {
                       <h4 className="text-xl font-bold">{g.title}</h4>
                       <p className="mt-1 text-lg text-pearl/90">{g.about}</p>
                       <p className="mt-2 text-lg"><b className="font-bold text-gold">Bhuvanesh&apos;s part:</b> {g.part}</p>
+                      {g.video ? <a className="link mr-5 mt-2 inline-block" href={g.video} target="_blank" rel="noreferrer" aria-label={`${g.title}: watch gameplay on YouTube`}>Watch gameplay</a> : null}
                       <a className="link mt-2 inline-block" href={g.link.href} target="_blank" rel="noreferrer" aria-label={`${g.title}: ${g.link.label}`}>{g.link.label}</a>
                     </li>
                   ))}

@@ -32,6 +32,7 @@ export interface StudioConfig {
 }
 
 export interface StoreLinks {
+  video?: string;
   android?: string;
   ios?: string;
   web?: string;
@@ -71,8 +72,8 @@ export interface StudioCredit {
   studio: string;
   /** What Bhuvanesh did there beyond the games listed. */
   note: string;
-  /** `image`: 960x540, the game's own key art, under /public. */
-  games: { title: string; image: string; about: string; part: string; link: { label: string; href: string } }[];
+  /** `image`: 960x540, the game's own key art, under /public. `video`: its gameplay on YouTube. */
+  games: { title: string; image: string; about: string; part: string; video?: string; link: { label: string; href: string } }[];
 }
 
 export interface TeachingPackage {
