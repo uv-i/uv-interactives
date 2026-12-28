@@ -80,6 +80,10 @@ h1, h2, h3, h4 { font-family: var(--font-ui), system-ui, sans-serif; font-weight
 .sea-hang img { height: auto; opacity: 0.8; animation: sea-bob var(--t) var(--d) ease-in-out infinite; }
 .sea-bubble { position: absolute; width: var(--s); aspect-ratio: 1; border: 2px solid #cfeefc99; border-radius: 50%; animation: sea-rise var(--t) var(--d) ease-in infinite; }
 .sea-floor { position: absolute; inset: auto 0 -1px; height: 90px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='90' viewBox='0 0 1440 90' preserveAspectRatio='none'%3E%3Cpath d='M0 60C190 20 330 74 560 52S960 18 1130 46 1350 66 1440 40V90H0Z' fill='%23453193'/%3E%3Cpath d='M0 78C240 50 420 86 700 72S1190 52 1440 74V90H0Z' fill='%232c1c70'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat; }
+/* coral standing on the sea floor, one patch to each side */
+.sea-reef { position: absolute; bottom: 16px; height: auto; max-width: none; }
+.reef1 { left: -30px; width: min(620px, 82vw); } .reef2 { right: -40px; width: min(580px, 76vw); }
+@media (max-width: 900px) { .reef2 { display: none; } }
 .sea-foot { background: #2c1c70; }
 @keyframes sea-roll { to { transform: translateX(-480px); } }
 @keyframes sea-glow { 50% { opacity: 0.35; } }

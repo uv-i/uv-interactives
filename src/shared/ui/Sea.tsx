@@ -2,9 +2,11 @@ import type { CSSProperties, ReactNode } from 'react';
 
 /** What swims by: picture, width, how deep on the page (%), seconds to cross, head start, and whether it swims left. */
 const LIFE = [
-  ['fish', 46, 2.5, 38, 6, 0], ['fish', 34, 4, 34, 9, 0], ['fish', 40, 6, 42, 3, 0],
-  ['turtle', 150, 15, 64, 30, 0], ['whale', 420, 33, 95, 40, 1], ['fish', 38, 47, 36, 20, 0], ['fish', 30, 48.5, 33, 22, 0],
-  ['shark', 300, 57, 70, 12, 0], ['hammerhead', 280, 70, 62, 34, 0], ['jelly', 60, 74, 0, 0, 0], ['jelly', 44, 79, 0, 3, 0], ['jelly', 64, 83, 0, 5, 0],
+  ['golden', 62, 2.5, 38, 6, 0], ['golden', 46, 4, 34, 9, 0], ['golden', 54, 6, 42, 3, 0],
+  ['turtle', 170, 15, 64, 30, 0], ['whale', 420, 33, 95, 40, 1],
+  ['sweetlips', 74, 46, 44, 20, 0], ['sweetlips', 64, 47, 44, 21.6, 0], ['sweetlips', 72, 48.2, 44, 20.4, 0], ['sweetlips', 60, 46.6, 44, 18.6, 0], ['sweetlips', 66, 49, 44, 19.2, 0],
+  ['shark', 300, 57, 70, 12, 0], ['banner', 60, 64, 48, 30, 0], ['banner', 50, 65.6, 47, 32, 0], ['banner', 56, 66.8, 49, 28.5, 0],
+  ['hammerhead', 290, 72, 62, 34, 0], ['jelly', 74, 75, 0, 0, 0], ['spotjelly', 62, 79, 0, 3, 0], ['jelly', 58, 84, 0, 5, 0],
 ] as const;
 
 /**
@@ -26,6 +28,8 @@ export function Sea({ children }: { children: ReactNode }) {
         ))}
         {[8, 23, 41, 58, 72, 90].map((x, i) => <b key={x} className="sea-bubble" style={{ left: `${x}%`, top: `${18 + ((i * 37) % 78)}%`, '--s': `${10 + (i % 3) * 7}px`, '--t': `${9 + (i % 4) * 2}s`, '--d': `-${i * 2.3}s` } as CSSProperties} />)}
         <i className="sea-floor" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {(['reef1', 'reef2'] as const).map((n) => <img key={n} className={`sea-reef ${n}`} src={`/sea/${n}.webp`} alt="" loading="lazy" decoding="async" />)}
       </div>
       {children}
     </div>
