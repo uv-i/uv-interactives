@@ -198,11 +198,10 @@ function wreck(k: Kit) {
   // A crack across the lit screen and one through the sign.
   k.tube([[0.235, 1.03, 0.153], [0.13, 0.965, 0.166], [0.15, 0.9, 0.178], [0.05, 0.83, 0.191], [0.075, 0.76, 0.203]], [0.004, 0.006, 0.005, 0.006, 0.003], PAL.dark, 4, { ao: 0 }).tube([[0.13, 0.965, 0.166], [0.21, 0.92, 0.174], [0.238, 0.86, 0.185]], [0.005, 0.004, 0.002], PAL.dark, 4, { ao: 0 });
   k.tube([[-0.24, 1.29, 0.27], [-0.13, 1.24, 0.29], [-0.15, 1.2, 0.302], [-0.06, 1.155, 0.316]], [0.003, 0.006, 0.005, 0.003], PAL.dark, 4, { ao: 0 });
-  // What has moved in: barnacles, a sponge on the roof, weed at the foot.
+  // What has moved in: barnacles and a sponge on the roof.
   for (let i = 0; i < 26; i++) { const s = i % 3 ? 1 : -1, a = 0.013 + r() * 0.014, low = i < 17; k.cyl(a, a * 0.55, a * 1.1, i % 4 ? PAL.cream : 'c9b6e8', { at: [s * 0.306, low ? 0.08 + r() * 0.3 : 0.95 + r() * 0.3, -0.32 + r() * (low ? 0.6 : 0.36)], rot: [0, 0, -s * Math.PI / 2], seg: 6, ao: 0 }); }
   k.lump([0.11, 0.06, 0.1], PAL.coral[2], 2, 0.1, r, { at: [-0.2, 1.37, -0.05] }).lump([0.07, 0.045, 0.06], PAL.coral[3], 2, 0.1, r, { at: [-0.09, 1.365, 0.07] });
   for (let i = 0; i < 4; i++) k.cyl(0.028, 0.036, 0.09 + r() * 0.1, PAL.coral[0], { at: [0.16 + 0.055 * (i % 2), 1.4, -0.2 + i * 0.055], rot: [0, 0, (r() - 0.5) * 0.4], seg: 8 });
-  for (let i = 0; i < 7; i++) { const x = -0.33 + i * 0.045, h = 0.2 + r() * 0.3; k.tube([[x, 0.05, 0.37], [x + 0.02, h * 0.5, 0.39], [x - 0.01, h, 0.375]], [0.014, 0.017, 0.004], PAL.kelp, 4, { sway: 0.16 }); }
 }
 function cabinet(k: Kit) {
   inCabinet(k, () => {

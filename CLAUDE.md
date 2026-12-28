@@ -1523,4 +1523,6 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Measured side by side (Intel UHD, 1920x1080, production): before the new animals 50-56 fps in the dive, now 56-65. Load on a throttled phone profile about 3.6 s, same as before.
 - **Sand is never one colour (owner):** `sandAt` in world.ts grades it by depth (`SAND`), distance from land (rubble at a cliff's foot, blue silt far out) and drifts, baked into the vertex colours. On the pages it is one long
   `.sea-floor` twice the page's width; `<Sea out="near" | "deep">` picks the stretch, and `.sea-foot` (the footer) uses the same colours: change both together.
+- **Page animals swim (`shared/ui/Swim.tsx`):** one flat picture each, cut out with a STRAIGHT body and bent live in strips on a small canvas. Fish and sharks: tail toward and away from the viewer (it narrows and darkens), never up and
+  down; only the whale goes up and down. Turtle and coral sheets carry a table of pieces in that file: re-cut a sheet and its table must change too. Draws only what is on screen, about 30 times a second. In the cube, corals sway through `sway` in coral.ts.
 - **Sound:** two switches, music and effects (`uvi-music`, `uvi-sound`), music fades between pages, `MUSIC` 0.96.

@@ -19,8 +19,8 @@ const staghorn = (k: Kit, r: Rand) => {
   const c = pick(r, ['a77bf0', 'd9a27c', 'e57fa6', '8fa6f5']), tip = 'fff1e2';
   const go = (p: Vector3, d: Vector3, rad: number, len: number, depth: number) => {
     const q = p.clone().addScaledVector(d, len * 0.55), e = q.clone().addScaledVector(d.clone().add(new Vector3(0, 0.25, 0)).normalize(), len * 0.45);
-    k.tube([p.toArray(), q.toArray(), e.toArray()], [rad, rad * 0.86, rad * 0.72], mix(c, tip, depth ? 0 : 0.25), 5, { ao: 0 });
-    if (!depth) { k.ball(rad * 0.74, tip, { at: e.toArray(), seg: 5, ao: 0 }); return; }
+    k.tube([p.toArray(), q.toArray(), e.toArray()], [rad, rad * 0.86, rad * 0.72], mix(c, tip, depth ? 0 : 0.25), 5, { ao: 0, sway: 0.07 });
+    if (!depth) { k.ball(rad * 0.74, tip, { at: e.toArray(), seg: 5, ao: 0, sway: 0.07 }); return; }
     const turn = r() * 6.3; for (let i = 0; i < (depth > 1 ? 3 : 2); i++) { const a = turn + i * (depth > 1 ? 2.1 : 3.1); go(i % 2 ? q : e, d.clone().multiplyScalar(0.8).add(new Vector3(Math.cos(a) * 0.75, 0.42, Math.sin(a) * 0.75)).normalize(), rad * 0.74, len * span(r, 0.65, 0.95), depth - 1); }
   };
   for (let i = 0; i < 4; i++) { const a = i * 1.57 + r(); go(new Vector3(Math.cos(a) * 0.05, -0.04, Math.sin(a) * 0.05), new Vector3(Math.cos(a) * 0.65, 1, Math.sin(a) * 0.65).normalize(), 0.04, 0.24, 2); }
@@ -52,21 +52,21 @@ const fan = (k: Kit, r: Rand) => {
     const mid = (u: number): [number, number] => { const a = lean * (0.75 + 0.45 * u); return [Math.sin(a) * len * u, Math.cos(a) * len * u - 0.03]; };
     // Lobed outline: narrow at the foot, scalloped toward the top.
     const w = (u: number) => wide * Math.sin(Math.PI * Math.min(1, 0.06 + u * 0.93)) ** 0.7 * (0.55 + 0.75 * u) * (1 + 0.09 * Math.sin(u * 21 + i));
-    skin(k, Array.from({ length: S + 1 }, (_, s) => { const u = s / S, [x, y] = mid(u), a = lean * (0.75 + 0.9 * u), W = w(u), cup = 0.035 * u * u; return ([[-1, 0], [-0.75, 1], [0, 1], [0.75, 1], [1, 0], [0.75, -1], [0, -1], [-0.75, -1]] as const).map(([p, q]): P3 => [x + Math.cos(a) * W * p, y - Math.sin(a) * W * p, z + 0.005 * q + cup * p * p]); }), (s, j) => (j % 4 === 0 || s > S - 2 ? edge : skinC), 0, 0.03);
-    k.tube([0, 0.3, 0.6, 0.88].map((u): P3 => [...mid(u), z]), [0.017, 0.013, 0.009, 0.003], vein, 5, { sway: 0.03, ao: 0 });
-    for (let v = 0; v < 5; v++) { const u = 0.28 + v * 0.13, s = v % 2 ? 1 : -1, a = lean * (0.75 + 0.9 * u) + s * 0.75, [x, y] = mid(u), L = w(u + 0.1) * 0.95; k.tube([[x, y, z], [x + Math.sin(a) * L * 0.55, y + Math.cos(a) * L * 0.55, z], [x + Math.sin(a - s * 0.25) * L, y + Math.cos(a - s * 0.25) * L, z + 0.01]], [0.0085, 0.0075, 0.0055], vein, 4, { sway: 0.03, ao: 0 }); }
+    skin(k, Array.from({ length: S + 1 }, (_, s) => { const u = s / S, [x, y] = mid(u), a = lean * (0.75 + 0.9 * u), W = w(u), cup = 0.035 * u * u; return ([[-1, 0], [-0.75, 1], [0, 1], [0.75, 1], [1, 0], [0.75, -1], [0, -1], [-0.75, -1]] as const).map(([p, q]): P3 => [x + Math.cos(a) * W * p, y - Math.sin(a) * W * p, z + 0.005 * q + cup * p * p]); }), (s, j) => (j % 4 === 0 || s > S - 2 ? edge : skinC), 0, 0.13);
+    k.tube([0, 0.3, 0.6, 0.88].map((u): P3 => [...mid(u), z]), [0.017, 0.013, 0.009, 0.003], vein, 5, { sway: 0.13, ao: 0 });
+    for (let v = 0; v < 5; v++) { const u = 0.28 + v * 0.13, s = v % 2 ? 1 : -1, a = lean * (0.75 + 0.9 * u) + s * 0.75, [x, y] = mid(u), L = w(u + 0.1) * 0.95; k.tube([[x, y, z], [x + Math.sin(a) * L * 0.55, y + Math.cos(a) * L * 0.55, z], [x + Math.sin(a - s * 0.25) * L, y + Math.cos(a - s * 0.25) * L, z + 0.01]], [0.0085, 0.0075, 0.0055], vein, 4, { sway: 0.13, ao: 0 }); }
   }
 };
 /** Soft upright fingers, all leaning with the water. */
 const rods = (k: Kit, r: Rand) => {
   const c = pick(r, ['d9cf6a', 'e8b07a', 'c58cf0']), tip = mix(c, 'fffbe0', 0.5);
-  for (let i = 0; i < 13; i++) { const a = i * 2.4, d = 0.045 * Math.sqrt(i), h = span(r, 0.24, 0.5) * (1 - d), b = 0.05 + 0.5 * d, x = Math.cos(a) * d, z = Math.sin(a) * d, R = span(r, 0.017, 0.023), e: P3 = [x + Math.cos(a) * b * 0.6, h, z + Math.sin(a) * b * 0.6]; k.tube([[x, -0.03, z], [x + Math.cos(a) * b * 0.45, h * 0.45, z + Math.sin(a) * b * 0.45], e], [R, R * 1.05, R * 0.9], c, 6, { sway: 0.09, ao: 0.4 }).ball([R * 0.95, R * 1.3, R * 0.95], tip, { at: e, seg: 6, sway: 0.09, ao: 0 }); }
+  for (let i = 0; i < 13; i++) { const a = i * 2.4, d = 0.045 * Math.sqrt(i), h = span(r, 0.24, 0.5) * (1 - d), b = 0.05 + 0.5 * d, x = Math.cos(a) * d, z = Math.sin(a) * d, R = span(r, 0.017, 0.023), e: P3 = [x + Math.cos(a) * b * 0.6, h, z + Math.sin(a) * b * 0.6]; k.tube([[x, -0.03, z], [x + Math.cos(a) * b * 0.45, h * 0.45, z + Math.sin(a) * b * 0.45], e], [R, R * 1.05, R * 0.9], c, 6, { sway: 0.2, ao: 0.4 }).ball([R * 0.95, R * 1.3, R * 0.95], tip, { at: e, seg: 6, sway: 0.2, ao: 0 }); }
 };
 /** A short soft column crowned with waving arms, each ending in a bead. */
 const anemone = (k: Kit, r: Rand) => {
   const [c, t] = pick(r, [['f0609f', 'ffd3e6'], ['ee7a3c', 'ffe3a6'], ['7b5fe0', 'c9f0ff']]);
   k.cyl(0.115, 0.13, 0.13, mix(c, '4a2a80', 0.25), { at: [0, 0.05, 0], seg: 14, ao: 0.4 });
-  for (let i = 0; i < 38; i++) { const a = i * 2.39996, d = 0.13 * Math.sqrt((i + 0.5) / 38), out = 0.35 + d * 6, h = span(r, 0.1, 0.16), p: P3 = [Math.cos(a) * d, 0.11, Math.sin(a) * d], q: P3 = [p[0] + Math.cos(a) * h * out * 0.42, 0.11 + h * 0.6, p[2] + Math.sin(a) * h * out * 0.42], e: P3 = [p[0] + Math.cos(a) * h * out * 0.85, 0.11 + h, p[2] + Math.sin(a) * h * out * 0.85]; k.tube([p, q, e], [0.012, 0.0105, 0.009], c, 4, { sway: 0.12, ao: 0.3 }).ball(0.0135, t, { at: e, seg: 5, sway: 0.12, ao: 0 }); }
+  for (let i = 0; i < 38; i++) { const a = i * 2.39996, d = 0.13 * Math.sqrt((i + 0.5) / 38), out = 0.35 + d * 6, h = span(r, 0.1, 0.16), p: P3 = [Math.cos(a) * d, 0.11, Math.sin(a) * d], q: P3 = [p[0] + Math.cos(a) * h * out * 0.42, 0.11 + h * 0.6, p[2] + Math.sin(a) * h * out * 0.42], e: P3 = [p[0] + Math.cos(a) * h * out * 0.85, 0.11 + h, p[2] + Math.sin(a) * h * out * 0.85]; k.tube([p, q, e], [0.012, 0.0105, 0.009], c, 4, { sway: 0.4, ao: 0.3 }).ball(0.0135, t, { at: e, seg: 5, sway: 0.4, ao: 0 }); }
 };
 /** A dome with winding grooves. */
 const brain = (k: Kit, r: Rand) => {
