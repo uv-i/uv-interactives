@@ -1,10 +1,10 @@
 /**
  * The player's submarine, from the owner's photos of modern two-seaters: one big glass bubble bolted to a collar, a shell that
  * sweeps back from it, four ducted thrusters, two skids. The glass is frosted and the sub drives itself; it is old and has been
- * repaired more than once (plates here, chipped paint and grime in the WORN part of the shader). The lamps hang under the chin so they light the claw and the drill.
+ * repaired more than once (plates and rust are shapes, so they cost nothing). The lamps hang under the chin so they light the claw and the drill.
  * The arms are separate so they can move (see `arms` in engine.ts), and so is the glass (it needs its own material). Nose along +x.
  */
-import { BufferGeometry, LatheGeometry, SphereGeometry, Vector2 } from 'three';
+import { BufferGeometry, Color, LatheGeometry, SphereGeometry, Vector2 } from 'three';
 import { skin, smooth } from './giants';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
@@ -13,6 +13,12 @@ const X: P3 = [0, 0, Math.PI / 2], ORANGE = 'ef7f2e', STEEL = '43368f', DARK = P
 type Along = (t: number) => number;
 const curve = (n: number, f: (t: number) => P3) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 
+/** Outline of a rust patch, 1 = its size: lumpy, never the same twice, never a star. */
+export const ragged = (q: number, seed: number) => 0.84 + 0.13 * Math.sin(q * 2 + seed) + 0.1 * Math.sin(q * 3 + seed * 3.1) + 0.07 * Math.sin(q * 5 + seed * 7) + 0.05 * Math.sin(q * 8 + seed * 2);
+/** Rust from the outside in: how much of the patch, how far it stands out, colour. */
+export const RUST: [number, number, string][] = [[1.35, 1, 'd39a35'], [1, 1.7, '9a5630'], [0.55, 2.4, '7a3f33']];
+/** Gold gone dull: 0 = as painted, 1 = filthy. */
+const grime = (n: number) => { const c = new Color('#' + GOLD), g = new Color('#8a5a2c'); return c.lerp(g, Math.min(1, Math.max(0, n))).getHexString(); };
 /** The bubble: middle, radius, and how far the collar leans back. */
 const B: P3 = [0.42, 0.13, 0], BR = 0.44, LEAN = 0.2, BACK = 0.07;
 /** A point in the collar's own frame: `f` forward along its axis, `r` out from it, `a` round it (0 = up). */
@@ -35,7 +41,7 @@ export function buildSub() {
   k.prop([0, 0, 0], () => {
     /* shell: gold over a dark keel. Stripes are thin skins laid on top, so their edges stay sharp. */
     const low = (t: number) => (118 - 16 * t) * Math.PI / 180;   // where the keel starts, measured from the top
-    skin(k, [...SHELL.map((row) => Array.from({ length: N }, (_, j) => onShell(row, (j / N) * Math.PI * 2))), Array.from({ length: N }, () => [-1.03, 0.17, 0] as P3)], (i, j) => (Math.abs(((j / N) * 360 + 180) % 360 - 180) * Math.PI / 180 > low(i / SHELL.length) ? STEEL : GOLD));
+    skin(k, [...SHELL.map((row) => Array.from({ length: N }, (_, j) => onShell(row, (j / N) * Math.PI * 2))), Array.from({ length: N }, () => [-1.03, 0.17, 0] as P3)], (i, j) => (Math.abs(((j / N) * 360 + 180) % 360 - 180) * Math.PI / 180 > low(i / SHELL.length) ? STEEL : grime(0.16 + 0.2 * Math.sin(j * 1.9) * Math.sin(j * 0.7 + 1) + 0.24 * Math.max(0, -Math.cos((j / N) * Math.PI * 2)) + 0.018 * Math.max(0, i - 12))));   // streaks run down it, worst low and aft
     const stripe = (i0: number, i1: number, mid: Along, half: Along, lift: number, c: string, across = 3) => skin(k, SHELL.slice(i0, i1 + 1).map((row, i) => {
       const t = i / (i1 - i0), w = half(t), over = Array.from({ length: across }, (_, q) => (q / (across - 1)) * 2 - 1); return [...over.map((q) => onShell(row, mid(t) + q * w, lift)), onShell(row, mid(t) + w, -0.004), onShell(row, mid(t) - w, -0.004)];
     }), () => c);
@@ -60,6 +66,17 @@ export function buildSub() {
       for (const n of [i0, (i0 + i1) >> 1, i1]) for (const q of [-0.8, 0.8]) k.ball(0.0095, STEEL, { at: onShell(SHELL[n === i0 ? n : n === i1 ? n - 1 : n], mid + q * half, 0.015), seg: 6, ao: 0 });
     }
 
+    /* where the paint has gone: ragged rust, in a halo of dirty gold. At (station, angle), so big. */
+    const blot = (i: number, a: number, size: number, seed: number) => { for (const [grow, out1, c] of RUST) {
+      const lift = 0.004 + out1 * 0.0045;
+      const at = (q: number, u: number, out: number) => {
+        const w = size * grow * u * ragged(q, seed + grow), n = Math.min(end - 0.01, Math.max(0, i + Math.cos(q) * w * 17)), m = Math.floor(n);
+        return onShell(SHELL[m].map((v, x) => v + (SHELL[m + 1][x] - v) * (n - m)), a + Math.sin(q) * w * 2, out);
+      };
+      skin(k, [[1, -0.004], [1, lift], [0.5, lift], [0.02, lift]].map(([u, out]) => Array.from({ length: 30 }, (_, j) => at(-(j / 30) * Math.PI * 2, u, out))), () => c);
+    } };
+    for (const [i, a, size, seed] of [[15, 1.66, 0.085, 1], [18.2, 1.5, 0.028, 4], [12.4, 1.78, 0.02, 2], [8, 1.95, 0.036, 2.4], [22, 0.84, 0.055, 3], [24.5, 1.02, 0.02, 6], [20, 0.72, 0.016, 8], [25, 1.5, 0.05, 4.2], [11, 0.92, 0.018, 5], [17, -1.72, 0.08, 6], [20.5, -1.55, 0.024, 1.3], [7, -1.2, 0.042, 7.5], [9.6, -1.32, 0.016, 3], [22, -0.75, 0.05, 8], [13, -0.62, 0.02, 9.3], [6, 2.6, 0.05, 10], [14, -2.5, 0.07, 11]]) blot(i, a, size, seed);
+
     /* thrusters: a duct on a stub wing, the propellers are separate */
     for (const [at, size] of SCREWS) {
       const s = Math.sign(at[2]), r = 0.35 * size, half = r * 0.72, front = at[0] > 0;
@@ -74,7 +91,7 @@ export function buildSub() {
     /* skids with rubber noses, and what holds them */
     for (const s of [-1, 1]) {
       const z = s * 0.36, foot = smooth([[-0.74, 0.02, 0.02], [-0.66, 0.06, 0.06], [-0.3, 0.075, 0.085], [0.3, 0.08, 0.1], [0.5, 0.075, 0.1], [0.6, 0.05, 0.075], [0.65, 0.012, 0.02]], 9);
-      skin(k, foot.map(([x, h, w]) => Array.from({ length: 20 }, (_, j): P3 => { const a = (j / 20) * Math.PI * 2; return [x, -0.47 + 0.05 * Math.max(0, x - 0.3) + Math.cos(a) * h, z + Math.sin(a) * w]; })), (i, j) => (foot[i][0] > 0.4 || foot[i][0] < -0.62 ? DARK : j > 5 && j < 15 ? STEEL : GOLD));
+      skin(k, foot.map(([x, h, w]) => Array.from({ length: 20 }, (_, j): P3 => { const a = (j / 20) * Math.PI * 2; return [x, -0.47 + 0.05 * Math.max(0, x - 0.3) + Math.cos(a) * h, z + Math.sin(a) * w]; })), (i, j) => (foot[i][0] > 0.4 || foot[i][0] < -0.62 ? DARK : j > 5 && j < 15 ? STEEL : grime(0.22 + 0.3 * Math.sin(i * 0.5 + s) * Math.sin(i * 0.17))));
       for (const x of [0.12, -0.38]) k.box([0.13, 0.2, 0.07], STEEL, { at: [x, -0.35, z * 0.92], rot: [s * 0.25, 0, 0.12], r: 0.025 });
       k.ball([0.1, 0.085, 0.085], GOLD, { at: [SHOULDER[0] - 0.02, SHOULDER[1], s * (SHOULDER[2] - 0.03)], seg: 16, ao: 0 });   // where the arm grows out
       const e: P3 = [EYE[0], EYE[1], s * EYE[2]];

@@ -72,13 +72,6 @@ const FOG = /* glsl */ `
   }
 `;
 
-const NOISE = /* glsl */ `
-  float grain(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  float lumps(vec3 p) {
-    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(grain(i), grain(i + vec3(1, 0, 0)), f.x), mix(grain(i + vec3(0, 1, 0)), grain(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(grain(i + vec3(0, 0, 1)), grain(i + vec3(1, 0, 1)), f.x), mix(grain(i + vec3(0, 1, 1)), grain(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-  }
-`;
 const WORLD_VERT = /* glsl */ `
   attribute vec3 aAux, aCenter;
   #ifdef USE_INSTANCING_COLOR
@@ -107,14 +100,8 @@ const WORLD_VERT = /* glsl */ `
   // How awake a part of the city is, from its glow number (city.ts). 1 for everything else.
   float awake(float g) { return g > 2.95 ? smoothstep(0.0, 0.06, uShip - (g - 3.0)) : g > 2.25 ? smoothstep(0.0, 0.3, uShip) : g > 1.5 ? uCity : 1.0; }
   varying float vWake;
-  #ifdef WORN
-    varying vec3 vAt;
-  #endif
   void main() {
     vec3 at = position, nn = normal;
-    #ifdef WORN
-      vAt = position;
-    #endif
     #ifdef BEND
       if (aAux.x > 0.0) flex(at, nn, uBend, uBeat);   // the grey box stays stiff: that is the joke, and the lesson
     #endif
@@ -150,24 +137,6 @@ const WORLD_FRAG = /* glsl */ `
   uniform float uGloss;
   varying vec3 vP, vN, vC; varying float vGlow, vF, vMode, vWake;
   ${COMMON}${FOG}
-  #ifdef WORN
-    varying vec3 vAt;
-    float shine = 1.0;
-    ${NOISE}
-    // Years at sea, in the submarine's own space: paint gone flat and patchy, chips down to rust, grime run down from them.
-    vec3 wear(vec3 c, vec3 p, vec3 n) {
-      float big = lumps(p * 2.7 + 7.0), fine = lumps(p * 11.0), grit = lumps(p * 34.0), run = lumps(vec3(p.x * 19.0, p.y * 1.5, p.z * 19.0) + 3.0), foot = smoothstep(0.3, -0.5, p.y);
-      c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.02 + 0.08 * big) * (0.86 + 0.2 * lumps(p * 5.0) + 0.08 * grit);
-      c *= mix(vec3(1.0), vec3(0.50, 0.40, 0.44), smoothstep(0.52, 0.82, run) * (0.4 + 0.45 * foot) * (1.0 - 0.7 * abs(n.y)));
-      // Chips are small and ragged, and gather in patches near the keel and the stern, where a hull gets knocked.
-      float bare = fine * 0.5 + grit * 0.3 + big * 0.42 + 0.09 * foot + 0.05 * smoothstep(-0.3, -1.0, p.x), chip = smoothstep(0.885, 0.90, bare);
-      c = mix(c, c * 0.68, smoothstep(0.80, 0.885, bare)); c = mix(c, mix(vec3(0.15, 0.055, 0.05), vec3(0.34, 0.12, 0.045), grit), chip * 0.9);
-      shine = (0.5 - 0.3 * big) * (1.0 - chip);
-      return c;
-    }
-  #else
-    const float shine = 1.0;
-  #endif
   void main() {
     vec3 N = normalize(vN), toCam = normalize(cameraPosition - vP);
     float f = abs(vMode) > 0.5 ? vF : flood(vP);
@@ -175,9 +144,6 @@ const WORLD_FRAG = /* glsl */ `
     float lum = dot(vC, vec3(0.3, 0.59, 0.11));
     vec3 alb = mix(vec3(0.30 + 0.16 * lum), vC, vMode < -0.5 ? uGloss : f);   // the player's box keeps its colour
     if (uHue != 0.0 && uGloss < 0.5) { vec3 ax = vec3(0.57735); float ch = cos(uHue); alb = clamp(alb * ch + cross(ax, alb) * sin(uHue) + ax * dot(ax, alb) * (1.0 - ch), 0.0, 1.0); }
-    #ifdef WORN
-      if (vMode > 0.0) alb = wear(alb, vAt, N);
-    #endif
     alb *= mix(0.4, 1.0, vWake);   // a lamp that is out
     float under = smoothstep(0.02, -0.12, vP.y);
     // The poster's focus. Colour is pulled toward the water and dimmed with distance from the sub.
@@ -204,9 +170,9 @@ const WORLD_FRAG = /* glsl */ `
 
     if (uGloss > 0.0) {
     vec3 h = normalize(uSun + toCam);
-    col += uGloss * pow(max(dot(N, h), 0.0), 38.0) * 0.55 * shine * f * (0.4 + 0.6 * uLight);
+    col += uGloss * pow(max(dot(N, h), 0.0), 38.0) * 0.55 * f * (0.4 + 0.6 * uLight);
     float rim = pow(1.0 - max(dot(N, toCam), 0.0), 3.0);
-    col += uGloss * rim * waterAt(vP.y) * 0.35 * shine; }
+    col += uGloss * rim * waterAt(vP.y) * 0.35; }
 
     // the sub's headlamp: a cone of warm light with no shadow map
     vec3 L = vP - uLamp; float dist = length(L); L /= max(dist, 1e-3);
@@ -229,34 +195,28 @@ const WORLD_FRAG = /* glsl */ `
   }
 `;
 export const worldMaterial = (gloss = 0) => new ShaderMaterial({ vertexShader: WORLD_VERT, fragmentShader: WORLD_FRAG, vertexColors: true, uniforms: { ...U, uGloss: { value: gloss } } });
-/** The submarine's bubble: frosted, so you see that something is lit in there and not what. Milky, scoured in patches, a soft
- *  highlight instead of a mirror. Pops in with the rest of the art. */
+/** The submarine's bubble: frosted, so you see that something is lit in there and not what. Pops in with the rest of the art.
+ *  why: no noise pattern in here or on the hull. Tried, and it added 0.3 s to the first load on a phone. Age is modelled instead. */
 export const glassMaterial = () => new ShaderMaterial({
   uniforms: U, transparent: true,
-  vertexShader: /* glsl */ `varying vec3 vP, vN, vAt; varying float vF; ${COMMON}
+  vertexShader: /* glsl */ `varying vec3 vP, vN; varying float vF, vLow; ${COMMON}
     void main() {
       vF = flood((modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz); vec4 w = modelMatrix * vec4(position * vF * (1.0 + 0.32 * sin(vF * 3.14159)), 1.0);
-      vP = w.xyz; vN = mat3(modelMatrix) * normal; vAt = position; gl_Position = projectionMatrix * viewMatrix * w;
+      vP = w.xyz; vN = mat3(modelMatrix) * normal; vLow = smoothstep(0.25, -0.2, position.y); gl_Position = projectionMatrix * viewMatrix * w;
     }`,
-  fragmentShader: /* glsl */ `varying vec3 vP, vN, vAt; varying float vF; ${COMMON}${NOISE}
+  fragmentShader: /* glsl */ `varying vec3 vP, vN; varying float vF, vLow; ${COMMON}
     void main() {
       if (vF < 0.01) discard;
       vec3 N = normalize(vN), V = normalize(cameraPosition - vP);
-      float face = max(dot(N, V), 0.0), edge = pow(1.0 - face, 2.2), frost = 0.25 + 0.2 * lumps(vAt * 7.0) + 0.3 * lumps(vAt * 60.0), low = smoothstep(0.3, -0.15, vAt.y);
-      vec3 col = mix(vec3(0.05, 0.13, 0.30), vec3(0.20, 0.42, 0.62), smoothstep(-0.5, 1.0, N.y)) * (0.8 + 0.4 * frost);
-      col += vec3(0.42, 0.62, 0.78) * edge * 0.75;
-      float pane = smoothstep(0.52, 0.8, dot(N, normalize(uSun + V * 0.5 + vec3(-0.2, 0.3, 0.0))));   // the sky, blurred by the frost
-      col += vec3(0.42, 0.52, 0.58) * pane * (0.35 + 0.35 * frost);
-      col = mix(col, vec3(0.10, 0.15, 0.13), low * smoothstep(0.35, 0.75, lumps(vAt * 12.0)) * 0.45);   // weed creeping up from the rim
-      col *= mix(1.0, gloom(vP), 0.7);
-      float glow = pow(face, 5.0) * (0.85 + 0.15 * sin(uT * 1.7) * (0.5 + frost));
-      col = mix(col, vec3(1.0, 0.56, 0.17), glow * (0.22 + 0.4 * uLight));   // something is running in there
-      gl_FragColor = vec4(col, 0.80 + 0.12 * frost + 0.1 * edge);
+      float face = max(dot(N, V), 0.0), edge = (1.0 - face) * (1.0 - face);
+      vec3 col = mix(vec3(0.05, 0.13, 0.30), vec3(0.20, 0.42, 0.62), smoothstep(-0.5, 1.0, N.y)) + vec3(0.32, 0.47, 0.59) * edge;
+      col += vec3(0.22, 0.27, 0.30) * smoothstep(0.52, 0.8, dot(N, normalize(uSun + V * 0.5 + vec3(-0.2, 0.3, 0.0))));   // the sky, blurred by the frost
+      col = mix(col, vec3(0.10, 0.15, 0.13), vLow * 0.35) * mix(1.0, gloom(vP), 0.7);
+      col = mix(col, vec3(1.0, 0.56, 0.17), face * face * face * face * (0.22 + 0.36 * uLight) * (0.93 + 0.07 * sin(uT * 1.7)));   // something is running in there
+      gl_FragColor = vec4(col, 0.86 + 0.1 * edge);
       #include <colorspace_fragment>
     }`,
 });
-/** The same clay after a long working life: the submarine. */
-export const wornMaterial = () => { const m = worldMaterial(1); m.defines = { WORN: '' }; return m; };
 /** The same clay for many small swimmers at once. Each needs its own aSwim. */
 export const shoalMaterial = (kind: 'SHOAL' | 'JELLY') => { const m = worldMaterial(); m.defines = { [kind]: '' }; return m; };
 /** The same clay on a body that can bend. */

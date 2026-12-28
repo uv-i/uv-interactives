@@ -1,4 +1,5 @@
 /** Builds the block, island, reef, cabinet, sub and small life. Pure geometry. */
+import { RUST, ragged } from './submarine';
 import { Box3, BufferAttribute, BufferGeometry, Color, Matrix4, Vector3 } from 'three';
 import { city } from './city';
 import { shipwreck } from './shipwreck';
@@ -171,10 +172,10 @@ function* reef(k: Kit, rand: () => number) {
  *  cracked, rusted and half buried it, and it still runs: old technology worth bringing back. */
 const inCabinet = (k: Kit, fn: () => void, box: boolean) => k.prop([CABINET.x, ground(CABINET.x, CABINET.z) - 0.1, CABINET.z], fn, { tilt: [0.03, 0.14, -0.11], scale: CABINET.s, box: box ? undefined : false, star: true });
 function wreck(k: Kit) {
-  const RUST = 'a8603f', DEEP = '7d4540', r = rng(9), face = (side: number, y: number, z: number, w: number, h: number, c: string, rot = 0) => k.box([0.012, h, w], c, { at: [side * 0.301, y, z], rot: [rot, 0, 0], r: 0.005, ao: 0 });
-  for (const s of [-1, 1]) { face(s, 0.2, -0.16, 0.24, 0.3, RUST, 0.1); face(s, 0.1, 0.12, 0.3, 0.16, RUST, -0.06); face(s, 0.15, -0.12, 0.13, 0.15, DEEP, 0.2); face(s, 1.12, -0.2, 0.17, 0.14, RUST, 0.3); }
-  face(1, 0.62, -0.1, 0.22, 0.26, PAL.dark, 0.14); face(1, 0.74, -0.09, 0.27, 0.045, RUST, 0.22);   // a side panel rusted through
-  k.box([0.3, 0.17, 0.014], RUST, { at: [-0.09, 0.14, 0.341], rot: [0, 0, 0.06], r: 0.005 }).box([0.2, 0.13, 0.016], PAL.dark, { at: [0.12, 0.25, 0.341], rot: [0, 0, -0.12], r: 0.005 }).box([0.22, 0.13, 0.014], PAL.sub, { at: [0.2, 0.12, 0.375], rot: [0.22, 0, -0.5], r: 0.005 });   // the coin door hangs off
+  const RUSTY = 'a8603f', DEEP = '7d4540', r = rng(9), face = (side: number, y: number, z: number, w: number, h: number, c: string, rot = 0) => k.box([0.012, h, w], c, { at: [side * 0.301, y, z], rot: [rot, 0, 0], r: 0.005, ao: 0 });
+  for (const s of [-1, 1]) { face(s, 0.2, -0.16, 0.24, 0.3, RUSTY, 0.1); face(s, 0.1, 0.12, 0.3, 0.16, RUSTY, -0.06); face(s, 0.15, -0.12, 0.13, 0.15, DEEP, 0.2); face(s, 1.12, -0.2, 0.17, 0.14, RUSTY, 0.3); }
+  face(1, 0.62, -0.1, 0.22, 0.26, PAL.dark, 0.14); face(1, 0.74, -0.09, 0.27, 0.045, RUSTY, 0.22);   // a side panel rusted through
+  k.box([0.3, 0.17, 0.014], RUSTY, { at: [-0.09, 0.14, 0.341], rot: [0, 0, 0.06], r: 0.005 }).box([0.2, 0.13, 0.016], PAL.dark, { at: [0.12, 0.25, 0.341], rot: [0, 0, -0.12], r: 0.005 }).box([0.22, 0.13, 0.014], PAL.sub, { at: [0.2, 0.12, 0.375], rot: [0.22, 0, -0.5], r: 0.005 });   // the coin door hangs off
   // A crack across the lit screen and one through the sign.
   k.tube([[0.235, 1.03, 0.153], [0.13, 0.965, 0.166], [0.15, 0.9, 0.178], [0.05, 0.83, 0.191], [0.075, 0.76, 0.203]], [0.004, 0.006, 0.005, 0.006, 0.003], PAL.dark, 4, { ao: 0 }).tube([[0.13, 0.965, 0.166], [0.21, 0.92, 0.174], [0.238, 0.86, 0.185]], [0.005, 0.004, 0.002], PAL.dark, 4, { ao: 0 });
   k.tube([[-0.24, 1.29, 0.27], [-0.13, 1.24, 0.29], [-0.15, 1.2, 0.302], [-0.06, 1.155, 0.316]], [0.003, 0.006, 0.005, 0.003], PAL.dark, 4, { ao: 0 });
@@ -194,14 +195,24 @@ function cabinet(k: Kit) {
     }));
     k.box([0.5, 0.17, 0.02], PAL.lamp, { at: [0, 1.235, 0.275], rot: [-0.33, 0, 0], glow: 1, r: 0.008 });
     wreck(k);
+    // Repairs, like the submarine's: riveted plates that never quite match.
+    for (const [side, y, z, w, h, rot, c] of [[1, 0.44, 0.1, 0.26, 0.2, 0.08, 'e0a044'], [1, 1.02, -0.17, 0.2, 0.17, -0.12, 'd9913a'], [-1, 0.56, -0.08, 0.28, 0.24, -0.07, 'e6b45a'], [-1, 0.98, -0.06, 0.18, 0.13, 0.2, 'b9825a']] as [number, number, number, number, number, number, string][]) {
+      k.box([0.014, h, w], c, { at: [side * 0.303, y, z], rot: [rot, 0, 0], r: 0.005, ao: 0 });
+      for (const a of [-1, 1]) for (const b of [-1, 0, 1]) { const u = a * (h / 2 - 0.022), q = b * (w / 2 - 0.022); k.ball(0.0095, '43368f', { at: [side * 0.312, y + u * Math.cos(rot) - q * Math.sin(rot), z + u * Math.sin(rot) + q * Math.cos(rot)], seg: 6, ao: 0 }); }
+    }
+    // And where the paint has gone: ragged rust in a halo of dirty gold.
+    for (const [side, y, z, size, seed] of [[1, 0.84, 0.0, 0.055, 1], [1, 0.75, 0.05, 0.02, 4], [1, 1.25, 0.1, 0.038, 2.4], [1, 1.19, 0.05, 0.014, 6], [1, 0.3, 0.17, 0.035, 3], [-1, 0.79, -0.18, 0.06, 4.2], [-1, 0.72, -0.1, 0.022, 9], [-1, 0.88, -0.24, 0.016, 2], [-1, 0.38, 0.17, 0.045, 5], [-1, 0.47, 0.12, 0.016, 1], [-1, 1.22, 0.1, 0.035, 6], [0, 0.46, -0.16, 0.045, 7.5], [0, 0.4, 0.21, 0.025, 8]]) for (const [grow, lift, c] of RUST) {
+      const edge = Array.from({ length: 30 }, (_, j): [number, number] => { const q = (j / 30) * Math.PI * 2, w = size * grow * ragged(q, seed + grow); return [Math.cos(q) * w, Math.sin(q) * w * 1.25]; });
+      k.extrude(edge, 0.004, c, 0, side ? { at: [side * (0.299 + lift * 0.0025), y, z], rot: [0, side * Math.PI / 2, 0], ao: 0 } : { at: [z, y, 0.339 + lift * 0.0025], ao: 0 });
+    }
     k.cyl(0.014, 0.014, 0.14, PAL.dark, { at: [-0.15, 0.715, 0.3], rot: [0, 0, 0.35], seg: 6 }).ball(0.04, PAL.coral[1], { at: [-0.178, 0.785, 0.3], seg: 10 });
     k.cyl(0.03, 0.03, 0.03, PAL.coral[3], { at: [0.07, 0.68, 0.32], seg: 10 }).cyl(0.022, 0.022, 0.012, PAL.dark, { at: [0.16, 0.668, 0.32], seg: 10 });   // one button is just a hole
   }, true);
 }
-/** Dark glass over the screen and sign. Taken away when the last light goes in. */
+/** Dead, frosted glass over the screen and sign, as on the submarine. Taken away when the last light goes in. */
 export function buildOffGlass() {
   const k = new Kit();
-  inCabinet(k, () => { k.box([0.485, 0.305, 0.03], '1b1440', { at: [0, 0.885, 0.176], rot: [-0.18, 0, 0], r: 0.008 }).box([0.505, 0.175, 0.03], '6b5a4e', { at: [0, 1.236, 0.28], rot: [-0.33, 0, 0], r: 0.008 }); }, false);
+  inCabinet(k, () => { k.box([0.485, 0.305, 0.03], '3c5480', { at: [0, 0.885, 0.176], rot: [-0.18, 0, 0], r: 0.008 }).box([0.505, 0.175, 0.03], '6b5a4e', { at: [0, 1.236, 0.28], rot: [-0.33, 0, 0], r: 0.008 }); }, false);
   return k.build();
 }
 /** The lighthouse switched off: a dark lantern room and dark windows. Taken away when the game is shipped. */
