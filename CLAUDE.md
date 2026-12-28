@@ -1459,3 +1459,13 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Contact form stops sending when EmailJS loses its email account: reconnect it under Email Services (happened 2026-12-28).
 - **Credits rule (owner, 2026-12-28):** games made at a studio are team work. Name the studio (`credits` in `games.ts`), say only what Bhuvanesh's part was,
   never "solo" and never as UV Interactives games. This replaces every older "never imply authorship" note about Guess In 10 above.
+
+## Session — MergeVerse arcade, test page (2026-12-28, branch `unfinished-game`)
+- **`/arcade`** = a 60-second web cut of the owner's Unity game MergeVerse (`D:\uvi\Unity\MergeVerse`). `noindex`, linked from nowhere until the owner
+  approves the feel; then it opens from the dive's arcade machine. No physics library, no new dependency.
+- **`src/arcade/sim.ts`** = rules and circle physics; numbers come from `Wildlife.asset` and `BoardController.cs`. Check: `node src/arcade/sim.check.mjs`
+  (also simulates careless to expert players). Drops grow with the biggest animal (`shift`), or nobody passes a Bear in 60 seconds.
+- GOTCHA: apply warm-start impulses only after ALL contacts are measured, or resting animals read as landing and bounce for ever.
+- Art `public/arcade/*.webp` is made from the Unity sprites (`b` = second expression). The rhino is a web re-render with its eyes clear of the horn;
+  the Unity project still has the old one.
+- A page in a hidden Browser pane runs its clock slowly: show the pane before judging the game's speed.

@@ -3,8 +3,8 @@
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 
-/** The dive is the home page: full screen, with its own menu and none of the site's shell. */
-export const isBare = (path: string) => path === '/';
+/** The dive (home) and the arcade: full screen, with their own controls and none of the site's shell. */
+export const isBare = (path: string) => path === '/' || path === '/arcade';
 
 export function SiteOnly({ children }: { children: ReactNode }) {
   return isBare(usePathname()) ? null : <>{children}</>;
