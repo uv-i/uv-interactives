@@ -39,7 +39,7 @@ export function createSound() {
     // Distance: two echoes, for the whale and the sonar.
     echo = gain(0.5, master);
     for (const [t, fb] of [[0.41, 0.42], [0.67, 0.36]]) { const dl = c.createDelay(1); dl.delayTime.value = t; const g = gain(fb, dl); echo.connect(dl); dl.connect(g); dl.connect(master); }
-    music = createMusic(c, master, echo, noise);
+    music = createMusic(c, gain(1.75, master), echo, noise);
   }
   function tone(freq: number, dur: number, gain: number, type: OscillatorType = 'sine', slide = 1, delay = 0, far = false) {
     if (!ctx || level < 0.05) return;
@@ -85,13 +85,13 @@ export function createSound() {
     /** band: the instruments found so far, in the order of the lights. alone: 0..1, how lonely the dark is: the sea closes in and the engine shrinks. place: 'sub' under water, 'surface' at the pink ending, 'off' on the poster. */
     update(layer: number, speed: number, time: number, place: 'sub' | 'surface' | 'off', alone = 0, band: boolean[] = []) {
       if (!ctx) return;
-      const now = ctx.currentTime, dive = place === 'sub';
+      const now = ctx.currentTime, dive = place === 'sub', under = band.some(Boolean) ? 0.68 : 1;   // sea and engine step back while music plays, or it drowns (measured: 5 dB under them)
       level = muted || document.hidden ? 0 : layer;
       master.gain.setTargetAtTime(level * 0.49, now, 0.12);
       // Under water the sea is a muffled rumble; at the surface it opens up into surf.
-      seaTone.frequency.setTargetAtTime(dive ? 420 - 170 * alone : 1500, now, 0.8); sea.gain.setTargetAtTime(dive ? 0.5 + 0.25 * alone : 0.42, now, 0.8);
+      seaTone.frequency.setTargetAtTime(dive ? 420 - 170 * alone : 1500, now, 0.8); sea.gain.setTargetAtTime((dive ? 0.5 + 0.25 * alone : 0.42) * under, now, 0.8);
       engine.forEach((o, i) => o.frequency.setTargetAtTime((74 + speed * 34) * RATIO[i], now, 0.12)); chop.frequency.setTargetAtTime(8 + speed * 9, now, 0.12);
-      humGain.gain.setTargetAtTime(dive ? (0.2 + Math.min(speed, 2) * 0.13) * (1 - 0.45 * alone) : 0, now, 0.18);
+      humGain.gain.setTargetAtTime(dive ? (0.2 + Math.min(speed, 2) * 0.13) * (1 - 0.45 * alone) * under : 0, now, 0.18);
       music?.update(level > 0.5 && place !== 'off', band, place === 'surface');
       if (level < 0.5) { nextWhale = nextGull = nextBell = -1; return; }
       if (dive) {
