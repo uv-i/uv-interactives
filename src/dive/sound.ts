@@ -66,7 +66,7 @@ export function createSound() {
   /** An anklet, somewhere in the old streets: small bells, a step at a time, far off. */
   function anklet() {
     const steps = 4 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < steps; i++) for (let j = 0; j < 3; j++) tone(2300 + Math.random() * 1500, 0.22 + Math.random() * 0.15, 0.022 * (1 - i / (steps + 2)), 'sine', 1, i * 0.42 + j * 0.03 + Math.random() * 0.02, true);
+    for (let i = 0; i < steps; i++) for (let j = 0; j < 3; j++) tone(2300 + Math.random() * 1500, 0.22 + Math.random() * 0.15, 0.042 * (1 - i / (steps + 2)), 'sine', 1, i * 0.42 + j * 0.03 + Math.random() * 0.02, true);
   }
   function gull() {
     const n = 2 + Math.floor(Math.random() * 4), k = 0.88 + Math.random() * 0.3, pan = Math.random() * 1.6 - 0.8, v = 0.34 + Math.random() * 0.2;
