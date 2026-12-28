@@ -1407,6 +1407,11 @@ for BODY text rejected (readability/credibility) → hand accents only.
   details on it with `onWhale()`. The fluke is ONE blade tip to tip. No blue-whale or orca traits.
 - **Hammerhead** circles the arcade machine on the sea floor (`GUARD` in sim.ts is its round; `reef()` keeps growth low along it).
   It must stay below the machine's screen. `blade()` in giants.ts makes any flat tip-to-tip part (fluke, hammer head).
+- **Drowned city (`city.ts`, layout in `RUINS` / `WELLS` / `KOLAM_AT` in sim.ts):** inspired by Poompuhar, NEVER named or explained on
+  screen (owner's rule: if a detail needs explaining, cut it; no gods, shrines or temple towers). It wakes with the layers through a part's
+  glow number: 2 oil lamp (`uCity`, Light), 2.5 market and 3+t kolam stretch (`uShip`, shipped). Wells burst bubbles and fish once Juice is
+  on; an anklet chimes far off in `sound.ts`. The six standing stones are BLANK until the owner's handwritten Tamil words arrive.
+- **Gold means "you can use this"**: sub, lights, machine only. Roofs and lighthouse bands are red (`PAL.red`, `PAL.tiles`).
 - **`uCalm`** (shaders.ts) cools and dims reef and rock on the poster only. `Kit.prop({ star: true })` (mode 2) opts a prop out.
 - **`giants.ts` + `whale.ts`:** humpback and great white. The whale picks breach / blow / look at random with uneven cruising between; add a
   move by adding marks to `MOVES`. Shapes face +x: a fin on the +z side needs a NEGATIVE yaw to sweep back (first version was reversed).

@@ -1,9 +1,10 @@
 /** Builds the block, island, reef, cabinet, sub and small life. Pure geometry. */
 import { Color, Matrix4, Vector3 } from 'three';
+import { city } from './city';
 import { fossils } from './fossils';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
-import { BOTTOM, CABINET, GUARD, HALF, HOUSE, LIGHTHOUSE, PATH, PLANE_Z, toPath, ground, rng } from './sim';
+import { BOTTOM, CABINET, GUARD, HALF, HOUSE, KOLAM_AT, LIGHTHOUSE, PATH, PLANE_Z, RUINS, WELLS, toPath, ground, rng } from './sim';
 
 const c1 = new Color(), c2 = new Color(), c3 = new Color();
 
@@ -47,28 +48,48 @@ function terrain(k: Kit) {
 
 /** The lighthouse lamp, where its beam starts. */
 const LH = 0.95;
-export const LAMP: P3 = [LIGHTHOUSE.x, ground(LIGHTHOUSE.x, LIGHTHOUSE.z) + 2.3 * LH, LIGHTHOUSE.z];
+const LEAN = 0.045, LH_BASE: P3 = [LIGHTHOUSE.x, ground(LIGHTHOUSE.x, LIGHTHOUSE.z) + 0.06 * LH, LIGHTHOUSE.z];
+export const LAMP: P3 = [LH_BASE[0] - Math.sin(LEAN) * 2.24 * LH, LH_BASE[1] + Math.cos(LEAN) * 2.24 * LH, LH_BASE[2]];
 
 const WINDOWS = [[0.95, 0.35], [1.55, 0.9]];
 
+/** A small home that nobody built with a ruler: a sagging roof of clay tiles, wooden posts and a raised porch to sit on. */
+function house(k: Kit, at: P3) {
+  const r = rng(12), W = 0.5, ridge = [1.0, -0.1], sag = (x: number) => 0.075 * (1 - (x / W) ** 2) + 0.03 * x;
+  k.prop(at, () => {
+    k.box([0.98, 0.3, 0.98], PAL.rock, { at: [0, -0.13, 0], r: 0.03 }).box([0.9, 0.09, 0.26], PAL.wall, { at: [0, 0.045, 0.33], r: 0.025 });   // stone base, then the porch
+    k.box([0.24, 0.06, 0.1], PAL.rock, { at: [0, 0.03, 0.49], r: 0.015 });
+    k.extrude([[-0.29, 0], [0.31, 0], [0.33, 0.66], [0.01, 0.9], [-0.34, 0.6]], 0.8, PAL.wall, 0.015, { at: [0, 0, -0.1], rot: [0, Math.PI / 2, 0] });
+    k.box([0.19, 0.36, 0.04], PAL.wood, { at: [0.02, 0.26, 0.225], rot: [0, 0, 0.05], r: 0.012 });
+    for (const [x, tip] of [[-0.25, -0.07], [0.28, 0.09]]) k.box([0.17, 0.17, 0.03], PAL.wood, { at: [x, 0.31, 0.223], rot: [0, 0, tip], r: 0.01 }).box([0.12, 0.12, 0.03], PAL.lamp, { at: [x, 0.31, 0.232], rot: [0, 0, tip], glow: 1, r: 0.008 });
+    k.box([0.03, 0.15, 0.15], PAL.lamp, { at: [0.415, 0.3, -0.08], rot: [0.08, 0, 0], glow: 1, r: 0.008 });
+    for (const [x, tip] of [[-0.39, 0.05], [-0.14, -0.04], [0.17, 0.05], [0.4, -0.06]]) k.cyl(0.028, 0.022, 0.56, PAL.wood, { at: [x, 0.35, 0.42], rot: [0, 0, tip], seg: 8 });
+    // The roof: rounded tiles in rows, no two quite alike. The front slope runs down over the porch.
+    for (const [z1, y1, rows] of [[0.54, 0.63, 6], [-0.56, 0.56, 5]]) {
+      const dz = z1 - ridge[1], dy = y1 - ridge[0], len = Math.hypot(dz, dy), lean = Math.atan2(dz, dy);
+      k.box([2 * W, 0.03, len], PAL.tiles[3], { at: [0, (ridge[0] + y1) / 2 - 0.075, (ridge[1] + z1) / 2], rot: [lean - Math.PI / 2, 0, 0], r: 0.008 });
+      for (let j = 0; j < rows; j++) for (let i = 0; i < 9; i++) {
+        const x = (i - 4) * 0.122 + (r() - 0.5) * 0.02, u = (j + 0.5) / rows;
+        k.cyl(0.068, 0.056, (len / rows) * 1.2, PAL.tiles[Math.floor(r() * 5)], { at: [x, ridge[0] + dy * u - sag(x) * (1 - 0.4 * u) + 0.012 * ((rows - j) % 2) - 0.02, ridge[1] + dz * u], rot: [lean + Math.PI, 0, (r() - 0.5) * 0.12], scale: [1, 1, 0.62], seg: 7, ao: 0 });
+      }
+    }
+    for (let i = 0; i < 6; i++) { const x = (i - 2.5) * 0.185; k.cyl(0.062, 0.055, 0.2, PAL.tiles[i % 5], { at: [x, ridge[0] - sag(x) + 0.015, ridge[1]], rot: [0, 0, Math.PI / 2 + 0.03 - 0.3 * x], seg: 8, ao: 0 }); }
+  }, { yaw: 0.5, scale: 0.64 });
+}
+
 function island(k: Kit) {
   const at = (x: number, z: number, dy = 0): P3 => [x, ground(x, z) + dy, z];
-  k.prop([LAMP[0], LAMP[1] - 2.24 * LH, LAMP[2]], () => {
-    k.cyl(0.52, 0.46, 0.34, PAL.rock, { at: [0, -0.1, 0], seg: 18 });   // stone footing, sunk into the ground
-    for (let i = 0; i < 5; i++) { const r = 0.4 - 0.035 * i; k.cyl(r, r - 0.035, 0.4, i % 2 ? PAL.roof : PAL.wall, { at: [0, 0.2 + 0.4 * i, 0], seg: 28 }); }
+  k.prop(LH_BASE, () => {
+    k.cyl(0.52, 0.46, 0.34, PAL.rock, { at: [0, -0.1, 0], rot: [0, 0, -LEAN], seg: 18 });   // stone footing, sunk into the ground
+    // Hand-stacked: each band sits a touch off the one below.
+    for (let i = 0; i < 5; i++) { const r = 0.4 - 0.035 * i, o = i ? 0.012 : 0; k.cyl(r, r - 0.035, 0.4, i % 2 ? PAL.red : PAL.wall, { at: [o * Math.sin(i * 2.3), 0.2 + 0.4 * i, o * Math.cos(i * 1.7)], rot: [0, 0, o * 2 * Math.cos(i * 2.9)], seg: 28 }); }
     k.box([0.17, 0.34, 0.05], PAL.wood, { at: [0.2, 0.23, 0.34], rot: [-0.08, 0.53, 0], r: 0.015 });
     for (const [y, a] of WINDOWS) k.box([0.1, 0.16, 0.04], PAL.lamp, { at: [Math.sin(a) * (0.398 - 0.087 * y), y, Math.cos(a) * (0.398 - 0.087 * y)], rot: [0, a, 0], glow: 1, r: 0.012 });
     k.cyl(0.36, 0.36, 0.08, PAL.dark, { at: [0, 2.04, 0], seg: 28 }).cyl(0.17, 0.17, 0.32, PAL.lamp, { at: [0, 2.24, 0], glow: 1 });
     for (let i = 0; i < 6; i++) k.cyl(0.018, 0.018, 0.34, PAL.dark, { at: [0.2 * Math.cos(i * 1.047), 2.24, 0.2 * Math.sin(i * 1.047)], seg: 5 });
-    k.cyl(0.33, 0.04, 0.26, PAL.roof, { at: [0, 2.53, 0], seg: 28 }).ball(0.05, PAL.lamp, { at: [0, 2.7, 0], glow: 1, seg: 8 });
-  }, { scale: LH });
-  k.prop(at(HOUSE.x, HOUSE.z, 0.01), () => {
-    k.box([0.86, 0.3, 0.94], PAL.rock, { at: [0, -0.13, 0], r: 0.03 });   // stone base
-    k.extrude([[-0.36, 0], [0.36, 0], [0.36, 0.5], [0, 0.92], [-0.36, 0.5]], 0.8, PAL.wall, 0.015);
-    for (const s of [-1, 1]) k.box([0.64, 0.075, 1.06], PAL.roof, { at: [s * 0.235, 0.72, 0], rot: [0, 0, -s * 0.86], r: 0.025 });
-    k.box([0.2, 0.34, 0.04], PAL.wood, { at: [0, 0.17, 0.43], r: 0.012 }).cyl(0.085, 0.085, 0.03, PAL.lamp, { at: [0, 0.56, 0.43], rot: [Math.PI / 2, 0, 0], glow: 1 });
-    k.box([0.03, 0.18, 0.2], PAL.lamp, { at: [0.38, 0.27, 0.05], glow: 1, r: 0.01 }).box([0.13, 0.36, 0.13], PAL.wall, { at: [0.2, 0.95, -0.18], r: 0.015 });
-  }, { yaw: 0.5, scale: 0.58 });
+    k.cyl(0.33, 0.04, 0.28, PAL.tiles[1], { at: [0.012, 2.54, 0], rot: [0, 0, -0.06], seg: 28 }).ball(0.05, PAL.lamp, { at: [0.02, 2.7, 0], glow: 1, seg: 8 });
+  }, { scale: LH, tilt: [0, 0, LEAN] });
+  house(k, at(HOUSE.x, HOUSE.z, 0.01));
   // A few round toy trees. A forest of small ones made the mountain look big, which is the lighthouse's job.
   const r = rng(23), put: number[][] = [[HOUSE.x, HOUSE.z, 0.42], [LIGHTHOUSE.x, LIGHTHOUSE.z, 0.62], [HOUSE.x + 0.3, HOUSE.z + 0.55, 0.38], [-1.0, -1.0, 0.24]];   // kept clear: both buildings, the front door, the jetty
   for (let t = 0, made = 0; t < 900 && made < 11; t++) {
@@ -79,10 +100,10 @@ function island(k: Kit) {
     k.prop([x, y - 0.03, z], () => {
       k.cyl(0.045, 0.045, 0.34, PAL.wood, { at: [0, 0.08, 0], seg: 7 });
       for (let i = 0; i < 3; i++) k.cone(0.3 - 0.075 * i, 0.38, green, { at: [0, 0.34 + 0.24 * i, 0], rot: [0, i, 0] });
-    }, { scale: s });
+    }, { scale: s, tilt: [(r() - 0.5) * 0.16, 0, (r() - 0.5) * 0.16] });
   }
   k.prop([-0.95, 0.02, -0.82], () => {
-    for (let i = 0; i < 12; i++) k.box([0.4, 0.05, 0.145], PAL.wood, { at: [0, 0.26, -0.66 + 0.17 * i], rot: [0, 0.02 * ((i % 3) - 1), 0], r: 0.012 });
+    for (let i = 0; i < 12; i++) k.box([0.4, 0.05, 0.145], PAL.wood, { at: [0.012 * Math.sin(i * 5), 0.26 + 0.008 * Math.sin(i * 3.1), -0.66 + 0.17 * i], rot: [0, 0.07 * Math.sin(i * 2.7), 0.03 * Math.sin(i * 4.3)], r: 0.012 });
     for (const s of [-1, 1]) for (const i of [1, 4, 8, 11]) k.cyl(0.032, 0.032, 0.8, PAL.wood, { at: [s * 0.19, 0.02, -0.66 + 0.17 * i], seg: 8 });
     k.cyl(0.022, 0.022, 0.5, PAL.wood, { at: [0.19, 0.53, 1.21], seg: 8 }).ball([0.05, 0.06, 0.05], PAL.lamp, { at: [0.19, 0.81, 1.21], glow: 1, seg: 10 });
   }, { scale: 0.62 });
@@ -114,7 +135,8 @@ const spot = (p: P3): [number, number] => [p[0], p[2]];
 
 function reef(k: Kit, rand: () => number) {
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)], range = (a: number, b: number) => a + rand() * (b - a);
-  const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.55], [CABINET.x, CABINET.z + 0.6, 0.45]];
+  const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.55], [CABINET.x, CABINET.z + 0.6, 0.45], [...KOLAM_AT, 0.62], ...WELLS.map(([x, z]): [number, number, number] => [x, z, 0.24]),
+    ...RUINS.map(([kind, x, z, , s]): [number, number, number] => [x, z, s * (kind === 'jars' || kind === 'stone' ? 0.26 : 0.46)])];
   const branch = (color: string) => {
     const go = (p: Vector3, d: Vector3, r: number, len: number, depth: number) => {
       const pts: P3[] = [[p.x, p.y, p.z]], rad = [r];
@@ -141,7 +163,7 @@ function reef(k: Kit, rand: () => number) {
       k.tube(pts, rad, PAL.kelp, 5, { sway: 0.2, ao: 0.5 });
     }
   };
-  for (let t = 0, made = 0; t < 4000 && made < 150; t++) {
+  for (let t = 0, made = 0; t < 4000 && made < 100; t++) {
     const x = range(-HALF + 0.36, HALF - 0.36), z = range(-HALF + 0.36, HALF - 0.36), y = ground(x, z);
     const slope = Math.hypot(ground(x + 0.08, z) - ground(x - 0.08, z), ground(x, z + 0.08) - ground(x, z - 0.08)) / 0.16;
     if (y > -0.7 || slope > 0.75) continue;
@@ -185,10 +207,10 @@ export function buildOffGlass() {
 /** The lighthouse switched off: a dark lantern room and dark windows. Taken away when the game is shipped. */
 export function buildOffLamp() {
   const k = new Kit(), off = '3a3170';
-  k.prop([LAMP[0], LAMP[1] - 2.24 * LH, LAMP[2]], () => {
-    k.cyl(0.182, 0.182, 0.33, off, { at: [0, 2.24, 0] }).ball(0.056, off, { at: [0, 2.7, 0], seg: 8 });
+  k.prop(LH_BASE, () => {
+    k.cyl(0.182, 0.182, 0.33, off, { at: [0, 2.24, 0] }).ball(0.056, off, { at: [0.02, 2.7, 0], seg: 8 });
     for (const [y, a] of WINDOWS) k.box([0.106, 0.166, 0.05], off, { at: [Math.sin(a) * (0.398 - 0.087 * y), y, Math.cos(a) * (0.398 - 0.087 * y)], rot: [0, a, 0], r: 0.012 });
-  }, { scale: LH, box: false });
+  }, { scale: LH, tilt: [0, 0, LEAN], box: false });
   return k.build();
 }
 /** Middle of the screen, where the last light lands. */
@@ -196,7 +218,7 @@ export const SCREEN: P3 = [CABINET.x - 0.05, ground(CABINET.x, CABINET.z) - 0.07
 
 export function buildWorld(seed: number) {
   const k = new Kit();
-  terrain(k); footpath(k); island(k); cabinet(k); fossils(k); reef(k, rng(seed));
+  terrain(k); footpath(k); island(k); cabinet(k); fossils(k); city(k); reef(k, rng(seed));
   return k.build();
 }
 
@@ -225,7 +247,7 @@ export function buildBoat() {
   k.prop([0, 0, 0], () => {
     k.extrude(plan(0.84), 0.1, PAL.cream, 0.02, { at: [0, -0.02, 0], rot: up }).extrude(plan(1), 0.07, 'ffffff', 0.015, { at: [0, 0.07, 0], rot: up });
     k.extrude(plan(0.78), 0.02, PAL.wood, 0, { at: [0, 0.115, 0], rot: up });
-    for (const x of [-0.14, 0.06]) k.box([0.06, 0.03, 0.22], PAL.lamp, { at: [x, 0.135, 0], r: 0.008 });
+    for (const x of [-0.14, 0.06]) k.box([0.06, 0.03, 0.22], PAL.cream, { at: [x, 0.135, 0], r: 0.008 });
     k.cyl(0.013, 0.013, 0.42, PAL.dark, { at: [0.2, 0.3, 0], seg: 6 }).box([0.13, 0.08, 0.012], 'ffffff', { at: [0.135, 0.46, 0], r: 0.004 });
   });
   return k.build();
@@ -236,7 +258,7 @@ export function buildGull() {
   const body = new Kit(), wing = new Kit();
   body.prop([0, 0, 0], () => {
     body.ball([0.13, 0.045, 0.045], 'ffffff', { seg: 10, ao: 0.1 }).ball(0.04, 'ffffff', { at: [0.12, 0.025, 0], seg: 8, ao: 0 });
-    body.cone(0.014, 0.05, PAL.roof, { at: [0.175, 0.02, 0], rot: [0, 0, -Math.PI / 2], seg: 5 }).box([0.08, 0.012, 0.07], 'ffffff', { at: [-0.14, 0.005, 0], r: 0.004 });
+    body.cone(0.014, 0.05, PAL.coral[1], { at: [0.175, 0.02, 0], rot: [0, 0, -Math.PI / 2], seg: 5 }).box([0.08, 0.012, 0.07], 'ffffff', { at: [-0.14, 0.005, 0], r: 0.004 });
   }, { box: false });
   wing.prop([0, 0, 0], () => {
     wing.ball([0.055, 0.01, 0.13], 'ffffff', { at: [0, 0, 0.12], seg: 10, ao: 0 }).ball([0.035, 0.008, 0.07], PAL.dark, { at: [-0.012, 0, 0.27], seg: 8, ao: 0 });

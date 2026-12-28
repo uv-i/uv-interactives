@@ -9,7 +9,7 @@
 export function createSound() {
   let ctx: AudioContext | null = null, master: GainNode, sea: GainNode, seaTone: BiquadFilterNode, echo: GainNode, humGain: GainNode, chop: OscillatorNode;
   const engine: OscillatorNode[] = [], RATIO = [1, 2.01, 3];
-  let level = 0, muted = false, nextPing = 0, nextWhale = -1, nextGull = 0, noise: AudioBuffer | null = null;
+  let level = 0, muted = false, nextPing = 0, nextWhale = -1, nextGull = 0, nextBell = -1, noise: AudioBuffer | null = null;
 
   /** Must be called from a click or key press, or browsers refuse to play. */
   function unlock() {
@@ -63,6 +63,11 @@ export function createSound() {
     voice([250 * k, 430 * k, 330 * k], 1.9, 0.3, 0, 'triangle', 1100, 5, pan, true);
     voice([360 * k, 300 * k, 560 * k, 410 * k], 2.3, 0.26, 2.2, 'triangle', 1100, 6, pan, true);
   }
+  /** An anklet, somewhere in the old streets: small bells, a step at a time, far off. */
+  function anklet() {
+    const steps = 4 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < steps; i++) for (let j = 0; j < 3; j++) tone(2300 + Math.random() * 1500, 0.22 + Math.random() * 0.15, 0.022 * (1 - i / (steps + 2)), 'sine', 1, i * 0.42 + j * 0.03 + Math.random() * 0.02, true);
+  }
   function gull() {
     const n = 2 + Math.floor(Math.random() * 4), k = 0.88 + Math.random() * 0.3, pan = Math.random() * 1.6 - 0.8, v = 0.34 + Math.random() * 0.2;
     for (let i = 0; i < n; i++) voice([1050 * k, 1750 * k, 1500 * k, 980 * k], 0.3 + (i ? 0 : 0.16), v * (1 - i * 0.12), i * 0.36 + (i ? 0.16 : 0), 'sawtooth', 2100 * k, 28, pan, false);
@@ -79,11 +84,12 @@ export function createSound() {
       seaTone.frequency.setTargetAtTime(dive ? 420 : 1500, now, 0.8); sea.gain.setTargetAtTime(dive ? 0.5 : 0.42, now, 0.8);
       engine.forEach((o, i) => o.frequency.setTargetAtTime((74 + speed * 34) * RATIO[i], now, 0.12)); chop.frequency.setTargetAtTime(8 + speed * 9, now, 0.12);
       humGain.gain.setTargetAtTime(dive ? 0.2 + Math.min(speed, 2) * 0.13 : 0, now, 0.18);
-      if (level < 0.5) { nextWhale = nextGull = -1; return; }
+      if (level < 0.5) { nextWhale = nextGull = nextBell = -1; return; }
       if (dive) {
         if (time > nextPing) { nextPing = time + 8; tone(880, 1.3, 0.09, 'sine', 0.985, 0, true); }
         // The first call comes soon after the pickup: most dives are over half a minute later.
         if (nextWhale < 0) nextWhale = time + 1.6; else if (time > nextWhale) { nextWhale = time + 12 + Math.random() * 7; whale(); }
+        if (nextBell < 0) nextBell = time + 5; else if (time > nextBell) { nextBell = time + 11 + Math.random() * 8; anklet(); }
       } else if (place === 'surface') { if (nextGull < 0) nextGull = time + 2.4; else if (time > nextGull) { nextGull = time + 3 + Math.random() * 5; gull(); } }
     },
     /** Pickups climb a scale, so progress is audible. The Sound pickup (3) has to be heard itself. */
@@ -101,7 +107,7 @@ export function createSound() {
     finish() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 1.6, 0.1, 'sine', 1, i * 0.12)); },
     setMuted(m: boolean) { muted = m; },
     /** For tests: listen to what is really being played. */
-    tap: () => (ctx ? { ctx, master } : null), whale, gull,
+    tap: () => (ctx ? { ctx, master } : null), whale, gull, anklet,
     dispose() { void ctx?.close(); ctx = null; },
   };
 }

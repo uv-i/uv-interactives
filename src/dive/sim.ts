@@ -40,6 +40,20 @@ export const CABINET = { x: 1.72, z: 1.3, s: 0.95 };
 /** The hammerhead's round, guarding the machine. The reef stays low along it. */
 export const GUARD = { x: CABINET.x - 0.2, z: CABINET.z - 0.17, rx: 0.98, rz: 0.8, up: 0.46 };
 
+/** The drowned port: what, x, z, turned, size. The clearest group is the market behind the machine. */
+export const RUINS: [string, number, number, number, number][] = [
+  ['corner', -1.95, 0.12, 0.15, 0.72], ['jars', -1.3, 0.12, 0.4, 0.8],                                   // upper ledge
+  ['hall', -2.05, 1.0, 0.1, 0.95], ['front', -0.62, 0.42, 0.3, 0.8], ['corner', 0.5, -0.55, 0.45, 0.85], ['jars', -1.2, 0.95, 1, 0.9],   // middle ledge
+  ['stall', 1.02, 0.06, 0.12, 0.95], ['stall', 1.68, -0.05, 0, 1], ['stall', 2.35, 0.05, -0.12, 0.95],   // the night market, on the floor behind the machine
+  ['front', -0.05, 1.12, 0.12, 0.95], ['jars', 2.55, 1.9, 0.3, 1], ['jars', 0.02, 1.68, 2, 0.95], ['boat', -2.1, 1.98, 0.35, 0.95],   // the floor
+  // One stone near each light, in LAYERS order and then the machine.
+  ['stone', -0.75, -0.42, 0.1, 0.8], ['stone', 0.2, -1.2, 0.3, 0.8], ['stone', -1.6, 0.72, -0.15, 0.8], ['stone', 1.15, -0.85, 0.2, 0.85], ['stone', -1.05, 1.72, 0.2, 0.85], ['stone', 0.42, 1.3, -0.1, 0.85],
+];
+/** Clay wells. Once Juice is on, bubbles and fish burst out as you pass. */
+export const WELLS: [number, number][] = [[-0.5, 1.72], [-1.62, 1.18], [2.5, 1.35]];
+/** The tipped court with the kolam. */
+export const KOLAM_AT: [number, number] = [0.62, 2.53];
+
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const smooth = (a: number, b: number, x: number) => {

@@ -39,6 +39,12 @@ for (const [i, [x, y, z]] of S.PATH.entries()) {
   if (i) { const [a, b, c] = S.PATH[i - 1]; assert(Math.abs(y - b) / Math.hypot(x - a, z - c) < 0.65, `path too steep at ${x}, ${z}`); }
 }
 for (const [x, z, r] of [[S.HOUSE.x, S.HOUSE.z, 0.32], [S.LIGHTHOUSE.x, S.LIGHTHOUSE.z, 0.5], [-0.95, -1.1, 0.1]]) assert(S.toPath(x, z).d < r);
+// The drowned city: inside the block, under water, no taller than the sub's lane allows, clear of the hammerhead's round.
+for (const [kind, x, z, , r] of [...S.RUINS, ...S.WELLS.map(([x, z]) => ['well', x, z, 0, 0.5]), ['court', ...S.KOLAM_AT, 0, 1]]) {
+  const half = r * ({ jars: 0.2, stone: 0.18, well: 0.34, stall: 0.3 }[kind] ?? 0.5);
+  assert(Math.abs(x) + half < S.HALF + 0.05 && Math.abs(z) + half * 0.4 < S.HALF && S.ground(x, z) < -1, `${kind} at ${x}, ${z} is out of place`);
+  if (['front', 'stall', 'hall', 'corner'].includes(kind)) for (let a = 0; a < 6.3; a += 0.1) assert(Math.hypot(S.GUARD.x + S.GUARD.rx * Math.cos(a) - x, (S.GUARD.z + S.GUARD.rz * Math.sin(a) - z) * 1.6) > half * 0.7, `the hammerhead swims into the ${kind} at ${x}, ${z}`);
+}
 // The whale: ten minutes of it stays in its water, never teleports, never does the same move twice running.
 {
   const { createWhale } = await import('./whale.ts'), w = createWhale(S.rng(7)), dt = 1 / 30; let p = w.at(0), top = -9;

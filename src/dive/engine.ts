@@ -15,6 +15,7 @@ import { PAL } from './palette';
 import { EYE, LAMP_AT, SCREW_AT, SHOULDER, WRIST, buildArm, buildDrill, buildJaw, buildSub } from './submarine';
 import { buildHammerhead, buildShark, buildWhale } from './giants';
 import { createWhale } from './whale';
+import { HALOS } from './city';
 import { LAMP, SCREEN, buildBoat, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
 
 export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
@@ -35,7 +36,7 @@ const SUNSET = new Vector3(-4.0, 0.95, -2.1), NOON = new Vector3(-0.5, 1.15, 0.7
 const CLOUDS = [[-0.9, 3.1, -2.9, 0.95, 4.4], [0.7, 2.5, -1.6, 1.05, 3.2], [-0.4, 3.75, -3.3, 0.7, 4.2], [-3.3, 2.75, 0.9, 0.6, 3.0]];
 const { lerp, smooth, clamp } = S;
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
-const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NX = 7 + NG;     // bubbles, plankton, sparks, pearls + gold trail + halo
+const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NL = 18, NX = 7 + NG + NL;     // bubbles, plankton, sparks, pearls + city lamps + gold trail + halo
 
 export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'; seed: number }) {
   const { canvas } = els, stage = canvas.parentElement!, set = useDive.setState, get = useDive.getState;
@@ -110,13 +111,14 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   const inst = (g: BufferGeometry, n: number) => { const m = new InstancedMesh(keep(g), world, n); m.frustumCulled = false; scene.add(m); keep(m); return m; };
   const M = new Matrix4(), gullM = new Matrix4(), wingM = new Matrix4(), gullE = new Euler();
   const FISH = 40;
-  const crateMesh = inst(buildCrate(), S.CRATES.length), fishMesh = inst(buildFish(), FISH), jellyMesh = inst(buildJelly(), 6);
+  const crateMesh = inst(buildCrate(), S.CRATES.length), fishMesh = inst(buildFish(), FISH + 7), jellyMesh = inst(buildJelly(), 6);
   const fish = Array.from({ length: FISH }, (_, i) => ({ school: i < 26 ? 0 : 1, a: rand() * 6.3, r: 0.25 + rand() * 0.6, h: (rand() - 0.5) * 0.7, z: rand() * 0.8, s: 0.32 + rand() * 0.2, sp: 0.8 + rand() * 0.4 }));
   fish.forEach((f, i) => fishMesh.setColorAt(i, new Color('#' + (f.school ? PAL.coral[1] : PAL.cream))));
+  for (let i = 0; i < 7; i++) fishMesh.setColorAt(FISH + i, new Color('#' + PAL.coral[i % 2 ? 3 : 0]));   // the shoal that lives in the wells
   const jellies = Array.from({ length: 6 }, (_, i) => ({ x: -2.3 + i * 0.62 + rand() * 0.3, y: -2.9 - rand() * 1.4, z: 0.9 + rand() * 1.0, s: 0.34 + rand() * 0.34, p: rand() * 6 }));
 
   const cloudMesh = inst(buildCloud(), CLOUDS.length), boatMesh = inst(buildBoat(), 3), gull = buildGull(), gullMesh = inst(gull.body, 8), wingMesh = inst(gull.wing, 16);
-  const BOATS: [number, number, number, string][] = [[-0.66, -0.36, -1.5, PAL.roof], [-1.24, -0.2, -1.72, PAL.coral[0]], [0.85, -0.95, 0.5, PAL.coral[3]]];   // two tied to the jetty, one out fishing
+  const BOATS: [number, number, number, string][] = [[-0.66, -0.36, -1.5, PAL.red], [-1.24, -0.2, -1.72, PAL.coral[0]], [0.85, -0.95, 0.5, PAL.coral[3]]];   // two tied to the jetty, one out fishing
   BOATS.forEach((b, i) => boatMesh.setColorAt(i, new Color('#' + b[3])));
   // Half the flock circles the lighthouse, half works the water off the jetty.
   const gulls = Array.from({ length: 8 }, (_, i) => ({ x: i % 2 ? 0 : S.LIGHTHOUSE.x, z: i % 2 ? -0.5 : S.LIGHTHOUSE.z, r: (i % 2 ? 0.6 : 0.85) + rand() * 0.5, y: (i % 2 ? 0.75 : 1.75) + rand() * 0.6, a: i * 1.7 + rand(), sp: (0.28 + rand() * 0.14) * (i % 3 ? 1 : -1), s: 0.42 + rand() * 0.14 }));
@@ -178,7 +180,9 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   const bubble = (x: number, y: number, z: number, vx: number, vy: number, size: number) => { const i = nb = (nb + 1) % NB; pp.set([x, y, z], i * 3); vel.set([vx, vy, 0], i * 3); pa.set([size, 0.9, 0], i * 3); life[i] = 1; };
   const sparks = (x: number, y: number, n: number, power: number) => { for (let k = 0; k < n; k++) { const i = NB + NP + (ns = (ns + 1) % NS), a = Math.random() * 6.28, v = power * (0.4 + Math.random()); pp.set([x, y, S.PLANE_Z + 0.1], i * 3); vel.set([Math.cos(a) * v, Math.sin(a) * v, (Math.random() - 0.5) * v], i * 3); life[i] = 1; } };
   const PEARLS = Array.from({ length: 6 }, (_, i) => { const t = (i + 1) / 7.5; return { x: lerp(S.PICKUPS[4].x, S.PICKUPS[5].x, t), y: lerp(S.PICKUPS[4].y, S.PICKUPS[5].y, t) + 0.3 * Math.sin(t * Math.PI * 1.5) }; });
-  let got: boolean[] = [];
+  let got: boolean[] = [], city = 0, woke = 0;
+  const wellAt = S.WELLS.map(([x, z]) => ({ x, y: S.ground(x, z) + 0.24, z, rest: 0 })), burst = { well: 0, t: 9 };
+  for (let i = 0; i < HALOS.length; i++) tint(NB + NP + NS + ND + 6 + i, 'ffa45c');
 
   /* ------------------------------------------------------------------ state */
   let s = S.newSub(), prev = { x: s.x, y: s.y }, crates = S.newCrates(), t = 0, acc = 0, zoomT = 0, sheet = 0, dawn = 0, faceT = 1, yaw = -0.25, pitch = 0, stretch = 0, shake = 0, kick = 0;
@@ -360,6 +364,11 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     if (on(1) !== artOn) { artOn = on(1); U.uArtPos.value.copy(sub.position); if (artOn) U.uArtR.value = Math.max(0, Math.min(U.uArtR.value, 0.3)); else U.uArtR.value = Math.min(U.uArtR.value, 9); }
     U.uArtR.value = artOn ? Math.min(20, U.uArtR.value + dt * (3.2 + U.uArtR.value * 0.9)) : Math.max(-1, U.uArtR.value - dt * 9);
 
+    /* the drowned city: dark on the poster, oil lamps with Light, market and kolam once the game is shipped */
+    const awake = g.mode !== 'hero' && on(2), done = g.ended || shipT >= SHIP.lit;
+    city += (+awake - city) * ease(1.6, dt); woke = done && g.mode !== 'hero' ? Math.min(1, woke + dt / 1.9) : Math.max(0, woke - dt * 2);
+    U.uCity.value = city; U.uShip.value = woke;
+
     /* where the shot is: 0 = the whole block, 1 = down there with the sub */
     const want = play ? (scroll ? smooth(0, 0.05, scrollP) : 1) : 0;
     zoomT = clamp(zoomT + clamp(want - zoomT, -dt / 2.4, dt / 1.9), 0, 1);
@@ -430,7 +439,15 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
       let fy = (f.school ? -2.9 : -1.75) + f.h + 0.06 * Math.sin(t * 1.3 + f.a * 5);
       fy = Math.max(fy, S.ground(fx, fz) + 0.2);
       fishMesh.setMatrixAt(i, matrixFrom(M, fx, fy, fz, Math.atan2(-Math.cos(an) * dir * 0.6, -Math.sin(an) * dir) + 0.25 * Math.sin(t * 9 * f.sp + f.a * 9), 0, f.s));
-    }); fishMesh.instanceMatrix.needsUpdate = true;
+    });
+    /* wells: with Juice on, whatever hid in there bolts as you pass */
+    wellAt.forEach((o, i) => {
+      o.rest -= dt; if (!play || !on(4) || o.rest > 0 || Math.hypot(o.x - px, o.y - py) > 0.95) return;
+      o.rest = 9; burst.well = i; burst.t = 0; for (let n = 0; n < 26; n++) bubble(o.x + (Math.random() - 0.5) * 0.2, o.y + Math.random() * 0.25, o.z + (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.3, 0.25 + Math.random() * 0.7, 0.025 + Math.random() * 0.05);
+    });
+    burst.t += dt;
+    for (let i = 0; i < 7; i++) { const o = wellAt[burst.well], u = Math.max(0, burst.t - i * 0.07), an = i * 0.9 + u * 3.2, r = 0.05 + 0.3 * u, f = 0.4 * smooth(0, 0.25, u) * smooth(2.6, 1.8, u); fishMesh.setMatrixAt(FISH + i, matrixFrom(M, o.x + r * Math.cos(an), o.y + 0.75 * u - 0.1 * u * u, o.z + r * 0.6 * Math.sin(an), Math.atan2(-Math.cos(an), -Math.sin(an)), 0.5, Math.max(1e-3, f))); }
+    fishMesh.instanceMatrix.needsUpdate = true;
     jellies.forEach((j, i) => jellyMesh.setMatrixAt(i, matrixFrom(M, j.x, j.y + 0.22 * Math.sin(t * 0.5 + j.p), j.z, j.p, 0.12 * Math.sin(t * 0.8 + j.p), Math.max(1e-3, j.s * L.juice * (1 + 0.1 * Math.sin(t * 2.4 + j.p)))))); jellyMesh.instanceMatrix.needsUpdate = true;
     BOATS.forEach(([bx, bz, yw], i) => { const r = 0.2, fx = Math.cos(yw), fz = -Math.sin(yw); boatMesh.setMatrixAt(i, matrixFrom(M, bx, waveAt(bx, bz) + 0.005, bz, yw + 0.06 * Math.sin(t * 0.5 + i * 2) * L.physics, Math.atan2(waveAt(bx + fx * r, bz + fz * r) - waveAt(bx - fx * r, bz - fz * r), 2 * r) * 0.8, 0.66)); }); boatMesh.instanceMatrix.needsUpdate = true;
     {
@@ -525,6 +542,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     for (let i = NB + NP; i < NB + NP + NS; i++) { const j = i * 3; if (life[i] > 0) { life[i] -= dt * 1.1; const d = 1 - 2.6 * dt; for (let q = 0; q < 3; q++) { vel[j + q] *= d; pp[j + q] += vel[j + q] * dt; } } pa.set([0.1 * Math.max(0, life[i]), Math.max(0, life[i]), 1], j); }
     for (let i = NB + NP + NS; i < NB + NP + NS + ND; i++) { const j = i * 3; if (life[i] > 0) { vel[j + 1] -= 4.6 * dt; for (let q = 0; q < 3; q++) pp[j + q] += vel[j + q] * dt; if (pp[j + 1] < 0.02) { pp[j + 1] = 0.02; vel[j + 1] = 0; vel[j] *= 1 - 3 * dt; vel[j + 2] *= 1 - 3 * dt; } life[i] -= dt * 0.55; } pa.set([0.15 + 0.1 * (1 - Math.max(0, life[i])), Math.min(1, Math.max(0, life[i]) * 2) * (1 - z), 1], j); }
     PEARLS.forEach((p, i) => { const j = (NB + NP + NS + ND + i) * 3; pp.set([p.x, p.y + 0.03 * Math.sin(t * 2.5 + i), S.PLANE_Z], j); pa.set([0.2, juicy && !got[i] ? 0.95 : 0, 1], j); });
+    HALOS.forEach(([x, y, hz, market], i) => { const j = (NB + NP + NS + ND + 6 + i) * 3; pp.set([x, y, hz], j); pa.set([0.62, (market ? smooth(0, 0.3, woke) : city) * (0.55 + 0.07 * Math.sin(t * 7 + i * 2.4)) * L.artBg, 1], j); });
     aPos.needsUpdate = aA.needsUpdate = true; pm.uniforms.uPx.value = (gl.domElement.height / TAN) * cam.zoom;
 
     /* gauge */

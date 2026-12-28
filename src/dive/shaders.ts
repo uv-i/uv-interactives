@@ -14,6 +14,7 @@ export const U = {
   uT: { value: 0 },
   uArtPos: { value: new Vector3() }, uArtR: { value: 20 },   // the art flood: a sphere growing from the pickup
   uPhys: { value: 1 }, uLight: { value: 1 }, uJuice: { value: 1 }, uDawn: { value: 0 }, uDeep: { value: 0 },
+  uCity: { value: 0 }, uShip: { value: 0 },   // the drowned city: oil lamps burning, then the market and the kolam
   uCalm: { value: 1 },   // 1 = the whole block in view: reef and rock step back so the gold sub leads. 0 = down there with it.
   uLamp: { value: new Vector3() }, uLampDir: { value: new Vector3(1, 0, 0) }, uLampPow: { value: 1 },
   uShal: { value: c('56d6d9') }, uMid: { value: c('3a6fd0') }, uDeepC: { value: c('2a1466') },
@@ -29,7 +30,7 @@ export function waveAt(x: number, z: number) {
 }
 
 const COMMON = /* glsl */ `
-  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm;
+  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm, uCity, uShip;
   uniform vec3 uArtPos, uLamp, uLampDir, uShal, uMid, uDeepC, uSun;
   float flood(vec3 p) { return smoothstep(0.0, 0.7, uArtR - distance(p, uArtPos)); }
   float wave(vec2 p) {
@@ -79,6 +80,9 @@ const WORLD_VERT = /* glsl */ `
       p = vec3(c.x - p.z * sb, p.y, c.y + p.z * cb + uBend.w * amp * sin(ph)); n = vec3(n.x * cb - n.z * sb, n.y, n.x * sb + n.z * cb);
     }
   #endif
+  // How awake a part of the city is, from its glow number (city.ts). 1 for everything else.
+  float awake(float g) { return g > 2.95 ? smoothstep(0.0, 0.06, uShip - (g - 3.0)) : g > 2.25 ? smoothstep(0.0, 0.3, uShip) : g > 1.5 ? uCity : 1.0; }
+  varying float vWake;
   void main() {
     vec3 at = position, nn = normal;
     #ifdef BEND
@@ -92,10 +96,11 @@ const WORLD_VERT = /* glsl */ `
     float pop = f * (1.0 + 0.32 * sin(f * 3.14159));          // overshoot, then settle
     float s = aAux.x > 0.5 ? pop : aAux.x < -0.5 ? 1.0 - f : 1.0;
     vec4 w = M * vec4(aCenter + (at - aCenter) * s, 1.0);
+    vWake = awake(aAux.y); if (aAux.y > 2.95) w.y -= 0.06 * (1.0 - vWake);   // an undrawn stretch of the kolam lies under the paving
     float sway = aAux.z * (0.35 + 0.65 * uPhys);
     w.x += sway * sin(uT * 1.1 + w.x * 1.3 + w.y * 0.9) * 0.55;
     w.z += sway * cos(uT * 0.9 + w.x) * 0.3;
-    vP = w.xyz; vN = mat3(M) * nn; vC = color; vGlow = aAux.y; vF = f; vMode = aAux.x;
+    vP = w.xyz; vN = mat3(M) * nn; vC = color; vGlow = min(aAux.y, 1.0); vF = f; vMode = aAux.x;
     #ifdef USE_INSTANCING_COLOR
       vC *= instanceColor;
     #endif
@@ -104,7 +109,7 @@ const WORLD_VERT = /* glsl */ `
 `;
 const WORLD_FRAG = /* glsl */ `
   uniform float uGloss;
-  varying vec3 vP, vN, vC; varying float vGlow, vF, vMode;
+  varying vec3 vP, vN, vC; varying float vGlow, vF, vMode, vWake;
   ${COMMON}${FOG}
   void main() {
     vec3 N = normalize(vN), toCam = normalize(cameraPosition - vP);
@@ -112,6 +117,7 @@ const WORLD_FRAG = /* glsl */ `
     if (vMode < -0.5) f = 0.0;
     float lum = dot(vC, vec3(0.3, 0.59, 0.11));
     vec3 alb = mix(vec3(0.30 + 0.16 * lum), vC, vMode < -0.5 ? uGloss : f);   // the player's box keeps its colour
+    alb *= mix(0.4, 1.0, vWake);   // a lamp that is out
     float under = smoothstep(0.02, -0.12, vP.y);
     // The poster's focus. Colour is pulled toward the water and dimmed with distance from the sub.
     float calm = uCalm * under * f * (1.0 - uGloss) * (vMode > 1.5 ? 0.0 : 1.0);
@@ -143,7 +149,7 @@ const WORLD_FRAG = /* glsl */ `
     float spot = smoothstep(0.80, 0.97, dot(L, uLampDir)) / (1.0 + dist * dist * 0.45);
     col += alb * vec3(1.0, 0.76, 0.42) * spot * max(dot(N, -L) * 0.6 + 0.4, 0.0) * uLampPow * uLight * 2.1;
 
-    float on = vGlow * f * mix(0.35, 1.0, uLight);
+    float on = vGlow * vWake * f * mix(0.35, 1.0, uLight);
     col = mix(col, vC * (1.0 + 0.12 * uJuice * sin(uT * 2.2 + vP.x * 3.0)), on);
 
     float w = 1.0 - exp(-0.155 * inWater(vP, toCam));
