@@ -63,6 +63,11 @@ export function createSound() {
     voice([250 * k, 430 * k, 330 * k], 1.9, 0.3, 0, 'triangle', 1100, 5, pan, true);
     voice([360 * k, 300 * k, 560 * k, 410 * k], 2.3, 0.26, 2.2, 'triangle', 1100, 6, pan, true);
   }
+  /** You call at a pitch (0..1), and somewhere off in the dark it answers, close to what you sang. */
+  function call(v: number) {
+    const k = 2 ** ((v - 0.5) * 1.8); voice([300 * k, 380 * k, 330 * k], 0.8, 0.2, 0, 'triangle', 1800, 5, 0, false);
+    voice([290 * k, 400 * k, 520 * k, 350 * k], 2.4, 0.32, 1.5, 'triangle', 1500, 6, 0.5, true);
+  }
   /** An anklet, somewhere in the old streets: small bells, a step at a time, far off. */
   function anklet() {
     const steps = 4 + Math.floor(Math.random() * 3);
@@ -108,7 +113,7 @@ export function createSound() {
     finish() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 1.6, 0.1, 'sine', 1, i * 0.12)); },
     setMuted(m: boolean) { muted = m; },
     /** For tests: listen to what is really being played. */
-    tap: () => (ctx ? { ctx, master } : null), whale, gull, anklet,
+    tap: () => (ctx ? { ctx, master } : null), whale, call, gull, anklet,
     dispose() { void ctx?.close(); ctx = null; },
   };
 }

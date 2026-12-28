@@ -228,6 +228,10 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   U.uArtR.value = 20; U.uArtPos.value.set(HERO.x, HERO.y, HERO.z); U.uPhys.value = U.uLight.value = U.uJuice.value = 1; U.uDawn.value = U.uDeep.value = 0;
 
   const on = (l: S.Layer) => { const g = get(); return g.mode === 'hero' ? true : g.ended ? g.toggles[l] : g.count > S.LAYERS.indexOf(l); };
+  /** The slider of the light just caught, 0..1. Every other layer runs as designed (0.5). */
+  const toyOf = (l: S.Layer) => { const g = get(); return g.mode !== 'hero' && !g.ended && S.LAYERS[g.count - 1] === l ? g.toy : 0.5; };
+  const half = (v: number, a: number, b: number) => (v < 0.5 ? lerp(a, 1, v * 2) : lerp(1, b, v * 2 - 1));   // 1 in the middle, a and b at the ends
+  let callIn = 0;   // counts down after the pitch slider moves, so the whale is called once and not at every step
   /** A short buzz on phones that can (Android; iPhones ignore it). Bumps wait their turn, or scraping along a wall never stops buzzing. */
   const still3 = matchMedia('(prefers-reduced-motion: reduce)'); let buzzed = 0;
   function buzz(ms: number | number[], bump = false) {
@@ -235,7 +239,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     buzzed = performance.now(); navigator.vibrate?.(ms);
   }
   function reach(i: number) {
-    set({ count: i + 1, note: null }); auto = false; grab = 1; snapT = 0; buzz(i === 0 ? [20, 40, 70] : 28);   // Physics lands heavier
+    set({ count: i + 1, note: null, toy: 0.5 }); auto = false; grab = 1; snapT = 0; buzz(i === 0 ? [20, 40, 70] : 28);   // Physics lands heavier
     const p = S.PICKUPS[i];
     // The snap happens at the claw, not where the light was floating.
     v3.copy(caught.position); arms[0].g.localToWorld(v3); sparks(v3.x, v3.y, 10, 0.9);
@@ -275,7 +279,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     if (scrolling()) scrollBy(d / (h * 5)); else if (!sailing()) { const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-clamp(d, -120, 120) * (e.ctrlKey ? 0.01 : 0.0022))); }
   };
   const down = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;   // the slider's own arrow keys
     if (scrolling()) { const d = ({ ArrowDown: 0.035, ArrowUp: -0.035, PageDown: 0.14, PageUp: -0.14, ' ': typing(e) ? 0 : 0.14, End: 1, Home: -1 } as Record<string, number>)[e.key]; if (d) { scrollBy(d); e.preventDefault(); } return; }
     if (!sailing()) { const m = isKey[norm(e.key)]; if (m && e.shiftKey) pan(-m[0] * 60, m[1] * 60); else if (m) turn(-m[0] * 0.18, m[1] * 0.12); else if (e.key === '+' || e.key === '=') zoomAt(w / 2, h / 2, 1.2); else if (e.key === '-') zoomAt(w / 2, h / 2, 1 / 1.2); return; }
     const k = norm(e.key);
@@ -366,13 +370,15 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     const g = get(), play = g.mode !== 'hero' && !g.ended, scroll = g.mode === 'scroll' && !g.ended;
     if (scroll) { if (!fingers.size) { scrollBy(scrollVel * dt); scrollVel *= 1 - ease(4.5, dt); } scrollP += (scrollGoal - scrollP) * ease(9, dt); }
 
+    const pull = half(toyOf('physics'), -0.8, 3.2);
+    if (callIn > 0 && (callIn -= dt) <= 0) sound.call(g.toy);
     if (scroll) {
       const spot = S.scrollSpot(scrollP), k = ease(7, dt), ox = s.x, oy = s.y;
       prev = { x: ox, y: oy }; s.x += (spot.x - ox) * k; s.y += (spot.y - oy) * k;
       s.vx = clamp((s.x - ox) / Math.max(dt, 1e-3), -2, 2); s.vy = clamp((s.y - oy) / Math.max(dt, 1e-3), -2, 2); prev = { x: s.x, y: s.y };
       const n = S.MARKS.filter((m) => scrollP >= m).length;
-      if (n > g.count) for (let i = g.count; i < n; i++) reach(i); else if (n < g.count) { set({ count: n }); shipT = -1; }
-      acc = 0; for (let i = 0; i < Math.min(3, Math.round(dt * 60)); i++) S.stepCrates(crates, s, L.physics, t);
+      if (n > g.count) for (let i = g.count; i < n; i++) reach(i); else if (n < g.count) { set({ count: n, toy: 0.5 }); shipT = -1; }
+      acc = 0; for (let i = 0; i < Math.min(3, Math.round(dt * 60)); i++) S.stepCrates(crates, s, L.physics, t, pull);
     } else if (play) {
       const inp = shipT >= 0 ? { x: clamp((SCREEN[0] - 0.92 - s.x) * 2.2, -1, 1), y: clamp((SCREEN[1] + 0.12 - s.y) * 2.2, -1, 1), dash: false } : zoomT > 0.6 ? input() : { x: 0, y: 0, dash: false }, feel = S.mixFeel(L.physics);
       if (inp.x || inp.y) { still = 0; steered += Math.hypot(s.vx, s.vy) * dt; } else still += dt;
@@ -381,7 +387,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
         acc -= S.STEP; prev.x = s.x; prev.y = s.y;
         if (S.stepSub(s, inp, feel, t)) { sound.dash(); shake = Math.max(shake, 0.35); for (let k = 0; k < 22; k++) bubble(s.x, s.y + (Math.random() - 0.5) * 0.12, S.PLANE_Z, -s.vx * 0.3 * Math.random(), -s.vy * 0.3 * Math.random() + 0.25, 0.025 + Math.random() * 0.05); }
         inp.dash = false;
-        const knock = Math.max(S.stepCrates(crates, s, L.physics, t), bumpIn > 0 ? 0 : s.bump); bumpIn -= S.STEP;
+        const knock = Math.max(S.stepCrates(crates, s, L.physics, t, pull), bumpIn > 0 ? 0 : s.bump); bumpIn -= S.STEP;
         if (knock > 0.45) { sound.knock(knock); buzz(Math.round(6 + 10 * Math.min(1, knock)), true); bumpIn = 0.25; shake = Math.max(shake, 0.3 * knock * L.juice); }
       }
       const next = S.PICKUPS[g.count];
@@ -405,7 +411,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     const k = ease(2.4, dt);
     L.physics += (+on('physics') - L.physics) * k; L.light += (+on('light') - L.light) * k; L.juice += (+on('juice') - L.juice) * k; L.artBg += (+on('art') - L.artBg) * ease(1.6, dt);
     L.sound += (+(g.mode !== 'hero' && on('sound')) - L.sound) * k;
-    U.uPhys.value = L.physics; U.uLight.value = L.light; U.uJuice.value = L.juice; sky.uniforms.uArtBg.value = L.artBg;
+    U.uPhys.value = L.physics; U.uLight.value = L.light * half(toyOf('light'), 0, 1.7); U.uJuice.value = L.juice; U.uHue.value += ((toyOf('art') - 0.5) * 4.4 - U.uHue.value) * ease(8, dt); if (Math.abs(U.uHue.value) < 0.002) U.uHue.value = 0; sky.uniforms.uArtBg.value = L.artBg;
     if (on('art') !== artOn) { artOn = on('art'); U.uArtPos.value.copy(sub.position); if (artOn) U.uArtR.value = Math.max(0, Math.min(U.uArtR.value, 0.3)); else U.uArtR.value = Math.min(U.uArtR.value, 9); }
     U.uArtR.value = artOn ? Math.min(20, U.uArtR.value + dt * (3.2 + U.uArtR.value * 0.9)) : Math.max(-1, U.uArtR.value - dt * 9);
 
@@ -426,7 +432,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     if (shipT >= 0) faceT = 1; else if (Math.abs(s.vx) > 0.12) faceT = Math.sign(s.vx);
     yaw += ((faceT > 0 ? -0.28 : -Math.PI + 0.28) - yaw) * ease(lerp(14, 6, L.physics), dt);
     pitch += (clamp(s.vy * 0.5 - s.vx * Math.sign(faceT) * 0.05, -0.7, 0.7) * L.physics - pitch) * ease(7, dt);
-    stretch += ((speed * 0.07 + shake * 0.2) * L.juice * z - stretch) * ease(9, dt);
+    const jolt = L.juice * half(toyOf('juice'), 0, 4); stretch += (Math.min(0.7, (speed * 0.07 + shake * 0.2) * jolt) * z - stretch) * ease(9, dt);
     const idle = (1 - z) * L.physics;
     sub.position.set(lerp(HERO.x, px, z), lerp(HERO.y + 0.05 * Math.sin(t * 1.1) * idle, py, z), lerp(HERO.z, S.PLANE_Z, z));
     sub.rotation.y = lerp(HERO.yaw, yaw, z); hull.rotation.z = lerp(0.05 * Math.sin(t * 0.9) * L.physics, pitch, z);
@@ -472,11 +478,11 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     const pd0 = playH / TAN, hf = Math.atan(Math.tan((FOV * Math.PI) / 360) * asp), camX = Math.sin(PLAY_AZ) * pd0, camZ = S.PLANE_Z + Math.cos(PLAY_AZ) * pd0 - S.HALF;
     const lo = -(S.HALF - 0.16) - (camX - camZ * Math.tan(PLAY_AZ + hf)), hi = S.HALF - 0.16 - (camX - camZ * Math.tan(PLAY_AZ - hf));
     cx += ((lo < hi ? clamp(shipT >= 0 ? lerp(px, SCREEN[0], 0.55) : px + s.vx * 0.28, lo, hi) : (lo + hi) / 2) - cx) * kc; cy += (clamp(shipT >= 0 ? lerp(py, SCREEN[1], 0.5) : py + s.vy * 0.2, lerp(-3.9, -4.3, shipZ), -1.05) - cy) * kc;
-    const tx = lerp(orb3.at.x, cx, z), ty = lerp(-1.72 + orb3.at.y, cy, z), tz = lerp(orb3.at.z, S.PLANE_Z, z), jit = shake * shake * 0.05 * L.juice + quake * quake * 0.035; quake = Math.max(0, quake - dt * 1.4);
+    const tx = lerp(orb3.at.x, cx, z), ty = lerp(-1.72 + orb3.at.y, cy, z), tz = lerp(orb3.at.z, S.PLANE_Z, z), jit = shake * shake * 0.05 * jolt + quake * quake * 0.035; quake = Math.max(0, quake - dt * 1.4);
     cam.position.set(tx + Math.sin(az) * Math.cos(el) * D + jit * Math.sin(t * 71), ty + Math.sin(el) * D + jit * Math.cos(t * 83), tz + Math.cos(az) * Math.cos(el) * D);
     cam.lookAt(tx, ty, tz);
     kick = Math.max(0, kick - dt * 2.2); shake = Math.max(0, shake - dt * 1.9);
-    cam.zoom = 1 + 0.05 * Math.sin(kick * Math.PI) * L.juice;
+    cam.zoom = 1 + 0.05 * Math.sin(kick * Math.PI) * Math.min(jolt, 2);
     const ox = wide ? lerp(-0.2, 0, z) : 0, oy = wide ? 0 : lerp(lerp(-0.03, 0.2, sheet), 0.07, z);
     shot.ox = ox; shot.oy = oy; shot.H = H; cam.setViewOffset(w, h, ox * w, oy * h, w, h); cam.updateMatrixWorld();
 
@@ -509,7 +515,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     burst.t += dt;
     for (let i = 0; i < 7; i++) { const o = wellAt[burst.well], u = Math.max(0, burst.t - i * 0.07), an = i * 0.9 + u * 3.2, r = 0.05 + 0.3 * u, f = 0.4 * smooth(0, 0.25, u) * smooth(2.6, 1.8, u); fishMesh.setMatrixAt(FISH + i, matrixFrom(M, o.x + r * Math.cos(an), o.y + 0.75 * u - 0.1 * u * u, o.z + r * 0.6 * Math.sin(an), Math.atan2(-Math.cos(an), -Math.sin(an)), 0.5, Math.max(1e-3, f))); }
     fishMesh.instanceMatrix.needsUpdate = true;
-    jellies.forEach((j, i) => jellyMesh.setMatrixAt(i, matrixFrom(M, j.x, j.y + 0.22 * Math.sin(t * 0.5 + j.p), j.z, j.p, 0.12 * Math.sin(t * 0.8 + j.p), Math.max(1e-3, j.s * L.juice * (1 + 0.1 * Math.sin(t * 2.4 + j.p)))))); jellyMesh.instanceMatrix.needsUpdate = true;
+    jellies.forEach((j, i) => jellyMesh.setMatrixAt(i, matrixFrom(M, j.x, j.y + 0.22 * Math.sin(t * 0.5 + j.p), j.z, j.p, 0.12 * Math.sin(t * 0.8 + j.p), Math.max(1e-3, j.s * Math.min(jolt, 1.9) * (1 + 0.1 * Math.sin(t * 2.4 + j.p)))))); jellyMesh.instanceMatrix.needsUpdate = true;
     BOATS.forEach(([bx, bz, yw], i) => { const r = 0.2, fx = Math.cos(yw), fz = -Math.sin(yw); boatMesh.setMatrixAt(i, matrixFrom(M, bx, waveAt(bx, bz) + 0.005, bz, yw + 0.06 * Math.sin(t * 0.5 + i * 2) * L.physics, Math.atan2(waveAt(bx + fx * r, bz + fz * r) - waveAt(bx - fx * r, bz - fz * r), 2 * r) * 0.8, 0.66)); }); boatMesh.instanceMatrix.needsUpdate = true;
     {
       // It slows, drifts nearer and rolls on its side to look, calls once, then goes back to its business.
@@ -659,8 +665,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   /** `from`: lights already found on an earlier visit. The dive picks up where the last of them was. */
   function begin(mode: 'sail' | 'scroll', from = 0) {
-    sound.unlock(); s = S.newSub(from ? S.PICKUPS[from - 1] : undefined); prev = { x: s.x, y: s.y }; crates = S.newCrates(); got = []; shipT = -1; scrollP = scrollGoal = from ? S.MARKS[from - 1] + 0.02 : 0; scrollVel = 0; still = steered = 0; orb3.yaw = orb3.yawTo = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.vyaw = 0; cx = s.x; cy = s.y; faceT = -1; yaw = HERO.yaw; blur(); hide();
-    set({ mode, count: from, ended: false, pearls: 0, note: null, toggles: ALL_ON });
+    sound.unlock(); s = S.newSub(from ? S.PICKUPS[from - 1] : undefined); prev = { x: s.x, y: s.y }; crates = S.newCrates(); got = []; shipT = -1; callIn = 0; scrollP = scrollGoal = from ? S.MARKS[from - 1] + 0.02 : 0; scrollVel = 0; still = steered = 0; orb3.yaw = orb3.yawTo = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.vyaw = 0; cx = s.x; cy = s.y; faceT = -1; yaw = HERO.yaw; blur(); hide();
+    set({ mode, count: from, ended: false, pearls: 0, note: null, toy: 0.5, toggles: ALL_ON });
   }
   return {
     begin,
@@ -670,6 +676,12 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
     home() { set({ mode: 'hero', count: 0, ended: false }); },
     dash() { dash = true; },
+    /** The slider on the card. Each one answers at once, so you know it is connected. */
+    toy(v: number) {
+      const l = S.LAYERS[get().count - 1], was = get().toy; set({ toy: v });
+      if (l === 'sound') callIn = 0.25;
+      if (l === 'juice' && Math.abs(v - was) > 0.004) { shake = 1; kick = Math.max(kick, 0.6); sparks(s.x, s.y, Math.round(1 + v * v * 9), 0.6 + v * 1.8); if (v > 0.5) sound.pearl(Math.round(v * 9)); }
+    },
     /** Travel to the next light without steering: for keyboards, switches and screen readers. Any steering takes over again. */
     next() { if (scrolling()) scrollGoal = Math.min(1, (S.MARKS[get().count] ?? 1) + 0.02); else auto = true; },
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },

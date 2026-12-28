@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { readMuted, saveMuted } from '@/shared/ui/ClickSound';
 import { detectQuality } from '@/shared/quality/detectQuality';
-import { NOTES, STOPS } from './copy';
+import { NOTES, STOPS, TOYS } from './copy';
 import { Loader } from './Loader';
 import type { DiveApi } from './engine';
 import { LAYERS } from './sim';
@@ -26,7 +26,7 @@ type Boot = 'loading' | 'ready' | 'flat';
 const Preload3D = dynamic(() => import('./engine').then(() => () => null));
 
 export function Dive() {
-  const { mode, count, ended, pearls, toggles, muted, note, looking } = useDive();
+  const { mode, count, ended, pearls, toggles, muted, note, toy, looking } = useDive();
   const [boot, setBoot] = useState<Boot>('loading');
   const [built, setBuilt] = useState(0);   // 0..1, real build stages
   const [menu, setMenu] = useState(false);
@@ -157,7 +157,7 @@ export function Dive() {
           {diving ? (
             <div key={`${count}-${shown}-${note}`} className={`${css.clay} ${css.card}`}>
               {note !== null ? <><b>A note in a bottle</b><span>“{NOTES[note % NOTES.length]}”</span></>
-                : stop ? <><b>{stop.name} added</b><span>{stop.line}</span>{shown < 5 ? <Link href={stop.href} target="_blank">Learn it: {stop.learn}</Link> : null}</>
+                : stop ? <><b>{stop.name} added</b><span>{stop.line}</span>{shown === count - 1 && TOYS[shown] ? <label className={css.toy}><b>{TOYS[shown].name}</b><small aria-hidden="true">{TOYS[shown].from}</small><input type="range" min={0} max={1} step={0.01} value={toy} aria-valuetext={toy < 0.15 ? TOYS[shown].from : toy > 0.85 ? TOYS[shown].to : toy > 0.45 && toy < 0.55 ? 'Normal' : `${Math.round(toy * 100)}%`} onChange={(e) => api.current?.toy(Number(e.target.value))} /><small aria-hidden="true">{TOYS[shown].to}</small></label> : null}{shown < 5 ? <Link href={stop.href} target="_blank">Learn it: {stop.learn}</Link> : null}</>
                 : <><b>{mode === 'scroll' ? (touch ? 'Swipe up to dive' : 'Scroll down to dive') : touch ? 'Hold and drag to steer' : 'Hold the mouse to steer'}</b>
                   <span>{mode === 'scroll' ? 'Every gold light on the way adds a layer to this grey game.' : `${touch ? 'The sub follows your finger.' : 'The sub follows it. Arrow keys work too.'} Catch the gold light, the first of six.`}</span></>}
               {next ? <p className={css.next}><i />Next: {next.name}{mode === 'sail' ? <small>follow the gold dots</small> : null}</p> : null}

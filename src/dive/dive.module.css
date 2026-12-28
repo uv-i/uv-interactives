@@ -81,6 +81,13 @@
 .card b { font-size: 1.32rem; font-weight: 800; line-height: 1.2; }
 .card span { font-size: 1.1rem; }
 .card a { justify-self: start; min-height: 32px; padding-top: 5px; font-weight: 700; color: #ffdf9a; text-underline-offset: 3px; text-decoration: underline; }
+.toy { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 12px; margin: 8px 0 2px; padding: 8px 14px 4px; border-radius: 18px; background: #3f2ca6; }
+.card .toy b { grid-column: 1 / -1; font-size: 1.02rem; color: #ffdf9a; }
+.toy small { font-size: 0.95rem; font-weight: 600; }
+.toy input { appearance: none; width: 100%; min-width: 0; height: 40px; margin: 0; background: linear-gradient(#fff8ea55, #fff8ea55) center / 100% 8px no-repeat, linear-gradient(#fff8ea, #fff8ea) center / 3px 18px no-repeat; cursor: grab; touch-action: none; }
+.toy input::-webkit-slider-thumb { appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ac); box-shadow: inset 0 -4px 6px #0003, inset 0 3px 5px #ffffff66, 0 4px 8px -2px #2a1466; }
+.toy input::-moz-range-thumb { width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--ac); box-shadow: inset 0 -4px 6px #0003, inset 0 3px 5px #ffffff66; }
+.toy input:focus-visible { outline: 3px solid var(--ink); border-radius: 14px; }
 .tools { position: absolute; z-index: 4; left: clamp(16px, 4.2vw, 80px); bottom: clamp(16px, 4vh, 40px); display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 10px; }
 .next { display: flex; align-items: center; gap: 8px; margin-top: 7px; padding-top: 8px; border-top: 2px solid #ffffff2b; font-weight: 700; }
 .next i { width: 13px; height: 13px; margin-top: -3px; border-radius: 50%; background: #ffc23c; box-shadow: 0 0 0 4px #ffc23c44; animation: beat 1.3s infinite ease-in-out; }

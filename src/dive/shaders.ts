@@ -14,6 +14,7 @@ export const U = {
   uT: { value: 0 },
   uArtPos: { value: new Vector3() }, uArtR: { value: 20 },   // the art flood: a sphere growing from the pickup
   uPhys: { value: 1 }, uLight: { value: 1 }, uJuice: { value: 1 }, uDawn: { value: 0 }, uDeep: { value: 0 },
+  uHue: { value: 0 },   // the paint slider: turns every colour in the world but the sub's
   uLonely: { value: 0 }, uTint: { value: new Vector3(1, 1, 1) },   // the mood where the sub is: alone in the dark before Light, and a colour for each depth
   uCity: { value: 0 }, uShip: { value: 0 },   // the drowned city: oil lamps burning, then the market and the kolam
   uCalm: { value: 1 },   // 1 = the whole block in view: reef and rock step back so the gold sub leads. 0 = down there with it.
@@ -33,7 +34,7 @@ export function waveAt(x: number, z: number) {
 }
 
 const COMMON = /* glsl */ `
-  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm, uCity, uShip, uLonely;
+  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm, uCity, uShip, uLonely, uHue;
   uniform vec3 uArtPos, uLamp, uLampDir, uShal, uMid, uDeepC, uSun, uTint;
   float flood(vec3 p) { return smoothstep(0.0, 0.7, uArtR - distance(p, uArtPos)); }
   float wave(vec2 p) {
@@ -128,6 +129,7 @@ const WORLD_FRAG = /* glsl */ `
     if (vMode < -0.5) f = 0.0;
     float lum = dot(vC, vec3(0.3, 0.59, 0.11));
     vec3 alb = mix(vec3(0.30 + 0.16 * lum), vC, vMode < -0.5 ? uGloss : f);   // the player's box keeps its colour
+    if (uHue != 0.0 && uGloss < 0.5) { vec3 ax = vec3(0.57735); float ch = cos(uHue); alb = clamp(alb * ch + cross(ax, alb) * sin(uHue) + ax * dot(ax, alb) * (1.0 - ch), 0.0, 1.0); }
     alb *= mix(0.4, 1.0, vWake);   // a lamp that is out
     float under = smoothstep(0.02, -0.12, vP.y);
     // The poster's focus. Colour is pulled toward the water and dimmed with distance from the sub.

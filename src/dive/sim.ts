@@ -190,8 +190,9 @@ export function shove(cs: Crate[], from: V2) {
 
 /** Loose things. Before physics they are bolted in place and the sub stops against them. After: wood floats
  *  back to its depth, clay sinks and lies on the floor, and both can be knocked about.
+ *  pull: the gravity slider. 1 is the game's own, below 0 everything falls up, and above 2 even wood sinks.
  *  why circles and no engine: a dozen loose things and one sub never stack or hinge. */
-export function stepCrates(cs: Crate[], s: Sub, real: number, time: number) {
+export function stepCrates(cs: Crate[], s: Sub, real: number, time: number, pull = 1) {
   let knock = 0;
   for (const c of cs) {
     const dx = c.x - s.x, dy = c.y - s.y, d = Math.hypot(dx, dy) || 1e-4, gap = d - (c.r + SUB_R);
@@ -206,7 +207,7 @@ export function stepCrates(cs: Crate[], s: Sub, real: number, time: number) {
       }
     }
     if (real > 0.5) {
-      c.vy += (c.heavy ? -2.6 : (c.hy - c.y) * 0.9 + Math.sin(time * 1.3 + c.hy * 9) * 0.16) * STEP;
+      c.vy += (c.heavy ? -2.6 * pull : (c.hy - c.y) * 0.9 + Math.sin(time * 1.3 + c.hy * 9) * 0.16 - 2.2 * (pull - 1)) * STEP;
       const k = 1 - 1.1 * STEP;
       c.vx *= k; c.vy *= k; c.va *= k;
       c.x += c.vx * STEP; c.y += c.vy * STEP; c.a += c.va * STEP;

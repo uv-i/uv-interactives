@@ -10,6 +10,15 @@ export const NOTES = [
   'A good sound can save a simple animation.',
 ];
 
+/** A small thing to play with at each light: one slider, in the middle when it is right. The sixth light's toys are the ending's switches and the arcade machine. */
+export const TOYS = [
+  { name: 'Gravity', from: 'Up', to: 'Heavy' },
+  { name: 'Paint', from: 'Colder', to: 'Warmer' },
+  { name: 'Call the whale', from: 'Low', to: 'High' },
+  { name: 'Lamp', from: 'Off', to: 'Floodlit' },
+  { name: 'Juice', from: 'None', to: 'Too much' },
+] as const;
+
 /** Words and links for each stop, in pickup order. */
 export const STOPS = [
   { name: 'Physics', place: 'The Shallows', line: 'Weight. Clay sinks, wood floats, and you glide. Go bump something.', href: '/lab/unity/unity-fundamentals-06-2d', learn: 'The feel of a good jump' },
