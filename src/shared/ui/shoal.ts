@@ -67,13 +67,13 @@ export const shoal = () => (made ??= make());
 async function make() {
   const canvas = document.createElement('canvas'); canvas.className = 'sea-shoal';
   const gl = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' }), scene = new Scene(), cam = new PerspectiveCamera(40, 1, 1, 60), cast: Cast[] = [];
-  gl.setClearColor(0, 0);
+  gl.setClearColor(0, 0); await breathe();
   const add = (kind: Kind, g: BufferGeometry, m: ShaderMaterial, n: number, fin?: number) => {
     g.deleteAttribute('aCenter'); g.setAttribute('aBend', new InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(DynamicDrawUsage)); g.setAttribute('aBeat', new InstancedBufferAttribute(new Float32Array(n), 1).setUsage(DynamicDrawUsage));
     const mesh = new InstancedMesh(g, m, n); mesh.frustumCulled = false; mesh.count = 0; mesh.instanceMatrix.setUsage(DynamicDrawUsage); scene.add(mesh); cast.push({ mesh, kind, fin });
   };
   for (const [kind, build, how, k, n] of BUILD) { add(kind, build(), water(how, k), n); await breathe(); }
-  const t = buildTurtle(), still = water('STIFF'); add('turtle', t.body, still, 1); add('turtle', t.fin, still, 2, 1); await breathe();
+  await breathe(); const t = buildTurtle(); await breathe(); const still = water('STIFF'); add('turtle', t.body, still, 1); add('turtle', t.fin, still, 2, 1); await breathe();
 
   const f = new Vector3(), up = new Vector3(), side = new Vector3(), at = new Vector3(), M = new Matrix4(), F = new Matrix4(), q = new Quaternion(), pose = new Group();
   /** Stands an animal in the world: nose along +x, back up, rolled into its turn. */
@@ -111,7 +111,7 @@ async function make() {
       W = w; H = h; gl.setPixelRatio(sharp); gl.setSize(W, H, false); canvas.style.height = `${H}px`; cam.aspect = W / H; cam.fov = (Math.atan(H / px / 2 / EYE) * 360) / Math.PI; cam.updateProjectionMatrix();
     };
     const look = () => { const down = Math.max(0, Math.min(host.clientHeight - H, -host.getBoundingClientRect().top)); sea.eye = -(down + H / 2) / px; cam.position.set(0, sea.eye, EYE); };
-    fit(); look(); all = spawn(sea); for (let i = 0; i < 180; i++) step(all, sea, 1 / 15, (t += 1 / 15));   // already swimming when you arrive
+    fit(); look(); all = spawn(sea); for (let i = 0; i < 45; i++) step(all, sea, 0.1, (t += 0.1));   // already swimming when you arrive
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame); const gap = now - last; last = now; const box = host.getBoundingClientRect(); if (box.bottom < 0 || box.top > innerHeight) return;
       if (gap < 200 && ++frames > 30) { slow += gap; if (frames === 120) { if (slow / 90 > 21 && sharp > 0.7) { sharp *= 0.75; H = 0; } frames = 0; slow = 0; } }   // too much for this machine: fewer pixels
