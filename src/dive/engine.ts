@@ -648,7 +648,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     const deep = Math.max(0, -sub.position.y * S.METRES);
     els.needle.setAttribute('transform', `rotate(${lerp(-130, 130, Math.min(1, deep / 50)).toFixed(1)} 80 80)`);
     if (frames % 6 === 0) els.metres.textContent = `${Math.round(deep)} m`;
-    sound.update(L.sound, speed, t, play ? 'sub' : get().ended ? 'surface' : 'off', alone);
+    sound.update(L.sound, speed, t, play ? 'sub' : get().ended ? 'surface' : 'off', alone, [...S.LAYERS.slice(0, 5).map(on), get().ended]);
     frames++;
   }
 

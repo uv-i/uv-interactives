@@ -1,13 +1,15 @@
 /**
  * All sound is made in code and stays silent until the Sound pickup: the quiet
- * before it is the lesson. Effects only. why no music: the house rule is that
- * music is composed or absent, never generated.
+ * before it is the lesson. The music is in music.ts.
  *
  * RULE: phone speakers play almost nothing under about 200 Hz. Anything low needs
  * harmonics above that, or it only exists on headphones.
  */
+import { createMusic } from './music';
+
 export function createSound() {
   let ctx: AudioContext | null = null, master: GainNode, sea: GainNode, seaTone: BiquadFilterNode, echo: GainNode, humGain: GainNode, chop: OscillatorNode;
+  let music: ReturnType<typeof createMusic> | null = null;
   const engine: OscillatorNode[] = [], RATIO = [1, 2.01, 3];
   let level = 0, muted = false, nextPing = 0, nextWhale = -1, nextGull = 0, nextBell = -1, noise: AudioBuffer | null = null;
 
@@ -37,6 +39,7 @@ export function createSound() {
     // Distance: two echoes, for the whale and the sonar.
     echo = gain(0.5, master);
     for (const [t, fb] of [[0.41, 0.42], [0.67, 0.36]]) { const dl = c.createDelay(1); dl.delayTime.value = t; const g = gain(fb, dl); echo.connect(dl); dl.connect(g); dl.connect(master); }
+    music = createMusic(c, master, echo, noise);
   }
   function tone(freq: number, dur: number, gain: number, type: OscillatorType = 'sine', slide = 1, delay = 0, far = false) {
     if (!ctx || level < 0.05) return;
@@ -79,8 +82,8 @@ export function createSound() {
   }
   return {
     unlock,
-    /** alone: 0..1, how lonely the dark is: the sea closes in and the engine shrinks. place: 'sub' under water, 'surface' at the pink ending, 'off' on the poster. */
-    update(layer: number, speed: number, time: number, place: 'sub' | 'surface' | 'off', alone = 0) {
+    /** band: the instruments found so far, in the order of the lights. alone: 0..1, how lonely the dark is: the sea closes in and the engine shrinks. place: 'sub' under water, 'surface' at the pink ending, 'off' on the poster. */
+    update(layer: number, speed: number, time: number, place: 'sub' | 'surface' | 'off', alone = 0, band: boolean[] = []) {
       if (!ctx) return;
       const now = ctx.currentTime, dive = place === 'sub';
       level = muted || document.hidden ? 0 : layer;
@@ -89,6 +92,7 @@ export function createSound() {
       seaTone.frequency.setTargetAtTime(dive ? 420 - 170 * alone : 1500, now, 0.8); sea.gain.setTargetAtTime(dive ? 0.5 + 0.25 * alone : 0.42, now, 0.8);
       engine.forEach((o, i) => o.frequency.setTargetAtTime((74 + speed * 34) * RATIO[i], now, 0.12)); chop.frequency.setTargetAtTime(8 + speed * 9, now, 0.12);
       humGain.gain.setTargetAtTime(dive ? (0.2 + Math.min(speed, 2) * 0.13) * (1 - 0.45 * alone) : 0, now, 0.18);
+      music?.update(level > 0.5 && place !== 'off', band, place === 'surface');
       if (level < 0.5) { nextWhale = nextGull = nextBell = -1; return; }
       if (dive) {
         if (time > nextPing) { nextPing = time + 8; tone(880, 1.3, 0.09, 'sine', 0.985, 0, true); }
