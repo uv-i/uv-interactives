@@ -316,22 +316,6 @@ export function buildBottle() {
   return k.build();
 }
 
-/** A sea turtle, nose along +x, in two parts: the body, and one front flipper along +z that pivots at the shoulder. */
-export function buildTurtle() {
-  const body = new Kit(), fin = new Kit(), skin = '9adfb8', shell = '3b9a86', plate = '6ccbaa';
-  body.prop([0, 0, 0], () => {
-    body.ball([0.2, 0.05, 0.155], PAL.cream, { at: [0, -0.012, 0], seg: 18 }).ball([0.205, 0.085, 0.16], shell, { at: [-0.005, 0.012, 0], seg: 20 });
-    // Plates: a row down the back and three each side, lying on the shell's curve.
-    const lay = (x: number, z: number, r: number) => { const y = 0.012 + 0.085 * Math.sqrt(Math.max(0, 1 - ((x + 0.005) / 0.205) ** 2 - (z / 0.16) ** 2)); body.cyl(r, r * 0.8, 0.014, plate, { at: [x, y + 0.001, z], rot: [z * 3.4, 0, -x * 2.1], seg: 6, ao: 0 }); };
-    for (const x of [-0.115, -0.04, 0.035, 0.108]) lay(x, 0, 0.031);
-    for (const s of [-1, 1]) for (const x of [-0.08, 0, 0.076]) lay(x, s * 0.076, 0.029);
-    body.ball([0.058, 0.043, 0.043], skin, { at: [0.25, 0.012, 0], seg: 14 }).ball([0.05, 0.03, 0.034], skin, { at: [0.195, 0.002, 0], seg: 10 }).cone(0.014, 0.05, skin, { at: [-0.215, -0.01, 0], rot: [0, 0, Math.PI / 2], seg: 6 });
-    for (const s of [-1, 1]) body.ball(0.0105, PAL.dark, { at: [0.274, 0.026, s * 0.034], seg: 8, ao: 0 }).ball([0.062, 0.01, 0.03], skin, { at: [-0.185, -0.012, s * 0.105], rot: [0, s * 0.75, 0], seg: 10 });
-  }, { box: false, star: true });
-  fin.prop([0, 0, 0], () => { fin.ball([0.045, 0.012, 0.125], skin, { at: [-0.045, 0, 0.1], rot: [0, -0.5, 0], seg: 12 }); }, { box: false, star: true });
-  return { body: body.build(), fin: fin.build() };
-}
-
 /** One cloud, instanced. */
 export function buildCloud() {
   const k = new Kit();
