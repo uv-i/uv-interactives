@@ -5,7 +5,7 @@
  * React talks to it through the small api returned by createDive.
  */
 import {
-  BufferAttribute, BufferGeometry, Color, CylinderGeometry, Euler, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  Box3, BufferAttribute, BufferGeometry, Color, CylinderGeometry, Euler, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   PerspectiveCamera, PlaneGeometry, Points, Scene, SphereGeometry, TorusGeometry, Vector3, WebGLRenderer, type Material, type ShaderMaterial, Vector4, Quaternion } from 'three';
 import * as S from './sim';
 import { createSound } from './sound';
@@ -17,7 +17,7 @@ import { buildBanner, buildBellJelly, buildGolden, buildSpotJelly, buildSweetlip
 import { buildHammerhead, buildShark, buildTurtle, buildWhale } from './giants';
 import { createWhale } from './whale';
 import { HALOS, buildJar } from './city';
-import { LAMP, SCREEN, buildBoat, buildBottle, buildCloud, buildCrate, buildGull, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
+import { LAMP, SCREEN, buildBoat, buildBottle, buildCloud, buildCrate, buildGull, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom, slice } from './world';
 
 export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; play: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
 export type DiveApi = Awaited<ReturnType<typeof createDive>>;
@@ -61,10 +61,17 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const mesh = (g: BufferGeometry, m: Material, order = 0) => { const o = new Mesh(keep(g), keep(m)); o.frustumCulled = false; o.renderOrder = order; scene.add(o); return o; };
 
   /* ---------------------------------------------------------------- scenery */
-  const sky = skyMaterial(); mesh(new PlaneGeometry(2, 2), sky, -10);
+  const sky = skyMaterial(); mesh(new PlaneGeometry(2, 2), sky, 0.5);   // after everything solid: only the pixels nothing covers get painted
   const world = keep(worldMaterial()), glossy = keep(worldMaterial(1));
   await step();
-  mesh(await buildWorld(opts.seed, step), world); await step();
+  // The world in slabs of depth over one set of points: a slab out of view costs nothing. Decided per camera, right before each drawing.
+  const slabs = slice(await buildWorld(opts.seed, step)).map((o) => ({ ...o, mesh: mesh(o.geo, world) })), panes: Mesh[] = []; await step();
+  const seen = new Frustum(), pv = new Matrix4(), tide = new Box3(new Vector3(-3.1, -0.4, -3.1), new Vector3(3.1, 0.3, 3.1));
+  scene.onBeforeRender = (_r, _s, c) => {
+    seen.setFromProjectionMatrix(pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); const p = c.matrixWorld.elements;
+    for (const o of slabs) o.mesh.visible = (!o.behind || p[12 + o.behind.axis] < -S.HALF) && seen.intersectsBox(o.box);
+    const glass = U.uCalm.value > 0.001 || seen.intersectsBox(tide); for (const o of panes) o.visible = glass;   // down there only the waterline is left of it
+  };
   const shadow = mesh(new PlaneGeometry(11, 11), shadowMaterial(), 1); shadow.rotation.x = -Math.PI / 2; shadow.position.set(0.9, S.BOTTOM - 0.02, -0.6);
 
   const strip = (n: number, at: (u: number) => [number, number], rows: number[][]) => {   // vertical sheet: rows = [yOf(u), k]
@@ -81,7 +88,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const W = S.HALF, back = backMaterial(), face = faceMaterial(), rows = [0, 0.4, 0.8, 0.95, 0.985, 1].map((k) => [k, 0]);
   const I = W - 0.01, O = W + 0.004;
   for (const at of [(u) => [u, -I], (u) => [-u, I], (u) => [-I, -u], (u) => [I, u]] as ((u: number) => [number, number])[]) mesh(strip(40, at, [[0, 1], [1, 0]]), back);
-  for (const at of [(u) => [u, O], (u) => [-u, -O], (u) => [O, -u], (u) => [-O, u]] as ((u: number) => [number, number])[]) mesh(strip(70, at, rows), face, 5);
+  for (const at of [(u) => [u, O], (u) => [-u, -O], (u) => [O, -u], (u) => [-O, u]] as ((u: number) => [number, number])[]) panes.push(mesh(strip(70, at, rows), face, 5));
   {
     const n = opts.tier === 'low' ? 56 : 90, g = new PlaneGeometry(2 * W, 2 * W, n, n).rotateX(-Math.PI / 2), p = g.getAttribute('position'), a = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) a[i] = smooth(-2.2, 0.12, S.ground(p.getX(i), p.getZ(i)));

@@ -159,17 +159,20 @@ const WORLD_FRAG = /* glsl */ `
     vec3 col = alb * (mix(gnd, sky, N.y * 0.5 + 0.5) + sun * max(d * 0.72 + 0.28, 0.0) * (1.0 - 0.28 * under * clamp(-vP.y / 5.0, 0.0, 1.0)));
 
     // caustics: two crossing ripple nets, on upward faces, fading with depth
+    float lit = max(N.y, 0.0) * under * (1.0 - smoothstep(0.6, 4.8, -vP.y)) * uLight * f;
+    if (lit > 0.004) {   // walls and the deep floor skip the sums
     vec2 q = vP.xz * 3.1 + 0.6 * sin(vP.zx * 1.9 + uT * 0.5);
     float net = 1.0 - abs(sin(q.x + sin(q.y + uT * 0.8)) * 0.5 + sin(q.y * 1.13 - uT * 0.6 + sin(q.x * 0.9)) * 0.5);
     net = net * net; net = net * net; net = net * net;
-    col += uShal * net * max(N.y, 0.0) * under * (1.0 - smoothstep(0.6, 4.8, -vP.y)) * 0.42 * uLight * f;
+    col += uShal * net * lit * 0.42; }
 
     col *= gloom(vP) * mix(vec3(1.0), uTint, 0.45 * under * (1.0 - uGloss) * (1.0 - uDawn));
 
+    if (uGloss > 0.0) {
     vec3 h = normalize(uSun + toCam);
     col += uGloss * pow(max(dot(N, h), 0.0), 38.0) * 0.55 * f * (0.4 + 0.6 * uLight);
     float rim = pow(1.0 - max(dot(N, toCam), 0.0), 3.0);
-    col += uGloss * rim * waterAt(vP.y) * 0.35;
+    col += uGloss * rim * waterAt(vP.y) * 0.35; }
 
     // the sub's headlamp: a cone of warm light with no shadow map
     vec3 L = vP - uLamp; float dist = length(L); L /= max(dist, 1e-3);
@@ -181,10 +184,9 @@ const WORLD_FRAG = /* glsl */ `
 
     // From above, depth hides things faster: the reef's top shows, the floor is only a guess.
     // Haze: the first two units stay clear, then it thickens in slow drifting banks until far rock melts into the blue.
-    float away = inWater(vP, toCam), bank = 0.5 + 0.5 * sin(vP.x * 1.1 + uT * 0.12 + 1.3 * sin(vP.z * 0.9 - uT * 0.08) + vP.y * 1.9);
-    float haze = max(away - 1.9, 0.0) * (0.06 + 0.13 * bank) * (1.0 - 0.6 * uCalm) * flood(vP);
+    float ff = flood(vP), away = inWater(vP, toCam), bank = 0.5 + 0.5 * sin(vP.x * 1.1 + uT * 0.12 + 1.3 * sin(vP.z * 0.9 - uT * 0.08) + vP.y * 1.9);
+    float haze = max(away - 1.9, 0.0) * (0.06 + 0.13 * bank) * (1.0 - 0.6 * uCalm) * ff;
     float w = 1.0 - exp(-0.155 * (1.0 + 0.9 * uLonely) * away - haze - 0.62 * max(-vP.y, 0.0) * byTop(vP, toCam));
-    float ff = flood(vP);
     vec3 water = waterAt(vP.y);
     water = mix(vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4)), water, ff) * gloom(vP);
     col = mix(col, water, w * under * (1.0 - 0.55 * on));
@@ -220,7 +222,7 @@ export const faceMaterial = () => new ShaderMaterial({
   fragmentShader: /* glsl */ `varying vec3 vP; varying float vTop; ${COMMON}
     void main() {
       float line = smoothstep(0.075, 0.0, vTop);
-      float a = 0.05 + 0.08 * exp(-vTop) + 0.55 * line;
+      float a = (0.05 + 0.08 * exp(-vTop)) * smoothstep(0.0, 0.1, uCalm) + 0.55 * line;   // a sheet of glass from outside, only a waterline from within
       gl_FragColor = vec4(mix(vec3(0.75), mix(vec3(0.62, 0.86, 1.0), vec3(1.0, 0.9, 0.88), uDawn), flood(vP)), a);
       #include <colorspace_fragment>
     }`,
@@ -345,7 +347,7 @@ export const pointMaterial = () => new ShaderMaterial({
 
 /** Studio backdrop: grey, violet, navy with depth, pink at the end. Full-screen, drawn first. */
 export const skyMaterial = () => new ShaderMaterial({
-  uniforms: { ...U, uArtBg: { value: 1 } }, depthTest: false, depthWrite: false,
+  uniforms: { ...U, uArtBg: { value: 1 } }, depthWrite: false,
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
   fragmentShader: /* glsl */ `uniform float uArtBg; uniform vec2 uSunUv; varying vec2 vUv; ${COMMON}
     void main() {

@@ -1,5 +1,5 @@
 /** Builds the block, island, reef, cabinet, sub and small life. Pure geometry. */
-import { Color, Matrix4, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Color, Matrix4, Vector3 } from 'three';
 import { city } from './city';
 import { shipwreck } from './shipwreck';
 import { CORALS } from './coral';
@@ -218,6 +218,21 @@ export async function buildWorld(seed: number, step: () => Promise<void>) {
   const k = new Kit();
   for (const part of [terrain, footpath, island, cabinet, fossils, city, shipwreck, (kit: Kit) => reef(kit, rng(seed))]) { part(k); await step(); }
   return k.build();
+}
+
+/** Cuts the world into slabs by depth, plus the finds in the two far cut faces. Points are shared, only the triangle lists differ. A prop is never split. */
+export function slice(g: BufferGeometry) {
+  const CUTS = [-0.4, -2.3, -4.1], pos = g.getAttribute('position').array, aux = g.getAttribute('aAux').array, cen = g.getAttribute('aCenter').array, idx = g.index!.array, lists: number[][] = Array.from({ length: 6 }, () => []);
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 3, prop = aux[a] !== 0, y = prop ? cen[a + 1] : (pos[a + 1] + pos[idx[i + 1] * 3 + 1] + pos[idx[i + 2] * 3 + 1]) / 3;
+    const n = prop && cen[a + 2] < -HALF ? 5 : prop && cen[a] < -HALF ? 4 : CUTS.filter((c) => y < c).length;
+    lists[n].push(idx[i], idx[i + 1], idx[i + 2]);
+  }
+  return lists.filter((l) => l.length).map((l) => {
+    const geo = new BufferGeometry(), box = new Box3(), v = new Vector3(), n = lists.indexOf(l); for (const k of Object.keys(g.attributes)) geo.setAttribute(k, g.attributes[k]);
+    geo.setIndex(new BufferAttribute(new Uint32Array(l), 1)); for (const i of l) box.expandByPoint(v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+    return { geo, box: box.expandByScalar(0.35), behind: n > 3 ? { axis: n === 4 ? 0 : 2 } : null };   // room for swaying and popping in
+  });
 }
 
 /** The propeller every submarine shares. */

@@ -19,8 +19,8 @@ const staghorn = (k: Kit, r: Rand) => {
   const c = pick(r, ['a77bf0', 'd9a27c', 'e57fa6', '8fa6f5']), tip = 'fff1e2';
   const go = (p: Vector3, d: Vector3, rad: number, len: number, depth: number) => {
     const q = p.clone().addScaledVector(d, len * 0.55), e = q.clone().addScaledVector(d.clone().add(new Vector3(0, 0.25, 0)).normalize(), len * 0.45);
-    k.tube([p.toArray(), q.toArray(), e.toArray()], [rad, rad * 0.86, rad * 0.72], mix(c, tip, depth ? 0 : 0.25), 6, { ao: 0 });
-    if (!depth) { k.ball(rad * 0.74, tip, { at: e.toArray(), seg: 6, ao: 0 }); return; }
+    k.tube([p.toArray(), q.toArray(), e.toArray()], [rad, rad * 0.86, rad * 0.72], mix(c, tip, depth ? 0 : 0.25), 5, { ao: 0 });
+    if (!depth) { k.ball(rad * 0.74, tip, { at: e.toArray(), seg: 5, ao: 0 }); return; }
     const turn = r() * 6.3; for (let i = 0; i < (depth > 1 ? 3 : 2); i++) { const a = turn + i * (depth > 1 ? 2.1 : 3.1); go(i % 2 ? q : e, d.clone().multiplyScalar(0.8).add(new Vector3(Math.cos(a) * 0.75, 0.42, Math.sin(a) * 0.75)).normalize(), rad * 0.74, len * span(r, 0.65, 0.95), depth - 1); }
   };
   for (let i = 0; i < 4; i++) { const a = i * 1.57 + r(); go(new Vector3(Math.cos(a) * 0.05, -0.04, Math.sin(a) * 0.05), new Vector3(Math.cos(a) * 0.65, 1, Math.sin(a) * 0.65).normalize(), 0.04, 0.24, 2); }
@@ -31,7 +31,7 @@ const table = (k: Kit, r: Rand) => {
   const deck = (y: number, R: number, x: number) => {
     const p = r() * 6, tilt: [number, number] = [span(r, -0.1, 0.1), span(r, 0, 0.16)], wob = (a: number) => 1 + 0.1 * Math.sin(a * 3 + p) + 0.045 * Math.sin(a * 17 + p);
     turned(k, [[0.03, y - 0.13], [0.05, y - 0.07], [R * 0.6, y - 0.012], [R, y + 0.012], [R * 0.99, y + 0.03], [R * 0.7, y + 0.034], [R * 0.3, y + 0.026], [0.004, y + 0.022]], 34, wob, (i, j) => (i === 3 || i === 4 ? rim : i < 3 ? mix(c, '4a3a80', 0.35) : j % 3 ? c : mix(c, 'ffffff', 0.18)), [x, 0, 0], tilt);
-    for (let i = 0; i < 22; i++) { const a = r() * 6.3, d = R * Math.sqrt(r()) * 0.88, X = Math.cos(a) * d, Z = Math.sin(a) * d; k.ball([0.012, 0.018, 0.012], rim, { at: [x + X, y + 0.036 + X * tilt[0] + Z * tilt[1], Z], seg: 5, ao: 0 }); }
+    for (let i = 0; i < 16; i++) { const a = r() * 6.3, d = R * Math.sqrt(r()) * 0.88, X = Math.cos(a) * d, Z = Math.sin(a) * d; k.ball([0.012, 0.018, 0.012], rim, { at: [x + X, y + 0.036 + X * tilt[0] + Z * tilt[1], Z], seg: 5, ao: 0 }); }
   };
   const y = span(r, 0.26, 0.36); k.tube([[0, -0.05, 0], [0.01, y * 0.5, 0], [0, y - 0.05, 0]], [0.09, 0.05, 0.055], mix(c, '4a3a80', 0.3), 9);
   deck(y, span(r, 0.28, 0.36), 0); if (r() < 0.55) deck(y + 0.13, span(r, 0.16, 0.21), 0.06);
@@ -60,7 +60,7 @@ const fan = (k: Kit, r: Rand) => {
 /** Soft upright fingers, all leaning with the water. */
 const rods = (k: Kit, r: Rand) => {
   const c = pick(r, ['d9cf6a', 'e8b07a', 'c58cf0']), tip = mix(c, 'fffbe0', 0.5);
-  for (let i = 0; i < 13; i++) { const a = i * 2.4, d = 0.045 * Math.sqrt(i), h = span(r, 0.24, 0.5) * (1 - d), b = 0.05 + 0.5 * d, x = Math.cos(a) * d, z = Math.sin(a) * d, R = span(r, 0.017, 0.023), e: P3 = [x + Math.cos(a) * b * 0.6, h, z + Math.sin(a) * b * 0.6]; k.tube([[x, -0.03, z], [x + Math.cos(a) * b * 0.45, h * 0.45, z + Math.sin(a) * b * 0.45], e], [R, R * 1.05, R * 0.9], c, 7, { sway: 0.09, ao: 0.4 }).ball([R * 0.95, R * 1.3, R * 0.95], tip, { at: e, seg: 7, sway: 0.09, ao: 0 }); }
+  for (let i = 0; i < 13; i++) { const a = i * 2.4, d = 0.045 * Math.sqrt(i), h = span(r, 0.24, 0.5) * (1 - d), b = 0.05 + 0.5 * d, x = Math.cos(a) * d, z = Math.sin(a) * d, R = span(r, 0.017, 0.023), e: P3 = [x + Math.cos(a) * b * 0.6, h, z + Math.sin(a) * b * 0.6]; k.tube([[x, -0.03, z], [x + Math.cos(a) * b * 0.45, h * 0.45, z + Math.sin(a) * b * 0.45], e], [R, R * 1.05, R * 0.9], c, 6, { sway: 0.09, ao: 0.4 }).ball([R * 0.95, R * 1.3, R * 0.95], tip, { at: e, seg: 6, sway: 0.09, ao: 0 }); }
 };
 /** A short soft column crowned with waving arms, each ending in a bead. */
 const anemone = (k: Kit, r: Rand) => {
@@ -77,7 +77,7 @@ const brain = (k: Kit, r: Rand) => {
 /** Stubby knobs packed into a ball. */
 const cauliflower = (k: Kit, r: Rand) => {
   const c = pick(r, ['ff8f66', 'f3c79b', 'ef7fb0', '9f8cf5']), t = mix(c, 'fff8ea', 0.6); k.ball([0.12, 0.09, 0.12], mix(c, '4a2a80', 0.4), { at: [0, 0.04, 0], seg: 10 });
-  for (let i = 0; i < 40; i++) { const u = (i + 0.5) / 44, a = i * 2.39996, up = 1 - u * 1.02, s = Math.sqrt(Math.max(0, 1 - up * up)), d = new Vector3(Math.cos(a) * s, up * 0.85 + 0.05, Math.sin(a) * s), L = span(r, 0.17, 0.205); k.tube([d.clone().multiplyScalar(0.07).toArray(), d.clone().multiplyScalar(L).toArray()], [0.018, 0.023], c, 6, { ao: 0 }).ball(0.0245, t, { at: d.multiplyScalar(L).toArray(), seg: 6, ao: 0 }); }
+  for (let i = 0; i < 40; i++) { const u = (i + 0.5) / 44, a = i * 2.39996, up = 1 - u * 1.02, s = Math.sqrt(Math.max(0, 1 - up * up)), d = new Vector3(Math.cos(a) * s, up * 0.85 + 0.05, Math.sin(a) * s), L = span(r, 0.17, 0.205); k.tube([d.clone().multiplyScalar(0.07).toArray(), d.clone().multiplyScalar(L).toArray()], [0.018, 0.023], c, 5, { ao: 0 }).ball(0.0245, t, { at: d.multiplyScalar(L).toArray(), seg: 5, ao: 0 }); }
 };
 /** Red lumps with dark mouths. */
 const sponge = (k: Kit, r: Rand) => {
