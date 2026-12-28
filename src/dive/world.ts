@@ -327,8 +327,8 @@ export function buildTurtle() {
     for (const s of [-1, 1]) for (const x of [-0.08, 0, 0.076]) lay(x, s * 0.076, 0.029);
     body.ball([0.058, 0.043, 0.043], skin, { at: [0.25, 0.012, 0], seg: 14 }).ball([0.05, 0.03, 0.034], skin, { at: [0.195, 0.002, 0], seg: 10 }).cone(0.014, 0.05, skin, { at: [-0.215, -0.01, 0], rot: [0, 0, Math.PI / 2], seg: 6 });
     for (const s of [-1, 1]) body.ball(0.0105, PAL.dark, { at: [0.274, 0.026, s * 0.034], seg: 8, ao: 0 }).ball([0.062, 0.01, 0.03], skin, { at: [-0.185, -0.012, s * 0.105], rot: [0, s * 0.75, 0], seg: 10 });
-  }, { box: false });
-  fin.prop([0, 0, 0], () => { fin.ball([0.045, 0.012, 0.125], skin, { at: [-0.045, 0, 0.1], rot: [0, -0.5, 0], seg: 12 }); }, { box: false });
+  }, { box: false, star: true });
+  fin.prop([0, 0, 0], () => { fin.ball([0.045, 0.012, 0.125], skin, { at: [-0.045, 0, 0.1], rot: [0, -0.5, 0], seg: 12 }); }, { box: false, star: true });
   return { body: body.build(), fin: fin.build() };
 }
 

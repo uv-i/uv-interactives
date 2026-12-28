@@ -146,9 +146,9 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const giant = (body: BufferGeometry) => { const m = keep(bendMaterial()); return { g: mesh(body, m), bend: m.uniforms.uBend.value as Vector4, beat: m.uniforms.uBeat }; };
   const whale = giant(buildWhale()), shark = giant(buildShark()), hammer = giant(buildHammerhead());
   const moves = createWhale(); let whaleY = -1, spoutT = 0;
-  /* what changes every dive: a bottle in a new hiding place, and a sea turtle that passes once, now alone, now with little ones */
+  /* what changes every dive: a bottle in a new hiding place, and sea turtles that keep passing, now one alone, now with little ones */
   const bottle = mesh(buildBottle(), world), turtleGeo = buildTurtle(), turtles = [0, 1, 2].map(() => { const g = new Group(); scene.add(g); g.add(mesh(turtleGeo.body, world)); const fins = [0, 1].map((i) => { const f = mesh(turtleGeo.fin, world); f.position.set(0.1, -0.005, i ? -0.1 : 0.1); g.add(f); return f; }); return { g, fins }; });
-  const hidden = { bottle: null as S.V2 | null, clock: 0, at: 0, u: 0, dir: 1, y: 0, tilt: 0, n: 0 }; let hid = -1;
+  const hidden = { bottle: null as S.V2 | null, clock: 0, at: 0, u: 0, dir: 1, y: 0, tilt: 0, n: 0, out: false }; let hid = -1;
   const hide = () => { hid = (hid + 1 + Math.floor(Math.random() * (S.BOTTLES.length - 1))) % S.BOTTLES.length; Object.assign(hidden, { bottle: S.BOTTLES[hid], clock: 0, at: 7 + Math.random() * 16, u: 0, dir: Math.random() < 0.5 ? -1 : 1, tilt: Math.random() - 0.5, n: 1 + Math.floor(Math.random() * 3) }); };
   hide();
   /** The whale noticing the sub during a dive. k: how much it has turned to look, 0..1. */
@@ -190,6 +190,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   // The last light, on its way from the claw into the machine. The dark glass goes when it lands.
   const parcel = new Mesh(keep(new SphereGeometry(0.05, 16, 12)), pale), offGlass = mesh(buildOffGlass(), world), offLamp = mesh(buildOffLamp(), world); scene.add(parcel);
+  /* Leaving for another page: the camera flies to the place that page belongs to. */
+  const trip = { t: -1, at: new Vector3(), pos: new Vector3(), look: new Vector3(), dist: 3 };
   let alone = 0;   // 0..1: under the reef with no light yet
   let lit = 0;   // the lighthouse: 0 dark, 1 shining. It is the reason to dive, so it only comes on at the very end.
   orb.add(new Mesh(keep(new SphereGeometry(0.085, 20, 14)), pale));
@@ -325,7 +327,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   // Stops Windows' middle-click auto-scroll from taking the drag.
   const noAuto = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
   const machine = { x: 0, y: 0, r: 0 };   // the lit arcade screen in pixels; r is 0 while it cannot be played
-  let midDrag = false, goalT = 0, playH = 3;
+  let tripU = 0, midDrag = false, goalT = 0, playH = 3;
   addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', blur);
   stage.addEventListener('pointerdown', pd); stage.addEventListener('pointermove', pmv); stage.addEventListener('pointerup', clear); stage.addEventListener('pointercancel', clear); stage.addEventListener('wheel', wheel, { passive: false }); stage.addEventListener('mousedown', noAuto);
 
@@ -480,10 +482,14 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     cx += ((lo < hi ? clamp(shipT >= 0 ? lerp(px, SCREEN[0], 0.55) : px + s.vx * 0.28, lo, hi) : (lo + hi) / 2) - cx) * kc; cy += (clamp(shipT >= 0 ? lerp(py, SCREEN[1], 0.5) : py + s.vy * 0.2, lerp(-3.9, -4.3, shipZ), -1.05) - cy) * kc;
     const tx = lerp(orb3.at.x, cx, z), ty = lerp(-1.72 + orb3.at.y, cy, z), tz = lerp(orb3.at.z, S.PLANE_Z, z), jit = shake * shake * 0.05 * jolt + quake * quake * 0.035; quake = Math.max(0, quake - dt * 1.4);
     cam.position.set(tx + Math.sin(az) * Math.cos(el) * D + jit * Math.sin(t * 71), ty + Math.sin(el) * D + jit * Math.cos(t * 83), tz + Math.cos(az) * Math.cos(el) * D);
-    cam.lookAt(tx, ty, tz);
+    if (trip.t >= 0) {   // picks up from wherever the camera is, so it works from the poster, the dive and the ending alike
+      trip.t = Math.min(1, trip.t + dt / 0.95); const u = trip.t * trip.t * (3 - 2 * trip.t);
+      v3.set(tx, ty, tz).lerp(trip.at, Math.min(1, u * 1.25)); trip.look.copy(v3);
+      trip.pos.copy(cam.position).sub(trip.at).normalize().multiplyScalar(trip.dist).add(trip.at); cam.position.lerp(trip.pos, u); tripU = u; cam.lookAt(trip.look);
+    } else cam.lookAt(tx, ty, tz);
     kick = Math.max(0, kick - dt * 2.2); shake = Math.max(0, shake - dt * 1.9);
     cam.zoom = 1 + 0.05 * Math.sin(kick * Math.PI) * Math.min(jolt, 2);
-    const ox = wide ? lerp(-0.2, 0, z) : 0, oy = wide ? 0 : lerp(lerp(-0.03, 0.2, sheet), 0.07, z);
+    const ox = (wide ? lerp(-0.2, 0, z) : 0) * (1 - tripU), oy = (1 - tripU) * (wide ? 0 : lerp(lerp(-0.03, 0.2, sheet), 0.07, z));
     shot.ox = ox; shot.oy = oy; shot.H = H; cam.setViewOffset(w, h, ox * w, oy * h, w, h); cam.updateMatrixWorld();
 
     /* life */
@@ -550,12 +556,14 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
         bottle.position.set(b.x, b.y + 0.035 * Math.sin(t * 1.1), S.PLANE_Z); bottle.rotation.set(0.3 * Math.sin(t * 0.7), 0.5 * Math.sin(t * 0.35), 0.35 + 0.12 * Math.sin(t * 0.9)); bottle.scale.setScalar(1.15);
         if (z > 0.9 && shipT < 0 && Math.hypot(b.x - px, b.y - py) < 0.36) { hidden.bottle = null; set({ note: nextNote() }); sound.pearl(4); buzz(18); sparks(b.x, b.y, 12, 0.9); for (let n = 0; n < 12; n++) bubble(b.x, b.y, S.PLANE_Z, (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, 0.02 + Math.random() * 0.04); }
       }
-      if (play && z > 0.9 && shipT < 0 && (hidden.clock += dt) > hidden.at && hidden.u === 0) hidden.y = clamp(py + 0.45, -2.75, -1.05);   // wherever they are looking when it comes
-      if (hidden.clock > hidden.at && hidden.u < 1.35) hidden.u += dt / 13;
+      // Around the whole block they cross again and again, just under the surface where nothing hides them.
+      const calm3 = z < 0.05; if (calm3 !== hidden.out) { hidden.out = calm3; hidden.clock = 0; hidden.u = 0; hidden.at = calm3 ? 1 : 6 + Math.random() * 9; }
+      if ((calm3 || (play && z > 0.9 && shipT < 0)) && (hidden.clock += dt) > hidden.at && hidden.u === 0) hidden.y = calm3 ? -0.72 : clamp(py + 0.45, -2.75, -1.05);   // wherever they are looking when it comes
+      if (hidden.clock > hidden.at && (hidden.u += dt / (calm3 ? 17 : 13)) > 1.35) Object.assign(hidden, { u: 0, clock: 0, at: calm3 ? 2 : 10 + Math.random() * 10, dir: Math.random() < 0.5 ? -1 : 1, tilt: Math.random() - 0.5, n: 1 + Math.floor(Math.random() * 3) });
       turtles.forEach(({ g: o, fins }, i) => {
-        const u = hidden.u - i * 0.1, on2 = play && i < hidden.n && u > 0 && u < 1; o.visible = on2; if (!on2) return;
-        const beat = Math.sin(t * (i ? 4.2 : 2.3) + i * 2), big = i ? 0.42 : 0.95;   // long slow strokes, quicker for the small ones
-        o.position.set(hidden.dir * lerp(-2.7, 2.7, u), hidden.y + hidden.tilt * 0.5 * (u - 0.5) + 0.09 * Math.sin(u * 9 + i) + 0.02 * beat + (i ? 0.1 * (i - 1.5) : 0), 1.5 + 0.14 * i);
+        const u = hidden.u - i * (calm3 ? 0.14 : 0.1), on2 = (play || calm3) && i < hidden.n && u > 0 && u < 1; o.visible = on2; if (!on2) return;
+        const beat = Math.sin(t * (i ? 4.2 : 2.3) + i * 2), big = (i ? 0.42 : 0.95) * (calm3 ? 1.75 : 1);   // long slow strokes, quicker for the small ones
+        o.position.set(hidden.dir * lerp(-2.7, 2.7, u), hidden.y + hidden.tilt * 0.5 * (u - 0.5) + 0.09 * Math.sin(u * 9 + i) + 0.02 * beat + (i ? 0.1 * (i - 1.5) * (calm3 ? 1.7 : 1) : 0), (calm3 ? 2.35 : 1.5) + 0.14 * i);
         o.rotation.set(0.12 * Math.sin(t * 0.6 + i), hidden.dir > 0 ? -0.2 : Math.PI + 0.2, 0.09 * Math.cos(u * 9 + i)); o.scale.setScalar(big * smooth(0, 0.07, u) * smooth(1, 0.93, u) + 1e-3);
         fins.forEach((f, k2) => { f.rotation.set(k2 ? Math.PI - 0.55 * beat : 0.55 * beat, 0.25 * Math.cos(t * (i ? 4.2 : 2.3) + i * 2) * (k2 ? -1 : 1), 0); });
       });
@@ -672,6 +680,11 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     begin,
     /** Straight to the ending, for someone who has been there before. */
     end() { sound.unlock(); set({ mode: 'sail', count: 6, ended: true, toggles: ALL_ON }); },
+    /** Fly to where the next page lives: the arcade machine for Games, the lighthouse for lessons, the house for Contact. */
+    leave(to: string) {
+      if (trip.t >= 0) return; blur(); trip.t = 0; sound.dash();
+      if (to.startsWith('/lab')) { trip.at.set(...LAMP); trip.dist = 2.4; } else if (to === '/contact') { trip.at.set(S.HOUSE.x, S.ground(S.HOUSE.x, S.HOUSE.z) + 0.28, S.HOUSE.z); trip.dist = 2; } else { trip.at.set(...SCREEN); trip.dist = 2; }
+    },
     /** Swap how you travel without losing progress. */
     swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
     home() { set({ mode: 'hero', count: 0, ended: false }); },

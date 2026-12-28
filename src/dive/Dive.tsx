@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { readMuted, saveMuted } from '@/shared/ui/ClickSound';
 import { detectQuality } from '@/shared/quality/detectQuality';
@@ -35,6 +36,7 @@ export function Dive() {
   const [saved, setSaved] = useState<Saved | null>(null);   // read after mount: the server cannot know it
   const helm = useRef<HTMLDivElement>(null), ending = useRef<HTMLHeadingElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLDivElement>(null), play = useRef<HTMLAnchorElement>(null), coach = useRef<HTMLDivElement>(null), tether = useRef<HTMLDivElement>(null), needle = useRef<SVGPathElement>(null), metres = useRef<HTMLElement>(null);
+  const router = useRouter(), [leaving, setLeaving] = useState(false);
   const api = useRef<DiveApi | null>(null), queued = useRef<((a: DiveApi) => void) | null>(null);
 
   useEffect(() => {
@@ -80,12 +82,19 @@ export function Dive() {
   // Leaves the ending behind in the history, so the phone's own back button returns to it too.
   const toArcade = () => history.replaceState(null, '', '/?end');
 
+  /** Links to Games, Dev Lab and Contact: the camera flies there first, a wave covers the screen, and the page comes up behind it. */
+  const fly = (e: MouseEvent<HTMLAnchorElement>, to: string) => {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !api.current || boot !== 'ready' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    e.preventDefault(); if (leaving) return;
+    setMenu(false); setLeaving(true); router.prefetch(to); api.current.leave(to); setTimeout(() => router.push(to), 980);
+  };
+
   const nav = (
     <header className={css.top}>
       <Link href="/" className={css.brand}><Image src="/uv-mark.png" alt="" width={44} height={70} priority /><span>UV Interactives</span></Link>
-      <nav aria-label="Main" className={css.links}>{NAV.map(([href, label]) => <Link key={href} href={href} className={css.pill}>{label}</Link>)}</nav>
+      <nav aria-label="Main" className={css.links}>{NAV.map(([href, label]) => <Link key={href} href={href} onClick={(e) => fly(e, href)} className={css.pill}>{label}</Link>)}</nav>
       <button ref={menuBtn} type="button" className={`${css.pill} ${css.menuBtn}`} aria-expanded={menu} aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
-      {menu ? <nav aria-label="Mobile menu" className={`${css.clay} ${css.sheetNav}`}>{NAV.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav> : null}
+      {menu ? <nav aria-label="Mobile menu" className={`${css.clay} ${css.sheetNav}`}>{NAV.map(([href, label]) => <Link key={href} href={href} onClick={(e) => fly(e, href)}>{label}</Link>)}</nav> : null}
     </header>
   );
 
@@ -102,7 +111,7 @@ export function Dive() {
   );
 
   return (
-    <div className={css.root} data-mode={mode} data-ended={ended || undefined} data-looking={looking || undefined} data-quiet={!heard || undefined}>
+    <div className={css.root} data-mode={mode} data-ended={ended || undefined} data-looking={looking || undefined} data-leaving={leaving || undefined} data-quiet={!heard || undefined}>
       <div className={css.stage}>
         <canvas ref={canvas} className={css.canvas} data-on={boot === 'ready' || undefined} aria-hidden="true" />
         {nav}
@@ -181,9 +190,9 @@ export function Dive() {
               {LAYERS.map((l, i) => <button key={l} type="button" className={css.pill} aria-pressed={toggles[l]} onClick={() => useDive.setState((s) => ({ toggles: { ...s.toggles, [l]: !s.toggles[l] } }))}>{STOPS[i].name}</button>)}
             </div>
             <div className={css.cta}>
-              <Link className={`${css.btn} ${css.gold}`} href="/games">See the games</Link>
-              <Link className={css.btn} href="/lab">Learn to build one</Link>
-              <Link className={css.btn} href="/contact">Work with me</Link>
+              <Link className={`${css.btn} ${css.gold}`} href="/games" onClick={(e) => fly(e, '/games')}>See the games</Link>
+              <Link className={css.btn} href="/lab" onClick={(e) => fly(e, '/lab')}>Learn to build one</Link>
+              <Link className={css.btn} href="/contact" onClick={(e) => fly(e, '/contact')}>Work with me</Link>
             </div>
             <p className={css.again}>
               <button type="button" onClick={() => begin('sail')}>Dive again</button>
@@ -192,6 +201,7 @@ export function Dive() {
           </section>
         ) : null}
 
+        {leaving ? <div className={css.wash} aria-hidden="true" /> : null}
         {!diving && boot === 'ready' ? <p className={`${css.pill} ${css.lookHint}`}><Rotate3d />{touch ? 'One finger turns it, two zoom and move' : 'Drag to turn, scroll to zoom, middle-drag to move'}</p> : null}
       </div>
     </div>
