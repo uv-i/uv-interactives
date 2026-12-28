@@ -57,6 +57,11 @@ for (const [kind, x, z, , r] of [...S.RUINS, ...S.WELLS.map(([x, z]) => ['well',
   assert(Math.abs(x) + half < S.HALF + 0.05 && Math.abs(z) + half * 0.4 < S.HALF && S.ground(x, z) < -1, `${kind} at ${x}, ${z} is out of place`);
   if (['front', 'stall', 'hall', 'corner'].includes(kind)) for (let a = 0; a < 6.3; a += 0.1) assert(Math.hypot(S.GUARD.x + S.GUARD.rx * Math.cos(a) - x, (S.GUARD.z + S.GUARD.rz * Math.sin(a) - z) * 1.6) > half * 0.7, `the hammerhead swims into the ${kind} at ${x}, ${z}`);
 }
+// The bottle: always reachable, never in the rock, never picked up just by following the lights.
+for (const b of S.BOTTLES) {
+  assert(Math.abs(b.x) <= S.REACH && b.y - S.ground(b.x, S.PLANE_Z) > 0.32, `bottle out of reach at ${b.x}, ${b.y}`);
+  [S.START, ...S.PICKUPS].forEach((q, i, a) => { for (let k = 0; i && k <= 1; k += 0.02) assert(Math.hypot(S.lerp(a[i - 1].x, q.x, k) - b.x, S.lerp(a[i - 1].y, q.y, k) - b.y) > 0.5, `bottle on the route at ${b.x}, ${b.y}`); });
+}
 // The whale: ten minutes of it stays in its water, never teleports, never does the same move twice running.
 {
   const { createWhale } = await import('./whale.ts'), w = createWhale(S.rng(7)), dt = 1 / 30; let p = w.at(0), top = -9;

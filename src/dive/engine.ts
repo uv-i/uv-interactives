@@ -9,14 +9,14 @@ import {
   PerspectiveCamera, PlaneGeometry, Points, Scene, SphereGeometry, TorusGeometry, Vector3, WebGLRenderer, type Material, Vector4, Quaternion } from 'three';
 import * as S from './sim';
 import { createSound } from './sound';
-import { ALL_ON, useDive } from './store';
+import { ALL_ON, useDive, nextNote } from './store';
 import { U, waveAt, backMaterial, beamMaterial, bendMaterial, faceMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
 import { PAL } from './palette';
 import { EYE, LAMP_AT, SCREW_AT, SHOULDER, WRIST, buildArm, buildDrill, buildJaw, buildSub } from './submarine';
 import { buildHammerhead, buildShark, buildWhale } from './giants';
 import { createWhale } from './whale';
 import { HALOS, buildJar } from './city';
-import { LAMP, SCREEN, buildBoat, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
+import { LAMP, SCREEN, buildBoat, buildBottle, buildTurtle, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
 
 export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; play: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
 export type DiveApi = Awaited<ReturnType<typeof createDive>>;
@@ -139,6 +139,11 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const giant = (body: BufferGeometry) => { const m = keep(bendMaterial()); return { g: mesh(body, m), bend: m.uniforms.uBend.value as Vector4, beat: m.uniforms.uBeat }; };
   const whale = giant(buildWhale()), shark = giant(buildShark()), hammer = giant(buildHammerhead());
   const moves = createWhale(); let whaleY = -1, spoutT = 0;
+  /* what changes every dive: a bottle in a new hiding place, and a sea turtle that passes once, now alone, now with little ones */
+  const bottle = mesh(buildBottle(), world), turtleGeo = buildTurtle(), turtles = [0, 1, 2].map(() => { const g = new Group(); scene.add(g); g.add(mesh(turtleGeo.body, world)); const fins = [0, 1].map((i) => { const f = mesh(turtleGeo.fin, world); f.position.set(0.1, -0.005, i ? -0.1 : 0.1); g.add(f); return f; }); return { g, fins }; });
+  const hidden = { bottle: null as S.V2 | null, clock: 0, at: 0, u: 0, dir: 1, y: 0, tilt: 0, n: 0 }; let hid = -1;
+  const hide = () => { hid = (hid + 1 + Math.floor(Math.random() * (S.BOTTLES.length - 1))) % S.BOTTLES.length; Object.assign(hidden, { bottle: S.BOTTLES[hid], clock: 0, at: 7 + Math.random() * 16, u: 0, dir: Math.random() < 0.5 ? -1 : 1, tilt: Math.random() - 0.5, n: 1 + Math.floor(Math.random() * 3) }); };
+  hide();
   /** The whale noticing the sub during a dive. k: how much it has turned to look, 0..1. */
   const notice = { u: 0, k: 0, left: 0, rest: 4, x: 1.95, y: -2.5, side: 0, time: 0 };
   const fwd = new Vector3(), upV = new Vector3(), sideV = new Vector3(), basis = new Matrix4();
@@ -222,7 +227,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     buzzed = performance.now(); navigator.vibrate?.(ms);
   }
   function reach(i: number) {
-    set({ count: i + 1 }); grab = 1; snapT = 0; buzz(i === 0 ? [20, 40, 70] : 28);   // Physics lands heavier
+    set({ count: i + 1, note: null }); grab = 1; snapT = 0; buzz(i === 0 ? [20, 40, 70] : 28);   // Physics lands heavier
     const p = S.PICKUPS[i];
     // The snap happens at the claw, not where the light was floating.
     v3.copy(caught.position); arms[0].g.localToWorld(v3); sparks(v3.x, v3.y, 10, 0.9);
@@ -521,6 +526,22 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
         o.g.scale.setScalar(size); flex(o, 1.5, 0.2, 1.3, dt); o.beat.value += dt * (2.8 + dash * 4); o.bend.w = 0.17;
       }
     }
+    {
+      const b = hidden.bottle; bottle.visible = play && !scroll && z > 0.3 && !!b;
+      if (b && bottle.visible) {
+        bottle.position.set(b.x, b.y + 0.035 * Math.sin(t * 1.1), S.PLANE_Z); bottle.rotation.set(0.3 * Math.sin(t * 0.7), 0.5 * Math.sin(t * 0.35), 0.35 + 0.12 * Math.sin(t * 0.9)); bottle.scale.setScalar(1.15);
+        if (z > 0.9 && shipT < 0 && Math.hypot(b.x - px, b.y - py) < 0.36) { hidden.bottle = null; set({ note: nextNote() }); sound.pearl(4); buzz(18); sparks(b.x, b.y, 12, 0.9); for (let n = 0; n < 12; n++) bubble(b.x, b.y, S.PLANE_Z, (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, 0.02 + Math.random() * 0.04); }
+      }
+      if (play && z > 0.9 && shipT < 0 && (hidden.clock += dt) > hidden.at && hidden.u === 0) hidden.y = clamp(py + 0.45, -2.75, -1.05);   // wherever they are looking when it comes
+      if (hidden.clock > hidden.at && hidden.u < 1.35) hidden.u += dt / 13;
+      turtles.forEach(({ g: o, fins }, i) => {
+        const u = hidden.u - i * 0.1, on2 = play && i < hidden.n && u > 0 && u < 1; o.visible = on2; if (!on2) return;
+        const beat = Math.sin(t * (i ? 4.2 : 2.3) + i * 2), big = i ? 0.42 : 0.95;   // long slow strokes, quicker for the small ones
+        o.position.set(hidden.dir * lerp(-2.7, 2.7, u), hidden.y + hidden.tilt * 0.5 * (u - 0.5) + 0.09 * Math.sin(u * 9 + i) + 0.02 * beat + (i ? 0.1 * (i - 1.5) : 0), 1.5 + 0.14 * i);
+        o.rotation.set(0.12 * Math.sin(t * 0.6 + i), hidden.dir > 0 ? -0.2 : Math.PI + 0.2, 0.09 * Math.cos(u * 9 + i)); o.scale.setScalar(big * smooth(0, 0.07, u) * smooth(1, 0.93, u) + 1e-3);
+        fins.forEach((f, k2) => { f.rotation.set(k2 ? Math.PI - 0.55 * beat : 0.55 * beat, 0.25 * Math.cos(t * (i ? 4.2 : 2.3) + i * 2) * (k2 ? -1 : 1), 0); });
+      });
+    }
     if (z < 1) {
       gulls.forEach((b, i) => {
         const an = b.a + t * b.sp, dir = Math.sign(b.sp), x = b.x + Math.cos(an) * b.r, gz = b.z + Math.sin(an) * b.r, beat = Math.sin(t * 7 + b.a * 9) * smooth(-0.3, 0.5, Math.sin(t * 0.6 + b.a * 3));   // beats, then glides
@@ -626,8 +647,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   /** `from`: lights already found on an earlier visit. The dive picks up where the last of them was. */
   function begin(mode: 'sail' | 'scroll', from = 0) {
-    sound.unlock(); s = S.newSub(from ? S.PICKUPS[from - 1] : undefined); prev = { x: s.x, y: s.y }; crates = S.newCrates(); got = []; shipT = -1; scrollP = scrollGoal = from ? S.MARKS[from - 1] + 0.02 : 0; scrollVel = 0; still = steered = 0; orb3.yaw = orb3.yawTo = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.vyaw = 0; cx = s.x; cy = s.y; faceT = -1; yaw = HERO.yaw; blur();
-    set({ mode, count: from, ended: false, pearls: 0, toggles: ALL_ON });
+    sound.unlock(); s = S.newSub(from ? S.PICKUPS[from - 1] : undefined); prev = { x: s.x, y: s.y }; crates = S.newCrates(); got = []; shipT = -1; scrollP = scrollGoal = from ? S.MARKS[from - 1] + 0.02 : 0; scrollVel = 0; still = steered = 0; orb3.yaw = orb3.yawTo = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.vyaw = 0; cx = s.x; cy = s.y; faceT = -1; yaw = HERO.yaw; blur(); hide();
+    set({ mode, count: from, ended: false, pearls: 0, note: null, toggles: ALL_ON });
   }
   return {
     begin,
@@ -639,7 +660,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     dash() { dash = true; },
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
-    debug: { gl, cam, scene, U, notice, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
+    debug: { gl, cam, scene, U, notice, hidden, turtles, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); sound.dispose(); trash.forEach((d) => d.dispose()); gl.dispose();
       removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);

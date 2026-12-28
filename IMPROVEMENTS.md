@@ -33,7 +33,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [x] Phone vibration on pickups and bumps (Android only: iPhones do not allow it; 2026-12-28)
 - [x] Stronger claw snap: opens wider, shuts in 0.05 s, bounces, punches forward, has its own click (2026-12-28)
 - [x] Fish scatter and the whale reacts when you come close (2026-12-28)
-- [ ] A hidden thing or two that changes every dive
+- [x] Two hidden things that change every dive: a bottle with a note, and sea turtles passing by (2026-12-28)
 
 ## By area
 **Aesthetics and visuals**

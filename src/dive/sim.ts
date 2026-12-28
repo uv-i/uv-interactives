@@ -55,6 +55,9 @@ export const WELLS: [number, number][] = [[-0.5, 1.72], [-1.62, 1.18], [2.5, 1.3
 /** The tipped court with the kolam. */
 export const KOLAM_AT: [number, number] = [0.62, 2.53];
 
+/** Where the bottle with a note may be hiding. Each dive picks one. All are off the straight route, so it is found by looking around. */
+export const BOTTLES: V2[] = [{ x: -1.9, y: -0.8 }, { x: 1.95, y: -0.85 }, { x: -1.7, y: -1.6 }, { x: 2, y: -2.6 }, { x: -1.5, y: -3.4 }, { x: 2, y: -4.3 }];
+
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export const smooth = (a: number, b: number, x: number) => {

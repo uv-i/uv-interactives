@@ -1,3 +1,15 @@
+/** What the note in the bottle says. Visitors get them in order, so nobody reads the same one twice until they have found them all. */
+export const NOTES = [
+  'Make the jump feel good first. Levels can wait.',
+  'If two players miss it, it’s not the players.',
+  'Grey boxes lie less than pretty ones.',
+  'Change one number at a time, then play.',
+  'Test it with someone who won’t be polite.',
+  'Small and shipped beats big and someday.',
+  'Take out your favourite feature. If nobody asks for it back, it was only for you.',
+  'A good sound can save a simple animation.',
+];
+
 /** Words and links for each stop, in pickup order. */
 export const STOPS = [
   { name: 'Physics', place: 'The Shallows', line: 'Weight. Clay sinks, wood floats, and you glide. Go bump something.', href: '/lab/unity/unity-fundamentals-06-2d', learn: 'The feel of a good jump' },

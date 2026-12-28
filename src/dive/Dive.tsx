@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { readMuted, saveMuted } from '@/shared/ui/ClickSound';
 import { detectQuality } from '@/shared/quality/detectQuality';
-import { STOPS } from './copy';
+import { NOTES, STOPS } from './copy';
 import { Loader } from './Loader';
 import type { DiveApi } from './engine';
 import { LAYERS } from './sim';
@@ -26,7 +26,7 @@ type Boot = 'loading' | 'ready' | 'flat';
 const Preload3D = dynamic(() => import('./engine').then(() => () => null));
 
 export function Dive() {
-  const { mode, count, ended, pearls, toggles, muted, looking } = useDive();
+  const { mode, count, ended, pearls, toggles, muted, note, looking } = useDive();
   const [boot, setBoot] = useState<Boot>('loading');
   const [built, setBuilt] = useState(0);   // 0..1, real build stages
   const [menu, setMenu] = useState(false);
@@ -127,7 +127,7 @@ export function Dive() {
           <p className={css.tally}>{count} of 6 lights</p>
           <ol>{STOPS.map((s, i) => (
             <li key={s.name} data-done={i < count || undefined} data-now={i === count || undefined}>
-              {i < count ? <button type="button" aria-expanded={shown === i} onClick={() => setRead(i)}><i><Check strokeWidth={4} /></i><span>{s.name}</span></button> : <div><i /><span>{s.name}</span></div>}
+              {i < count ? <button type="button" aria-expanded={shown === i} onClick={() => { useDive.setState({ note: null }); setRead(i); }}><i><Check strokeWidth={4} /></i><span>{s.name}</span></button> : <div><i /><span>{s.name}</span></div>}
             </li>
           ))}</ol>
           {pearls && count >= 5 ? <p className={css.pearls}>{pearls} {pearls === 1 ? 'pearl' : 'pearls'}</p> : null}
@@ -140,8 +140,9 @@ export function Dive() {
 
         <div aria-live="polite" className={css.cardWrap}>
           {diving ? (
-            <div key={`${count}-${shown}`} className={`${css.clay} ${css.card}`}>
-              {stop ? <><b>{stop.name} added</b><span>{stop.line}</span>{shown < 5 ? <Link href={stop.href} target="_blank">Learn it: {stop.learn}</Link> : null}</>
+            <div key={`${count}-${shown}-${note}`} className={`${css.clay} ${css.card}`}>
+              {note !== null ? <><b>A note in a bottle</b><span>“{NOTES[note % NOTES.length]}”</span></>
+                : stop ? <><b>{stop.name} added</b><span>{stop.line}</span>{shown < 5 ? <Link href={stop.href} target="_blank">Learn it: {stop.learn}</Link> : null}</>
                 : <><b>{mode === 'scroll' ? (touch ? 'Swipe up to dive' : 'Scroll down to dive') : touch ? 'Hold and drag to steer' : 'Hold the mouse to steer'}</b>
                   <span>{mode === 'scroll' ? 'Every gold light on the way adds a layer to this grey game.' : `${touch ? 'The sub follows your finger.' : 'The sub follows it. Arrow keys work too.'} Catch the gold light, the first of six.`}</span></>}
               {next ? <p className={css.next}><i />Next: {next.name}{mode === 'sail' ? <small>follow the gold dots</small> : null}</p> : null}

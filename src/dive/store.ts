@@ -10,11 +10,13 @@ export interface DiveState {
   pearls: number;
   toggles: Record<Layer, boolean>;
   muted: boolean;
+  /** Which note the bottle held, while it is being read. */
+  note: number | null;
   /** Turning or zooming the block right now: the words step back. */
   looking: boolean;
 }
 export const ALL_ON: Record<Layer, boolean> = { physics: true, art: true, light: true, sound: true, juice: true };
-export const useDive = create<DiveState>(() => ({ mode: 'hero', count: 0, ended: false, pearls: 0, toggles: ALL_ON, muted: false, looking: false }));
+export const useDive = create<DiveState>(() => ({ mode: 'hero', count: 0, ended: false, pearls: 0, toggles: ALL_ON, muted: false, note: null, looking: false }));
 
 /** What a returning visitor gets back. Position, pearls and the reef's seed are not kept: only how many lights, and whether they ever finished. */
 export interface Saved { mode: 'sail' | 'scroll'; count: number; done: boolean }
@@ -24,6 +26,10 @@ export function readDive(): Saved {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     return { mode: v?.mode === 'scroll' ? 'scroll' : 'sail', count: Number.isInteger(v?.count) && v.count > 0 && v.count < 6 ? v.count : 0, done: v?.done === true };
   } catch { return NEW; }   // storage blocked or unreadable: treat them as new
+}
+/** Notes come in order. How many this visitor has found is all that is kept. */
+export function nextNote(): number {
+  try { const n = Math.max(0, Math.floor(Number(localStorage.getItem('uvi-notes')))) || 0; localStorage.setItem('uvi-notes', String(n + 1)); return n; } catch { return Math.floor(Math.random() * 1000); }
 }
 export function saveDive() {
   return useDive.subscribe((s, was) => {
