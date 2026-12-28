@@ -10,9 +10,9 @@ import { BufferAttribute, BufferGeometry, Color, Vector3 } from 'three';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
 
-const whole = (draw: (k: Kit) => void) => { const k = new Kit(); k.prop([0, 0, 0], () => draw(k)); return k.build(); };
+export const whole = (draw: (k: Kit) => void, opts: Parameters<Kit['prop']>[2] = {}) => { const k = new Kit(); k.prop([0, 0, 0], () => draw(k), opts); return k.build(); };
 /** Rows of numbers, first column = x, with smooth rows added in between, or a bend shows as corners. */
-const smooth = (rows: number[][], per = 4) => {
+export const smooth = (rows: number[][], per = 4) => {
   const n = rows.length, out: number[][] = [];
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < per; j++) {
     const u = j / per, [a, b, c, d] = [rows[Math.max(0, i - 1)], rows[i], rows[i + 1], rows[Math.min(n - 1, i + 2)]], h = c[0] - b[0], u2 = u * u, u3 = u2 * u;
@@ -21,7 +21,7 @@ const smooth = (rows: number[][], per = 4) => {
   return [...out, rows[n - 1]];
 };
 /** One closed skin over loops of points, each point with its own colour. */
-const skin = (k: Kit, loops: P3[][], paint: (i: number, j: number) => string) => {
+export const skin = (k: Kit, loops: P3[][], paint: (i: number, j: number) => string, glow = 0, sway = 0) => {
   const m = loops[0].length, pos = loops.flat(2), idx: number[] = [], rgb: number[] = [], c = new Color();
   loops.forEach((l, i) => l.forEach((_, j) => { c.set('#' + paint(i, j)); rgb.push(c.r, c.g, c.b); }));
   for (let i = 0; i < loops.length - 1; i++) for (let j = 0; j < m; j++) { const l = (j + 1) % m; idx.push(i * m + j, i * m + l, (i + 1) * m + j, (i + 1) * m + j, i * m + l, (i + 1) * m + l); }
@@ -29,7 +29,7 @@ const skin = (k: Kit, loops: P3[][], paint: (i: number, j: number) => string) =>
   for (let i = 0; i < idx.length; i += 3) vol += at(idx[i]).dot(at(idx[i + 1]).cross(at(idx[i + 2])));
   if (vol < 0) idx.reverse();   // mirrored fins come out inside-out otherwise
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(rgb), 3)); g.setIndex(idx); g.computeVertexNormals();
-  k.add(g, 'ffffff', { ao: 0.1 });
+  k.add(g, 'ffffff', { ao: glow ? 0 : 0.1, glow, sway });
 };
 type Along = (u: number) => number;
 /** One level blade across the body, tip to tip. Everything is a function of u: 0 in the middle, 1 at the tips. */
@@ -90,16 +90,17 @@ export const buildWhale = () => whole((k) => {
 /** A fin from the body out to its tip, one curved blade. Front and back edge run along x, so it can sweep back.
  *  bow: how far the front edge bulges, bite: how deep the back edge is cut in. */
 interface Fin { root: P3; tip: P3; wide: number; bow?: number; bite?: number; thick?: number; notch?: boolean }
-const fin = (k: Kit, f: Fin, paint: (u: number, back: number, side: number) => string) => {
-  const [r, t] = [new Vector3(...f.root), new Vector3(...f.tip)], d = t.clone().sub(r).setX(0).normalize(), out = new Vector3(1, 0, 0).cross(d), S = 14, R = 10;
+export const fin = (k: Kit, f: Fin, paint: (u: number, back: number, side: number) => string, S = 14, R = 10) => {
+  const [r, t] = [new Vector3(...f.root), new Vector3(...f.tip)], d = t.clone().sub(r).setX(0).normalize(), out = new Vector3(1, 0, 0).cross(d);
   skin(k, Array.from({ length: S + 1 }, (_, i) => {
     const u = i / S, bend = Math.sin(Math.PI * u ** 0.8), a = r.x + f.wide / 2 + (t.x - r.x - f.wide / 2) * u + (f.bow ?? 0) * bend, b = r.x - f.wide / 2 + (t.x - r.x + f.wide / 2 - 0.014) * u + (f.bite ?? 0) * bend + (f.notch && u > 0.8 && u < 0.88 ? 0.03 : 0);
     return Array.from({ length: R }, (_, j): P3 => { const q = (j / R) * Math.PI * 2; return [(a + b) / 2 + ((a - b) / 2) * Math.cos(q), r.y + (t.y - r.y) * u, r.z + (t.z - r.z) * u].map((v, n) => v + out.toArray()[n] * Math.sin(q) * (f.thick ?? 0.016) * (1 - 0.75 * u)) as P3; });
   }), (i, j) => { const q = (j / R) * Math.PI * 2; return paint(i / S, -Math.cos(q), Math.sin(q)); });
 };
 const pair = (f: Fin, s: number): Fin => ({ ...f, root: [f.root[0], f.root[1], f.root[2] * s], tip: [f.tip[0], f.tip[1], f.tip[2] * s] });
+export type Paint = (x: number, up: number, j: number) => string;
 /** The body as one skin, N points round. */
-const hide = (k: Kit, shape: number[][], N: number, paint: (x: number, up: number, j: number) => string) => {
+export const hide = (k: Kit, shape: number[][], N: number, paint: Paint) => {
   const on = onBody(shape), turn = (j: number) => (j / N) * Math.PI * 2;
   skin(k, shape.map(([x]) => Array.from({ length: N }, (_, j) => on(x, Math.sin(turn(j)), Math.cos(turn(j)) < 0 ? -1 : 1))), (i, j) => paint(shape[i][0], Math.sin(turn(j)), j));
   return on;

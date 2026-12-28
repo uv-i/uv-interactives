@@ -248,15 +248,6 @@ export function buildScrew() {
   return prop.build();
 }
 
-export function buildFish() {
-  const k = new Kit();
-  k.prop([0, 0, 0], () => {
-    k.ball([0.17, 0.1, 0.06], 'ffffff', { seg: 12 }).cone(0.11, 0.12, 'ffffff', { at: [-0.19, 0, 0], rot: [0, 0, -Math.PI / 2], scale: [1, 1, 0.3], seg: 6 });
-    for (const s of [-1, 1]) k.ball(0.02, PAL.dark, { at: [0.105, 0.025, s * 0.045], seg: 6 });
-  }, { box: false });
-  return k.build();
-}
-
 /** A small rowing boat, bow along +x, y = 0 at the waterline. */
 export function buildBoat() {
   const k = new Kit(), up: P3 = [-Math.PI / 2, 0, 0];
@@ -293,15 +284,6 @@ export function buildCrate() {
       k.box([0.028, 0.028, s * 1.1], 'e0a35f', { at: [a * s * 0.48, b * s * 0.48, 0], r: 0.006 });
     }
   });
-  return k.build();
-}
-
-export function buildJelly() {
-  const k = new Kit();
-  k.prop([0, 0, 0], () => {
-    k.ball([0.17, 0.14, 0.17], PAL.coral[3], { glow: 1, seg: 14 });
-    for (let i = 0; i < 5; i++) { const a = i * 1.257, pts: P3[] = [], r: number[] = []; for (let t = 0; t < 6; t++) { const w = t % 2 ? 0.12 : 0.085; pts.push([w * Math.cos(a), -0.05 - t * 0.075, w * Math.sin(a)]); r.push(0.012); } k.tube(pts, r, PAL.coral[3], 4, { glow: 1 }); }
-  }, { box: false });
   return k.build();
 }
 

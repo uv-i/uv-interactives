@@ -60,7 +60,7 @@ export class Kit {
       this.nor.push(n[j], n[j + 1], n[j + 2]);
       if (own) col.setRGB(own.getX(i), own.getY(i), own.getZ(i));
       this.col.push(col.r * k, col.g * k, col.b * k);
-      this.aux.push(mode, glow, sway * Math.max(0, y - cy));
+      this.aux.push(mode, glow, sway * Math.abs(y - cy));
       this.cen.push(cx, cy, cz);
     }
     geo.dispose(); g.dispose();

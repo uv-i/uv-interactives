@@ -13,10 +13,11 @@ import { ALL_ON, useDive, nextNote } from './store';
 import { U, waveAt, backMaterial, beamMaterial, bendMaterial, faceMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
 import { PAL } from './palette';
 import { EYE, LAMP_AT, SCREW_AT, SHOULDER, WRIST, buildArm, buildDrill, buildJaw, buildSub } from './submarine';
+import { buildBanner, buildBellJelly, buildGolden, buildSpotJelly, buildSweetlips } from './fish';
 import { buildHammerhead, buildShark, buildTurtle, buildWhale } from './giants';
 import { createWhale } from './whale';
 import { HALOS, buildJar } from './city';
-import { LAMP, SCREEN, buildBoat, buildBottle, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
+import { LAMP, SCREEN, buildBoat, buildBottle, buildCloud, buildCrate, buildGull, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
 
 export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; play: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
 export type DiveApi = Awaited<ReturnType<typeof createDive>>;
@@ -40,7 +41,7 @@ const MOODS = [[1.04, 1.04, 1], [0.8, 1.14, 0.98], [0.62, 0.74, 0.95], [0.72, 1,
 /** Where a depth lies between those, blended. */
 const moodAt = (y: number) => { const p = S.PICKUPS; let i = 0; while (i < p.length - 2 && y < p[i + 1].y) i++; const u = smooth(p[i].y, p[i + 1].y, y); return MOODS[i].map((v, c) => lerp(v, MOODS[i + 1][c], u)); };
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
-const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NL = 18, NX = 7 + NG + NL;     // bubbles, plankton, sparks, pearls + city lamps + gold trail + halo
+const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NL = 24, NX = 7 + NG + NL;     // bubbles, plankton, sparks, pearls + 18 city lamps and 6 jellyfish + gold trail + halo
 
 /** Stages between two frames of the loader. Only the count matters: it is what `onStep` is measured against. */
 const STEPS = 13;
@@ -126,11 +127,14 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   /* ------------------------------------------------------------------- life */
   const inst = (g: BufferGeometry, n: number) => { const m = new InstancedMesh(keep(g), world, n); m.frustumCulled = false; scene.add(m); keep(m); return m; };
   const M = new Matrix4(), gullM = new Matrix4(), wingM = new Matrix4(), gullE = new Euler();
-  const FISH = 40;
-  const crateMesh = inst(buildCrate(), S.CRATES.length), jarMesh = inst(buildJar(), S.JARS.length), fishMesh = inst(buildFish(), FISH + 7), jellyMesh = inst(buildJelly(), 6);
-  const fish = Array.from({ length: FISH }, (_, i) => ({ school: i < 26 ? 0 : 1, a: rand() * 6.3, r: 0.25 + rand() * 0.6, h: (rand() - 0.5) * 0.7, z: rand() * 0.8, s: 0.32 + rand() * 0.2, sp: 0.8 + rand() * 0.4, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0 }));
-  fish.forEach((f, i) => fishMesh.setColorAt(i, new Color('#' + (f.school ? PAL.coral[1] : PAL.cream))));
-  for (let i = 0; i < 7; i++) fishMesh.setColorAt(FISH + i, new Color('#' + PAL.coral[i % 2 ? 3 : 0]));   // the shoal that lives in the wells
+  /** Three schools, one species each. x, y, z: what they swim round. pack: 1 = strung out in a ring, 0.2 = shoulder to shoulder. */
+  const SCHOOLS = [
+    { n: 16, x: -1.1, y: -1.75, z: 0.7, dir: 1, pack: 1, size: 0.5, build: buildBanner },
+    { n: 10, x: 1.7, y: -2.9, z: 0.5, dir: -1, pack: 1, size: 0.5, build: buildGolden },
+    { n: 15, x: 0.35, y: -3.35, z: 0.55, dir: 1, pack: 0.2, size: 0.56, build: buildSweetlips },
+  ];
+  const crateMesh = inst(buildCrate(), S.CRATES.length), jarMesh = inst(buildJar(), S.JARS.length), schoolMesh = SCHOOLS.map((o, i) => inst(o.build(), o.n + (i === 1 ? 7 : 0))), jellyMesh = [buildBellJelly(), buildSpotJelly()].map((g) => inst(g, 3));   // the 7 extra golden ones live in the wells
+  const fish = SCHOOLS.flatMap((o, school) => Array.from({ length: o.n }, (_, i) => ({ school, i, a: rand() * 6.3 * o.pack, r: 0.25 + rand() * 0.6, h: (rand() - 0.5) * 0.7, z: rand() * 0.8, s: o.size * (0.85 + rand() * 0.3), sp: o.pack < 1 ? 1 : 0.8 + rand() * 0.4, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0 })));
   const jellies = Array.from({ length: 6 }, (_, i) => ({ x: -2.3 + i * 0.62 + rand() * 0.3, y: -2.9 - rand() * 1.4, z: 0.9 + rand() * 1.0, s: 0.34 + rand() * 0.34, p: rand() * 6 }));
 
   const cloudMesh = inst(buildCloud(), CLOUDS.length), boatMesh = inst(buildBoat(), 3), gull = buildGull(), gullMesh = inst(gull.body, 8), wingMesh = inst(gull.wing, 16);
@@ -213,6 +217,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const away = S.newSub({ x: 99, y: 0 }); let got: boolean[] = [], city = 0, woke = 0;
   const wellAt = S.WELLS.map(([x, z]) => ({ x, y: S.ground(x, z) + 0.24, z, rest: 0 })), burst = { well: 0, t: 9 };
   for (let i = 0; i < HALOS.length; i++) tint(NB + NP + NS + ND + 6 + i, HALOS[i][3] ? 'ff8fd4' : '5ff0dc');
+  for (let i = 0; i < 6; i++) tint(NB + NP + NS + ND + NL + i, '4aa0ff');
 
   /* ------------------------------------------------------------------ state */
   let s = S.newSub(), prev = { x: s.x, y: s.y }, crates = S.newCrates(), t = 0, acc = 0, zoomT = 0, sheet = 0, dawn = 0, faceT = 1, yaw = -0.25, pitch = 0, stretch = 0, shake = 0, kick = 0;
@@ -499,9 +504,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       if (c.thud > 0.7 && z > 0.5) { sound.knock(Math.min(1.5, c.thud)); for (let n = 0; n < 9; n++) bubble(c.x + (Math.random() - 0.5) * 0.25, c.y, S.PLANE_Z, (Math.random() - 0.5) * 0.8, 0.1 + Math.random() * 0.35, 0.02 + Math.random() * 0.04); }
       c.thud = 0;
     }); crateMesh.instanceMatrix.needsUpdate = jarMesh.instanceMatrix.needsUpdate = true;
-    fish.forEach((f, i) => {
-      const an = f.a + t * 0.32 * f.sp * (f.school ? -1 : 1), fx = (f.school ? 1.7 : -1.1) + Math.cos(an) * (0.6 + f.r), fz = (f.school ? 0.5 : 0.7) + Math.sin(an) * (0.35 + f.r * 0.5) + f.z * 0.4;
-      const dir = f.school ? -1 : 1, fy = (f.school ? -2.9 : -1.75) + f.h + 0.06 * Math.sin(t * 1.3 + f.a * 5);
+    fish.forEach((f) => {
+      const o = SCHOOLS[f.school], dir = o.dir, an = f.a + t * 0.32 * f.sp * dir, fx = o.x + Math.cos(an) * (0.6 + f.r), fz = o.z + Math.sin(an) * (0.35 + f.r * 0.5) + f.z * 0.4, fy = o.y + f.h + 0.06 * Math.sin(t * 1.3 + f.a * 5);
       // A moving sub scares them; a parked one does not. They bolt, then drift back to the school.
       // The sub's lane is in front of them, so closeness is judged by eye: across and up, not depth.
       const ax = fx + f.ox - px, ay = fy + f.oy - py, far = Math.hypot(ax, ay), push = play ? 17 * smooth(0.95, 0.2, far) * smooth(0.15, 0.8, speed) : 0, fd = Math.min(dt, 0.05);
@@ -511,7 +515,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       f.ox += f.vx * fd; f.oy += f.vy * fd; f.oz += f.vz * fd;
       const x = clamp(fx + f.ox, Math.min(fx, 0.12 - S.HALF), Math.max(fx, S.HALF - 0.12)), fz2 = fz + f.oz, y = Math.min(-0.2, Math.max(fy + f.oy, S.ground(x, fz2) + 0.2));
       const hx = -Math.sin(an) * dir * 0.3 + f.vx, hz = Math.cos(an) * dir * 0.18 + f.vz, rush = Math.min(1, Math.hypot(f.vx, f.vy));
-      fishMesh.setMatrixAt(i, matrixFrom(M, x, y, fz2, Math.atan2(-hz, hx) + 0.25 * Math.sin(t * 9 * f.sp + f.a * 9) + 0.3 * rush * Math.sin(t * 31 + f.a * 9), Math.atan2(f.vy, 0.5 + Math.hypot(hx, hz)), Math.max(1e-3, f.s * (1 - alone))));   // nobody else down here in the dark
+      schoolMesh[f.school].setMatrixAt(f.i, matrixFrom(M, x, y, fz2, Math.atan2(-hz, hx) + 0.25 * Math.sin(t * 9 * f.sp + f.a * 9) + 0.3 * rush * Math.sin(t * 31 + f.a * 9), Math.atan2(f.vy, 0.5 + Math.hypot(hx, hz)), Math.max(1e-3, f.s * (1 - alone))));   // nobody else down here in the dark
     });
     /* wells: with Juice on, whatever hid in there bolts as you pass */
     wellAt.forEach((o, i) => {
@@ -519,9 +523,9 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       o.rest = 9; burst.well = i; burst.t = 0; for (let n = 0; n < 26; n++) bubble(o.x + (Math.random() - 0.5) * 0.2, o.y + Math.random() * 0.25, o.z + (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.3, 0.25 + Math.random() * 0.7, 0.025 + Math.random() * 0.05);
     });
     burst.t += dt;
-    for (let i = 0; i < 7; i++) { const o = wellAt[burst.well], u = Math.max(0, burst.t - i * 0.07), an = i * 0.9 + u * 3.2, r = 0.05 + 0.3 * u, f = 0.4 * smooth(0, 0.25, u) * smooth(2.6, 1.8, u); fishMesh.setMatrixAt(FISH + i, matrixFrom(M, o.x + r * Math.cos(an), o.y + 0.75 * u - 0.1 * u * u, o.z + r * 0.6 * Math.sin(an), Math.atan2(-Math.cos(an), -Math.sin(an)), 0.5, Math.max(1e-3, f))); }
-    fishMesh.instanceMatrix.needsUpdate = true;
-    jellies.forEach((j, i) => jellyMesh.setMatrixAt(i, matrixFrom(M, j.x, j.y + 0.22 * Math.sin(t * 0.5 + j.p), j.z, j.p, 0.12 * Math.sin(t * 0.8 + j.p), Math.max(1e-3, j.s * Math.min(jolt, 1.9) * (1 + 0.1 * Math.sin(t * 2.4 + j.p)))))); jellyMesh.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < 7; i++) { const o = wellAt[burst.well], u = Math.max(0, burst.t - i * 0.07), an = i * 0.9 + u * 3.2, r = 0.05 + 0.3 * u, f = 0.4 * smooth(0, 0.25, u) * smooth(2.6, 1.8, u); schoolMesh[1].setMatrixAt(SCHOOLS[1].n + i, matrixFrom(M, o.x + r * Math.cos(an), o.y + 0.75 * u - 0.1 * u * u, o.z + r * 0.6 * Math.sin(an), Math.atan2(-Math.cos(an), -Math.sin(an)), 0.5, Math.max(1e-3, f))); }
+    for (const m of schoolMesh) m.instanceMatrix.needsUpdate = true;
+    jellies.forEach((j, i) => jellyMesh[i % 2].setMatrixAt(i >> 1, matrixFrom(M, j.x, j.y + 0.22 * Math.sin(t * 0.5 + j.p), j.z, j.p, 0.12 * Math.sin(t * 0.8 + j.p), Math.max(1e-3, j.s * Math.min(jolt, 1.9) * (1 + 0.1 * Math.sin(t * 2.4 + j.p)))))); for (const m of jellyMesh) m.instanceMatrix.needsUpdate = true;
     BOATS.forEach(([bx, bz, yw], i) => { const r = 0.2, fx = Math.cos(yw), fz = -Math.sin(yw); boatMesh.setMatrixAt(i, matrixFrom(M, bx, waveAt(bx, bz) + 0.005, bz, yw + 0.06 * Math.sin(t * 0.5 + i * 2) * L.physics, Math.atan2(waveAt(bx + fx * r, bz + fz * r) - waveAt(bx - fx * r, bz - fz * r), 2 * r) * 0.8, 0.66)); }); boatMesh.instanceMatrix.needsUpdate = true;
     {
       // It slows, drifts nearer and rolls on its side to look, calls once, then goes back to its business.
@@ -650,6 +654,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     for (let i = NB + NP + NS; i < NB + NP + NS + ND; i++) { const j = i * 3; if (life[i] > 0) { vel[j + 1] -= 4.6 * dt; for (let q = 0; q < 3; q++) pp[j + q] += vel[j + q] * dt; if (pp[j + 1] < 0.02) { pp[j + 1] = 0.02; vel[j + 1] = 0; vel[j] *= 1 - 3 * dt; vel[j + 2] *= 1 - 3 * dt; } life[i] -= dt * 0.55; } pa.set([0.15 + 0.1 * (1 - Math.max(0, life[i])), Math.min(1, Math.max(0, life[i]) * 2) * (1 - z), 1], j); }
     PEARLS.forEach((p, i) => { const j = (NB + NP + NS + ND + i) * 3; pp.set([p.x, p.y + 0.03 * Math.sin(t * 2.5 + i), S.PLANE_Z], j); pa.set([0.2, juicy && !got[i] ? 0.95 : 0, 1], j); });
     HALOS.forEach(([x, y, hz, market], i) => { const j = (NB + NP + NS + ND + 6 + i) * 3; pp.set([x, y, hz], j); pa.set([0.55, (market ? smooth(0, 0.3, woke) : city) * (0.5 + 0.14 * Math.sin(t * 1.3 + i * 2.4)) * L.artBg, 2], j); });
+    jellies.forEach((o, i) => { const j = (NB + NP + NS + ND + NL + i) * 3; pp.set([o.x, o.y + 0.22 * Math.sin(t * 0.5 + o.p) - 0.05 * o.s, o.z], j); pa.set([2.1 * o.s, L.artBg * (0.34 + 0.1 * Math.sin(t * 2.4 + o.p)), 2], j); });   // the light round each jellyfish
     aPos.needsUpdate = aA.needsUpdate = true; pm.uniforms.uPx.value = (gl.domElement.height / TAN) * cam.zoom;
 
     /* gauge */
