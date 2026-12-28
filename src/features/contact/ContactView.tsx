@@ -1,5 +1,6 @@
 import type { Service, StudioConfig } from '@/content/models';
 import { Container } from '@/shared/ui/Container';
+import { NextUp } from '@/shared/ui/NextUp';
 import { PageHead } from '@/shared/ui/PageHead';
 import { Sea } from '@/shared/ui/Sea';
 import { ContactForm } from '@/features/contact/ContactForm';
@@ -20,6 +21,7 @@ export function ContactView({ config, services }: { config: StudioConfig; servic
           <h2 className="mt-10 text-3xl">Rather use email?</h2>
           <p className="mt-3 text-lg"><a className="link break-all" href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a></p>
         </div>
+        <NextUp here="/contact" className="!mt-4 lg:col-span-2" />
       </Container></Sea>
     </>
   );

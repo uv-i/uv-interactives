@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Send, Sparkles } from 'lucide-react';
 import { studioConfig } from '@/content/data/config';
@@ -84,7 +85,7 @@ export function ContactForm() {
     <div className="clay grid place-items-center gap-4 p-10 text-center">
       <h2 ref={thanks} tabIndex={-1} className="text-3xl outline-none">Message sent</h2>
       <p className="text-lg text-pearl/90">Thanks for writing. You’ll get a reply by email.</p>
-      <button type="button" onClick={() => setSent(false)} className="btn">Send another</button>
+      <div className="flex flex-wrap justify-center gap-3"><Link href="/games" className="btn btn-gold">See the games</Link><button type="button" onClick={() => setSent(false)} className="btn">Send another</button></div>
     </div>
   );
 

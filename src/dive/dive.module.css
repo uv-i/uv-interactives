@@ -38,7 +38,9 @@
 .links { display: flex; gap: 12px; }
 .menuBtn { display: none; }
 .sheetNav { position: absolute; top: 58px; right: 0; display: grid; padding: 8px; border-radius: 22px; }
-.sheetNav a { padding: 12px 26px 9px; font-weight: 700; font-size: 1.15rem; text-decoration: none; }
+.flatWays { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.sheetNav small { display: block; font-size: 0.95rem; font-weight: 500; }
+.sheetNav a { padding: 10px 22px 7px; line-height: 1.2; font-weight: 700; font-size: 1.15rem; text-decoration: none; }
 
 .hero, .end { position: absolute; z-index: 3; left: clamp(16px, 4.2vw, 80px); top: 53%; transform: translateY(-50%); width: min(44vw, 860px); pointer-events: none; transition: opacity 0.35s; }
 .hero :is(a, button), .end :is(a, button) { pointer-events: auto; }
@@ -58,7 +60,7 @@
 .reset { position: absolute; left: calc(100% + 16px); top: 0; width: 60px; height: 100%; padding: 0; border-radius: 28px; opacity: 0; visibility: hidden; transition: opacity 0.35s, visibility 0.35s, transform 0.18s cubic-bezier(0.3, 1.6, 0.6, 1); }
 .reset svg { width: 26px; height: 26px; margin: 0; }
 .root[data-looking] .reset { opacity: 1; visibility: visible; }
-.play { position: absolute; z-index: 2; left: 0; top: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 18px; border-radius: 22px; background: var(--ac); color: var(--ai); font-weight: 800; font-size: 1.05rem; white-space: nowrap; box-shadow: 0 10px 18px -8px #2a1466, inset 0 -5px 9px #a3560055, inset 0 4px 7px #ffffff66; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
+.play { position: absolute; z-index: 2; left: 0; top: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 18px; border-radius: 22px; background: #fff3e6; color: #2a1466; /* not gold: the ending's one gold button is the way on */ font-weight: 800; font-size: 1.05rem; white-space: nowrap; box-shadow: 0 10px 18px -8px #2a1466, inset 0 -5px 9px #d9a78c55, inset 0 4px 7px #ffffff; opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0.4s; }
 .play[data-on] { opacity: 1; visibility: visible; }
 .play svg { width: 1.3em; }
 .play b { font-weight: inherit; }
@@ -181,8 +183,7 @@
   .top { top: 14px; }
   .brand img { height: 44px; }
   .brand { margin-right: auto; font-size: 1.12rem; gap: 9px; }
-  .menuBtn { display: inline-flex; width: 46px; height: 46px; padding: 0; border-radius: 16px; }
-  .menuBtn svg { width: 24px; height: 24px; margin: 0; }
+  .menuBtn { display: inline-flex; min-height: 44px; padding-inline: 0.9em; }
   .hero { top: 72px; left: 20px; right: 20px; width: auto; transform: none; bottom: 22px; display: flex; flex-direction: column; pointer-events: none; }
   .hero h1 { font-size: clamp(2.35rem, 11vw, 5rem); }
   .hero p { margin: 8px 0 0; font-size: 1.1rem; }

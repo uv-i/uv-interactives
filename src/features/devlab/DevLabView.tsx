@@ -1,6 +1,7 @@
 import type { TeachingPackage, StudioConfig } from '@/content/models';
 import { Github } from 'lucide-react';
 import { Container } from '@/shared/ui/Container';
+import { NextUp } from '@/shared/ui/NextUp';
 import { PageHead } from '@/shared/ui/PageHead';
 import { Sea } from '@/shared/ui/Sea';
 import { JsonLd } from '@/shared/seo/JsonLd';
@@ -50,6 +51,7 @@ export function DevLabView({ teaching, config, tutorials }: {
         </section>
 
         <IdeaForge />
+        <NextUp here="/lab" />
       </Container></Sea>
     </>
   );

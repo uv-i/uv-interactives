@@ -7,6 +7,7 @@ import { NAMES, ROUND, STEP, aim, drop, newGame, step, type Game } from './sim';
 import { createDrawing } from './draw';
 import { createSound } from './sound';
 import { readMuted, saveMuted } from '@/shared/ui/ClickSound';
+import { WAYS } from '@/shared/ways';
 import css from './arcade.module.css';
 
 const KEY = 'uvi-arcade-best';
@@ -25,6 +26,7 @@ export function Arcade() {
   const sound = useRef<ReturnType<typeof createSound> | null>(null), again = useRef<HTMLButtonElement>(null);
   const [phase, setPhase] = useState<Phase>('intro'), [hud, setHud] = useState<Hud>({ left: ROUND, score: 0, next: 0, best: 0 });
   const [result, setResult] = useState<Result | null>(null), [muted, setMuted] = useState(false), [ready, setReady] = useState(false);
+  const endedAt = useRef(0);   // taps meant for the last drop must not press what has just appeared under the finger
   const [home, setHome] = useState('/');   // whoever came from the ending goes back to the ending
   useEffect(() => { if (new URLSearchParams(location.search).get('from') === 'dive') setHome('/?end'); }, []);
 
@@ -54,7 +56,7 @@ export function Arcade() {
       if (id !== shown) { shown = id; setHud(h); }
       if (g.done) {
         mode = 'over'; const top = readBest(), record = g.score > top; if (record) try { localStorage.setItem(KEY, String(g.score)); } catch { /* private window: the best score just isn't kept */ }
-        setResult({ score: g.score, animal: g.best, full: g.full, record, top: Math.max(top, g.score) }); setPhase('over');
+        setResult({ score: g.score, animal: g.best, full: g.full, record, top: Math.max(top, g.score) }); endedAt.current = performance.now(); setPhase('over');
       }
     };
     const ro = new ResizeObserver(() => art.resize()); ro.observe(canvas.current!); art.resize(); raf = requestAnimationFrame(frame);
@@ -107,18 +109,27 @@ export function Arcade() {
             </section>
           ) : null}
           {phase === 'intro' ? null : <h1 className="sr-only">MergeVerse</h1>}
-          <div aria-live="polite">{phase === 'over' && result ? (
-            <section className={css.card}>
-              <Animal l={result.animal} className={css.star} />
-              <h2>{result.full ? 'Board full!' : 'Time’s up!'}</h2>
-              <p>Your biggest was {/^[AEIOU]/.test(NAMES[result.animal]) ? 'an' : 'a'} <b>{NAMES[result.animal]}</b>.</p>
-              <p className={css.score}>{result.score.toLocaleString('en')}</p>
-              <p>{result.record ? 'That’s your best score' : `Your best is ${result.top.toLocaleString('en')}`}</p>
-              <button ref={again} type="button" className={`${css.btn} ${css.gold}`} onClick={() => start.current()}>Play again</button>
-            </section>
-          ) : null}</div>
         </div>
       </div>
+      <div aria-live="polite" className={css.over} data-on={phase === 'over' || undefined} onClickCapture={(e) => { if (performance.now() - endedAt.current < 700) { e.preventDefault(); e.stopPropagation(); } }}>{phase === 'over' && result ? (
+        <section className={css.card}>
+          <div>
+            <Animal l={result.animal} className={css.star} />
+            <h2>{result.full ? 'Board full!' : 'Time’s up!'}</h2>
+            <p>Your biggest was {/^[AEIOU]/.test(NAMES[result.animal]) ? 'an' : 'a'} <b>{NAMES[result.animal]}</b>.</p>
+            <p className={css.score}>{result.score.toLocaleString('en')}</p>
+            <p>{result.record ? 'That’s your best score' : `Your best is ${result.top.toLocaleString('en')}`}</p>
+          </div>
+          <div>
+            <button ref={again} type="button" className={`${css.btn} ${css.gold}`} onClick={() => start.current()}>Play again</button>
+            <p className={css.more}>There’s more to see here</p>
+            <nav aria-label="More on this site" className={css.ways}>
+              {WAYS.map(([href, label]) => <Link key={href} href={href} className={css.pill}>{label}</Link>)}
+              <Link href={home} className={css.back}>Back to the dive</Link>
+            </nav>
+          </div>
+        </section>
+      ) : null}</div>
     </div>
   );
 }

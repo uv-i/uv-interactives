@@ -35,6 +35,19 @@
 .card .score + p { margin-top: 0; }
 .card .btn { margin-top: clamp(10px, 2.6cqh, 18px); }
 .card small { margin-top: 12px; font-size: 0.95rem; }
+.over { position: absolute; inset: 0; z-index: 4; display: none; place-items: center; padding: 12px; container-type: size; }
+.over[data-on] { display: grid; }
+.over .card { position: static; margin: 0; width: min(100%, 380px); max-height: 100%; overflow-y: auto; }
+.over .star { height: clamp(44px, 15cqh, 130px); }
+.over .card > div > .btn { width: 100%; min-height: 52px; }
+.card .more { margin-top: clamp(10px, 2.4cqh, 18px); font-weight: 600; }
+.ways { display: grid; gap: 8px; margin-top: 8px; }
+.ways .back { justify-self: center; display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.root[data-phase='over'] .bar > a { visibility: hidden; }   /* the card has the same link */
+@container (max-height: 600px) {
+  .over .star { height: 48px; } .over .card { padding-block: 12px; } .over .card .score { font-size: 2.1rem; }
+  .over .card .btn, .ways { margin-top: 6px; } .card .more { margin-top: 8px; } .ways { gap: 6px; } .ways .pill, .ways .back { min-height: 40px; }
+}
 .touch { display: none; } .mouse { display: block; }
 @media (pointer: coarse) { .touch { display: block; } .mouse { display: none; } }
 .star { height: clamp(48px, 23cqh, 170px); width: auto; margin: -4px auto 0; animation: hop 1.6s 0.4s infinite ease-in-out; }
@@ -67,5 +80,8 @@
   .card { padding-block: 10px; }
   .card .btn { min-height: 46px; font-size: 1.15rem; margin-top: 8px; }
   .card small { margin-top: 6px; }
+  .over .card { display: grid; grid-template-columns: 1fr 1.1fr; align-items: center; gap: 22px; width: min(100%, 580px); }
+  .over .card > div > .btn { min-height: 44px; margin-top: 0; }
+  .ways { gap: 6px; margin-top: 6px; } .ways .pill { min-height: 40px; } .ways .back { min-height: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { .root * { animation: none !important; transition: none !important; } }

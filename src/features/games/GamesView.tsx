@@ -4,6 +4,7 @@ import { Apple, ExternalLink, Play, Smartphone } from 'lucide-react';
 import type { Game } from '@/content/models';
 import { credits } from '@/content/data/games';
 import { Container } from '@/shared/ui/Container';
+import { NextUp } from '@/shared/ui/NextUp';
 import { PageHead } from '@/shared/ui/PageHead';
 import { Sea } from '@/shared/ui/Sea';
 
@@ -92,6 +93,7 @@ export function GamesView({ games }: { games: Game[] }) {
             ))}
           </div>
         </section>
+        <NextUp here="/games" className="mt-10" />
       </Container></Sea>
     </>
   );

@@ -14,11 +14,11 @@ import type { DiveApi } from './engine';
 import { LAYERS } from './sim';
 import { recordDive } from './funnel';
 import { readDive, saveDive, useDive, type Saved } from './store';
+import { NAV, WAYS } from '@/shared/ways';
 import css from './dive.module.css';
 
 /** The arcade is opened from the ending, and `?end` brings the player back to it. */
 const ARCADE = '/arcade?from=dive';
-const NAV = [['/games', 'Games'], ['/lab', 'Dev Lab'], ['/contact', 'Contact']];
 type Boot = 'loading' | 'ready' | 'flat';
 /**
  * Draws nothing. It makes Next put preload links for the 3D code in the page's HTML, so it downloads beside React instead
@@ -128,8 +128,8 @@ export function Dive() {
     <header className={css.top}>
       <Link href="/" className={css.brand}><Image src="/uv-mark.png" alt="" width={44} height={70} priority /><span>UV Interactives</span></Link>
       <nav aria-label="Main" className={css.links}>{NAV.map(([href, label]) => <Link key={href} href={href} onClick={(e) => fly(e, href)} className={css.pill}>{label}</Link>)}</nav>
-      <button ref={menuBtn} type="button" className={`${css.pill} ${css.menuBtn}`} aria-expanded={menu} aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
-      {menu ? <nav aria-label="Mobile menu" className={`${css.clay} ${css.sheetNav}`}>{NAV.map(([href, label]) => <Link key={href} href={href} onClick={(e) => fly(e, href)}>{label}</Link>)}</nav> : null}
+      <button ref={menuBtn} type="button" className={`${css.pill} ${css.menuBtn}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden /> : <Menu aria-hidden />}{menu ? 'Close' : 'Menu'}</button>
+      {menu ? <nav aria-label="Mobile menu" className={`${css.clay} ${css.sheetNav}`}>{NAV.map(([href, label, what]) => <Link key={href} href={href} onClick={(e) => fly(e, href)}>{label}<small>{what}</small></Link>)}</nav> : null}
     </header>
   );
 
@@ -141,6 +141,7 @@ export function Dive() {
         <h1>Bring the light back</h1>
         <p>A game starts as grey boxes. Each of these layers turns it into something you want to keep playing.</p>
         <ol>{STOPS.map((s) => <li key={s.name} className={css.clay}><h2>{s.name}</h2><p>{s.line}</p><Link href={s.href}>{s.learn}</Link></li>)}</ol>
+        <div className={css.flatWays}>{WAYS.map(([href, label], i) => <Link key={href} className={`${css.btn} ${i ? '' : css.gold}`} href={href}>{label}</Link>)}</div>
       </div>
     </div>
   );
@@ -230,9 +231,7 @@ export function Dive() {
               {LAYERS.map((l, i) => <button key={l} type="button" className={css.pill} aria-pressed={toggles[l]} onClick={() => useDive.setState((s) => ({ toggles: { ...s.toggles, [l]: !s.toggles[l] } }))}>{STOPS[i].name}</button>)}
             </div>
             <div ref={dock} className={css.cta}>
-              <Link className={`${css.btn} ${css.gold}`} href="/games" onClick={(e) => fly(e, '/games')}>See the games</Link>
-              <Link className={css.btn} href="/lab" onClick={(e) => fly(e, '/lab')}>Learn to build one</Link>
-              <Link className={css.btn} href="/contact" onClick={(e) => fly(e, '/contact')}>Work with me</Link>
+              {WAYS.map(([href, label], i) => <Link key={href} className={`${css.btn} ${i ? '' : css.gold}`} href={href} onClick={(e) => fly(e, href)}>{label}</Link>)}
               {reset}
             </div>
             <div className={css.again}>
