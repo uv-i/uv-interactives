@@ -52,7 +52,7 @@ const HUMPBACK = smooth([   // x, top, bottom, half width
   [0.05, 0.188, -0.225, 0.212], [-0.17, 0.186, -0.185, 0.182], [-0.36, 0.16, -0.125, 0.132], [-0.53, 0.125, -0.066, 0.082], [-0.67, 0.093, -0.024, 0.046], [-0.79, 0.066, 0.008, 0.026], [-0.86, 0.046, 0.026, 0.008],
 ]);
 /** A point on a body: x along it, up -1 (belly) .. 1 (back), side -1 / 1. */
-const onBody = (shape: number[][]) => (x: number, up: number, side: number, out = 0): P3 => {
+export const onBody = (shape: number[][]) => (x: number, up: number, side: number, out = 0): P3 => {
   let i = 0; while (i < shape.length - 2 && shape[i + 1][0] > x) i++;
   const a = shape[i], b = shape[i + 1], u = (x - a[0]) / (b[0] - a[0]), [top, low, w] = [1, 2, 3].map((q) => a[q] + (b[q] - a[q]) * u), flat = Math.sqrt(1 - up * up);
   return [x, (top + low) / 2 + up * ((top - low) / 2 + out), side * flat * (w + out)];
@@ -61,11 +61,7 @@ const onWhale = onBody(HUMPBACK);
 const HIDE = '3f4db0', KNOB = '6c79d6', GROOVE = '9f97d2';
 
 export const buildWhale = () => whole((k) => {
-  const N = 30, turn = (j: number) => (j / N) * Math.PI * 2;
-  skin(k, HUMPBACK.map(([x]) => Array.from({ length: N }, (_, j) => onWhale(x, Math.sin(turn(j)), Math.cos(turn(j)) < 0 ? -1 : 1))), (i, j) => {
-    const x = HUMPBACK[i][0], ragged = 0.13 * Math.sin(x * 29 + j * 1.7) + 0.08 * Math.sin(x * 53 - j);
-    return x < 0.93 && Math.sin(turn(j)) < -0.42 - 0.42 * Math.max(0, 0.35 - x) + ragged * (x > 0.35 ? 0.35 : 1) ? BELLY : HIDE;
-  });
+  coat(k, HUMPBACK, HUMPBACK.map(([x]) => x), (x) => parted(x > 0.93 ? -0.9 : -0.42 - 0.42 * Math.max(0, 0.35 - x) + (0.11 * Math.sin(x * 29) + 0.05 * Math.sin(x * 53)) * (x > 0.35 ? 0.35 : 1), 6, 12), (_, n) => (n < 6 ? BELLY : HIDE));
   for (const s of [-1, 1]) {
     for (const up of [-0.55, -0.72, -0.86, -0.96]) k.tube([0.86, 0.72, 0.56, 0.4, 0.24, 0.1].map((x) => onWhale(x, up, s)), [0.002, 0.006, 0.007, 0.007, 0.006, 0.002], GROOVE, 5, { ao: 0 });
     k.tube([[0.935, 0.3], [0.86, 0.28], [0.76, 0.24], [0.66, 0.16], [0.58, 0], [0.53, -0.24]].map(([x, up]) => onWhale(x, up, s)), [0.003, 0.006, 0.007, 0.007, 0.007, 0.003], '232a6b', 5, { ao: 0 });   // mouth
@@ -106,6 +102,16 @@ export const hide = (k: Kit, shape: number[][], N: number, paint: Paint) => {
   return on;
 };
 
+/** A body painted in clean areas. ups(x): where each point sits from belly to back, with two a hair apart where a colour changes: a hard edge.
+ *  why: seen small, a marking one point wide, or one that crosses the rows of points at a slant, breaks up into steps and looks like a low
+ *  resolution. A narrow blend is worse still: thinner than a pixel, its colour is guessed from outside the strip and sparkles. */
+export const coat = (k: Kit, shape: number[][], xs: number[], ups: (x: number) => number[], paint: (x: number, n: number, up: number) => string, slant: (x: number) => number = () => 0) => {
+  const on = onBody(shape), M = ups(0).length, loop = Array.from({ length: 2 * M - 2 }, (_, j) => (j < M ? [j, 1] : [2 * M - 2 - j, -1])), all = xs.map(ups);
+  skin(k, xs.map((x, i) => loop.map(([n, side]) => on(x + slant(x) * all[i][n], all[i][n], side))), (i, j) => paint(xs[i], loop[j][0], all[i][loop[j][0]])); return on;
+};
+/** Points from belly to back that meet in a hard edge at that height: low of them under it, high above. */
+const parted = (edge: number, low: number, high: number) => { const a = Math.asin(Math.max(-0.97, Math.min(0.97, edge))), h = Math.PI / 2; return [...Array.from({ length: low }, (_, i) => Math.sin(-h + ((a + h) * i) / (low - 1))), ...Array.from({ length: high }, (_, i) => Math.sin(a + 0.002 + ((h - a - 0.002) * i) / (high - 1)))]; };
+
 /**
  * A tiger shark and only a tiger shark (owner's photos): blunt square snout, heavy front and a thin tail stock, dark bars
  * that break up and fade down the flank, a ragged line where the white belly starts, and a tail whose long upper half has
@@ -117,8 +123,8 @@ const TIGER = smooth([   // x, top, bottom, half width
 ], 7);
 const GREY = '7384ae', BAR = '5f6f9b', SLIT = '3f4a7c';   // the bars are only a shade darker (owner)
 export const buildShark = () => whole((k) => {
-  const on = hide(k, TIGER, 28, (x, up, j) => {
-    if (up < -0.34 + 0.07 * Math.sin(x * 41 + j * 2.1) + 0.05 * Math.sin(x * 83 - j)) return BELLY;
+  const on = coat(k, TIGER, TIGER.map(([x]) => x), (x) => parted(-0.34 + 0.07 * Math.sin(x * 41) + 0.04 * Math.sin(x * 83), 6, 12), (x, n, up) => {
+    if (n < 6) return BELLY;
     const bar = Math.sin(x * 78 + 0.7 * Math.sin(up * 5 + x * 9)), broken = Math.sin(x * 31 + up * 11);
     return x < 0.36 && up > -0.12 + 0.14 * Math.sin(x * 17) && bar > 0.15 + (up < 0.55 ? 0.35 * broken : -0.1) ? BAR : GREY;
   });
@@ -148,7 +154,7 @@ const HAMMER = smooth([
 ]);
 const SLATE = '9a8fa6', SHADE = '6b6180';
 export const buildHammerhead = () => whole((k) => {
-  const on = hide(k, HAMMER, 24, (_, up) => (up > 0.45 ? SHADE : up > -0.3 ? SLATE : BELLY)), tone = (u: number, back: number) => (u > 0.8 || back > 0.8 ? SHADE : SLATE);
+  const on = coat(k, HAMMER, HAMMER.map(([x]) => x), () => parted(-0.3, 5, 11), (_, n, up) => (n < 5 ? BELLY : up > 0.5 ? SHADE : SLATE)), tone = (u: number, back: number) => (u > 0.8 || back > 0.8 ? SHADE : SLATE);
   blade(k, 44, 0.3, (u) => 0.775 - 0.022 * Math.exp(-((u / 0.1) ** 2)) - 0.012 * Math.exp(-(((u - 0.55) / 0.09) ** 2)) - 0.035 * u ** 4 - 0.04 * Math.max(0, u - 0.93) / 0.07, (u) => 0.655 - 0.1 * Math.exp(-((u / 0.24) ** 2)) + 0.012 * u + 0.05 * Math.max(0, u - 0.95) / 0.05,
     (u) => 0.026 + 0.018 * Math.exp(-((u / 0.3) ** 2)) + 0.006 * u ** 3 - 0.018 * Math.max(0, u - 0.94) / 0.06, (u) => 0.008 + 0.012 * u * u, (u, up) => (up < -0.25 ? BELLY : up > 0.8 || u > 0.9 ? SHADE : SLATE));
   fin(k, { root: [0.15, 0.1, 0], tip: [-0.09, 0.46, 0], wide: 0.24, bow: 0.07, bite: 0.05 }, tone);

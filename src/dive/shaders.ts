@@ -90,7 +90,7 @@ const WORLD_VERT = /* glsl */ `
   #ifdef USE_INSTANCING_COLOR
     // instanceColor is declared by three
   #endif
-  varying vec3 vP, vN, vC; varying float vGlow, vF, vMode;
+  varying vec3 vP, vN; centroid varying vec3 vC; varying float vGlow, vF, vMode;   // centroid: a marking thinner than a pixel takes its colour from inside itself, or it sparkles
   ${COMMON}
   #ifdef BEND
     uniform vec4 uBend; uniform float uBeat;
@@ -139,7 +139,7 @@ const WORLD_VERT = /* glsl */ `
 `;
 const WORLD_FRAG = /* glsl */ `
   uniform float uGloss;
-  varying vec3 vP, vN, vC; varying float vGlow, vF, vMode, vWake;
+  varying vec3 vP, vN; centroid varying vec3 vC; varying float vGlow, vF, vMode, vWake;
   ${COMMON}${FOG}
   void main() {
     vec3 N = normalize(vN), toCam = normalize(cameraPosition - vP);

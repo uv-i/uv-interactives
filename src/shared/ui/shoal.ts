@@ -14,7 +14,7 @@ const U = { uT: { value: 0 }, uDeep: { value: 10 }, uSun: { value: new Vector3(-
 const water = (how: 'SWIM' | 'JELLY' | 'STIFF', k = 1) => new ShaderMaterial({
   defines: { [how]: '' }, uniforms: { ...U, uK: { value: k } }, vertexColors: true, blending: NoBlending,
   vertexShader: /* glsl */ `
-    attribute vec3 aAux; attribute vec4 aBend; attribute float aBeat; uniform float uK, uT; varying vec3 vP, vN, vC; varying float vGlow;
+    attribute vec3 aAux; attribute vec4 aBend; attribute float aBeat; uniform float uK, uT; varying vec3 vP, vN; centroid varying vec3 vC; varying float vGlow;
     ${FLEX}
     float shut(float b) { float u = fract(b); return u < 0.24 ? pow(sin(u / 0.24 * 1.5708), 2.0) : u < 0.8 ? pow(cos((u - 0.24) / 0.56 * 1.5708), 2.0) : 0.0; }
     void main() {
@@ -33,7 +33,7 @@ const water = (how: 'SWIM' | 'JELLY' | 'STIFF', k = 1) => new ShaderMaterial({
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
   fragmentShader: /* glsl */ `
-    uniform float uT, uDeep; uniform vec3 uSun, uFar; varying vec3 vP, vN, vC; varying float vGlow;
+    uniform float uT, uDeep; uniform vec3 uSun, uFar; varying vec3 vP, vN; centroid varying vec3 vC; varying float vGlow;
     void main() {
       vec3 N = normalize(vN), V = cameraPosition - vP; float away = length(V); V /= away;
       float deep = clamp(-vP.y / uDeep, 0.0, 1.0), d = max(dot(N, uSun), 0.0);
@@ -103,7 +103,7 @@ async function make() {
 
   /** Bring this page's sea to life. Returns how to stop it. */
   const start = (host: HTMLElement, still: boolean) => {
-    const px = innerWidth <= 700 ? 70 : 100, sea: Sea = { half: 0, deep: 0, eye: 0 }; let W = 0, H = 0, sharp = Math.min(1.5, devicePixelRatio || 1), raf = 0, last = 0, t = 40, slow = 0, frames = 0, all: Animal[] = [];
+    const px = innerWidth <= 700 ? 70 : 100, sea: Sea = { half: 0, deep: 0, eye: 0 }; let W = 0, H = 0, sharp = Math.min(2, devicePixelRatio || 1), raf = 0, last = 0, t = 40, slow = 0, frames = 0, all: Animal[] = [];
     host.appendChild(canvas); canvas.dataset.on = '';
     const fit = () => {
       const w = host.clientWidth, h = Math.min(innerHeight, host.clientHeight); sea.half = w / 2 / px; sea.deep = host.clientHeight / px; U.uDeep.value = sea.deep;

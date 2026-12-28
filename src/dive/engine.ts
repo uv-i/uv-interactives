@@ -22,8 +22,8 @@ import { LAMP, SCREEN, buildBoat, buildBottle, buildCloud, buildCrate, buildGull
 export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; play: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
 export type DiveApi = Awaited<ReturnType<typeof createDive>>;
 
-// Pixels the canvas may draw. Fill rate, not triangles, is what weak GPUs run out of.
-const BUDGET = { low: 0.9e6, medium: 1.3e6, high: 3.2e6 }, MAX_DPR = { low: 1.5, medium: 1.25, high: 1.75 };
+// Pixels the canvas draws to begin with (govern() adds more where there is room). Fill rate, not triangles, is what weak GPUs run out of.
+const BUDGET = { low: 0.9e6, medium: 1.3e6, high: 3.2e6 }, MAX_DPR = { low: 2, medium: 1.5, high: 2 };
 const FOV = 22, TAN = 2 * Math.tan((FOV * Math.PI) / 360);
 const HERO = { x: 1.0, y: -1.95, z: 1.75, yaw: -Math.PI + 0.52, scale: 1.42 };
 // The sub shrinks as the camera moves in: big enough to love on the poster,
@@ -232,7 +232,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   /* ------------------------------------------------------------------ state */
   let s = S.newSub(), prev = { x: s.x, y: s.y }, crates = S.newCrates(), t = 0, acc = 0, zoomT = 0, sheet = 0, dawn = 0, faceT = 1, yaw = -0.25, pitch = 0, stretch = 0, shake = 0, kick = 0;
-  let cx = s.x, cy = s.y, artOn = true, scrollP = 0, bumpIn = 0, spin = 0, shipT = -1, shipZ = 0, beamK = 1, w = 1, h = 1, scaleDown = 1, dead = false, frames = 0;
+  let cx = s.x, cy = s.y, artOn = true, scrollP = 0, bumpIn = 0, spin = 0, shipT = -1, shipZ = 0, beamK = 1, w = 1, h = 1, detail = 1, dead = false, frames = 0;
   const SHIP = { let: 0.55, lit: 1.3, end: 3.1 }, parcelFrom = new Vector3();   // seconds after the last light is caught
   const L = { physics: 1, light: 1, sound: 0, juice: 1, artBg: 1 };
   const keys = new Set<string>(); let ptr: { x: number; y: number } | null = null, goal: S.V2 | null = null, auto = false, dash = false, lastTap = 0;
@@ -361,25 +361,30 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   }
 
   /* ------------------------------------------------------------------- size */
+  const STEP = 1.15, ceiling = () => Math.min(devicePixelRatio || 1, MAX_DPR[opts.tier]);
   function resize() {
     w = Math.max(1, canvas.clientWidth); h = Math.max(1, canvas.clientHeight);
-    const native = Math.min(devicePixelRatio || 1, MAX_DPR[opts.tier]);
-    gl.setPixelRatio(Math.min(native, Math.sqrt(BUDGET[opts.tier] / (w * h))) * scaleDown);
+    gl.setPixelRatio(Math.min(ceiling(), Math.min(ceiling(), Math.sqrt(BUDGET[opts.tier] / (w * h))) * detail));
     gl.setSize(w, h, false); cam.aspect = w / h;
   }
   const ro = new ResizeObserver(resize); ro.observe(canvas);
 
-  /* Watches its own frame rate: a phone's GPU cannot be known from a desk. Under
-     45 fps it draws fewer pixels; if that buys nothing the limit is elsewhere
-     (battery saver), so the step is undone and it stops. Never steps up: no flicker. */
-  const gov = { t: 0, n: 0, skip: 2, before: 0, done: false };
+  /* Watches its own frame rate, because a GPU cannot be known from a desk. It looks for the sharpest picture that still
+     runs smoothly: a step sharper while there is room, a step back when that costs smoothness, and a longer wait before
+     each new try. Under 40 fps it goes below the budget, once; further only when it is really struggling.
+     why it climbs back: it used to drop for good after one slow moment, and a full HD screen was left with a 845 x 475
+     picture. Small animals fell apart into pixels while the big submarine still looked fine. */
+  const gov = { t: 0, n: 0, skip: 2, best: 0, tried: false, wait: 0, patience: 4 };
   function govern(dt: number) {
-    if (gov.done || dt > 0.25) return;
-    gov.t += dt; gov.n++; if (gov.t < 1.5) return;
+    if (dt > 0.25) { gov.t = gov.n = 0; return; }
+    gov.t += dt; gov.n++; if (gov.t < 1.2) return;
     const fps = gov.n / gov.t; gov.t = gov.n = 0;
-    if (gov.skip-- > 0) return; gov.skip = 0;
-    if (gov.before && fps < gov.before * 1.08) { gov.done = true; scaleDown = Math.min(1, scaleDown / 0.82); resize(); return; }
-    if (fps < 45 && scaleDown > 0.6) { gov.before = fps; gov.skip = 1; scaleDown *= 0.82; resize(); } else gov.before = 0;
+    if (gov.skip-- > 0) return; gov.skip = 0; gov.best = Math.max(gov.best * 0.995, fps); gov.wait--;
+    const set = (k: number, tried = false) => { detail = k; gov.tried = tried; gov.skip = 1; resize(); };
+    if ((detail > 1 && fps < Math.max(52, gov.best * 0.8)) || (fps < 40 && detail > 0.8) || (fps < 28 && detail > 0.6)) {
+      if (gov.tried) gov.patience *= 2;   // that step was too much: ask again later, and less often
+      gov.wait = gov.patience; set(detail > 1 ? Math.max(1, detail / STEP) : detail / STEP);
+    } else { gov.tried = false; if (gov.wait < 0 && fps >= 57 && gl.getPixelRatio() < ceiling() - 0.01) set(detail * STEP, true); }
   }
 
   /* ------------------------------------------------------------------ frame */
