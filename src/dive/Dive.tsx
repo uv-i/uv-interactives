@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Music, Pointer, Rotate3d, RotateCcw, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { ChevronUp, ArrowDown, Check, Gamepad2, Menu, MousePointer2, Music, Pointer, Rotate3d, RotateCcw, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { readMuted, readNoMusic, saveMuted, saveNoMusic } from '@/shared/ui/ClickSound';
 import { detectQuality } from '@/shared/quality/detectQuality';
 import { NOTES, STOPS, TOYS } from './copy';
@@ -33,6 +33,7 @@ export function Dive() {
   const [menu, setMenu] = useState(false);
   const [read, setRead] = useState<number | null>(null);   // an earlier layer reopened from the list
   const [touch, setTouch] = useState(false);
+  const [fold, setFold] = useState(false), [asked, setAsked] = useState(0), card = useRef<HTMLDivElement>(null);   // the card says its piece, then folds to one line; asked = opened again by hand
   const [saved, setSaved] = useState<Saved | null>(null);   // read after mount: the server cannot know it
   const helm = useRef<HTMLDivElement>(null), ending = useRef<HTMLHeadingElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLDivElement>(null), play = useRef<HTMLAnchorElement>(null), coach = useRef<HTMLDivElement>(null), tether = useRef<HTMLDivElement>(null), needle = useRef<SVGPathElement>(null), metres = useRef<HTMLElement>(null);
@@ -43,8 +44,8 @@ export function Dive() {
     const q = detectQuality(); let gone = false;
     setTouch(window.matchMedia('(pointer: coarse)').matches);
     setSaved(readDive());
-    const asked = Math.floor(Number(new URLSearchParams(location.search).get('sea')));
-    const seed = asked >= 1 && asked <= 9999 ? asked : 1 + Math.floor(Math.random() * 9999);
+    const sea = Math.floor(Number(new URLSearchParams(location.search).get('sea')));
+    const seed = sea >= 1 && sea <= 9999 ? sea : 1 + Math.floor(Math.random() * 9999);
     const back = new URLSearchParams(location.search).has('end');
     useDive.setState({ ...useDive.getInitialState(), muted: readMuted(), noMusic: readNoMusic(), ...(back && q.enable3D ? { mode: 'sail', count: 6, ended: true } : {}) });
     if (!q.enable3D) { setBoot('flat'); return; }
@@ -63,6 +64,13 @@ export function Dive() {
   }, []);
 
   useEffect(() => setRead(null), [count, mode]);
+  // The steering instructions stay until the first light is caught. After that a card gets out of the way by itself, but never while it is being used.
+  useEffect(() => {
+    setFold(false); if (!count || ended) return;
+    let id = 0; const using = `:active, :focus-visible, :has(:focus-visible)${touch ? '' : ', :hover'}`;   // a finger leaves :hover behind after it lifts
+    const tidy = () => { if (card.current?.matches(using)) id = window.setTimeout(tidy, 1500); else setFold(true); };
+    id = window.setTimeout(tidy, note === null ? 6000 : 9000); return () => clearTimeout(id);
+  }, [count, read, note, toy, asked, ended, touch]);
   useEffect(recordDive, []);
   useEffect(saveDive, []);
 
@@ -173,7 +181,7 @@ export function Dive() {
           <p className={css.tally}>{count} of 6 lights</p>
           <ol>{STOPS.map((s, i) => (
             <li key={s.name} data-done={i < count || undefined} data-now={i === count || undefined}>
-              {i < count ? <button type="button" aria-expanded={shown === i} onClick={() => { useDive.setState({ note: null }); setRead(i); }}><i><Check strokeWidth={4} /></i><span>{s.name}</span></button> : <div><i /><span>{s.name}</span></div>}
+              {i < count ? <button type="button" aria-expanded={shown === i} onClick={() => { useDive.setState({ note: null }); setRead(i); setAsked((n) => n + 1); }}><i><Check strokeWidth={4} /></i><span>{s.name}</span></button> : <div><i /><span>{s.name}</span></div>}
             </li>
           ))}</ol>
           {pearls && count >= 5 ? <p className={css.pearls}>{pearls} {pearls === 1 ? 'pearl' : 'pearls'}</p> : null}
@@ -191,13 +199,17 @@ export function Dive() {
           {next ? <button type="button" className={`${css.pill} ${css.gold} ${css.peek}`} onClick={() => api.current?.next()}>Take me to the next light: {next.name}</button> : null}
         </> : null}
         <div aria-live="polite" className={css.cardWrap}>
-          {diving ? (
-            <div key={`${count}-${shown}-${note}`} className={`${css.clay} ${css.card}`}>
+          {diving && fold && next ? (
+            <button type="button" className={`${css.clay} ${css.folded}`} aria-expanded={false} onClick={() => { setAsked((n) => n + 1); requestAnimationFrame(() => card.current?.focus()); }}>
+              <i />Next: {next.name}<span>{note !== null ? 'Note' : stop?.name}<ChevronUp aria-hidden="true" /></span>
+            </button>
+          ) : diving ? (
+            <div ref={card} tabIndex={-1} key={`${count}-${shown}-${note}-${asked}`} className={`${css.clay} ${css.card}`}>
               {note !== null ? <><b>A note in a bottle</b><span>“{NOTES[note % NOTES.length]}”</span></>
                 : stop ? <><b>{stop.name} added</b><span>{stop.line}</span>{shown === count - 1 && TOYS[shown] ? <label className={css.toy}><b>{TOYS[shown].name}</b><small aria-hidden="true">{TOYS[shown].from}</small><input type="range" min={0} max={1} step={0.01} value={toy} aria-valuetext={toy < 0.15 ? TOYS[shown].from : toy > 0.85 ? TOYS[shown].to : toy > 0.45 && toy < 0.55 ? 'Normal' : `${Math.round(toy * 100)}%`} onChange={(e) => api.current?.toy(Number(e.target.value))} /><small aria-hidden="true">{TOYS[shown].to}</small></label> : null}{shown < 5 ? <Link href={stop.href} target="_blank">Learn it: {stop.learn}</Link> : null}</>
                 : <><b>{mode === 'scroll' ? (touch ? 'Swipe up to dive' : 'Scroll down to dive') : touch ? 'Hold and drag to steer' : 'Hold the mouse to steer'}</b>
                   <span>{mode === 'scroll' ? 'Every gold light on the way adds a layer to this grey game.' : `${touch ? 'The sub follows your finger.' : 'The sub follows it. Arrow keys work too.'} Catch the gold light, the first of six.`}</span></>}
-              {next ? <p className={css.next}><i />Next: {next.name}{mode === 'sail' ? <small>follow the gold dots</small> : null}</p> : null}
+              {next && !stop && note === null ? <p className={css.next}><i />Next: {next.name}{mode === 'sail' ? <small>follow the gold dots</small> : null}</p> : null}
             </div>
           ) : null}
         </div>

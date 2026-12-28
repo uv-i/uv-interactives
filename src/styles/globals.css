@@ -16,7 +16,11 @@
   --clay-lo: #2f1f8a;
   --clay-hi: #ffffff4d;
   --well: #3b2ba0;             /* pressed-in surfaces: inputs, progress tracks */
+  --bar: 80px;                 /* height of the menu bar; pages start below it and the lesson bar sticks to it */
 }
+/* Small screens: the bars and buttons give the room back to the page. */
+@media (max-width: 767px) { :root { --bar: 62px; } }
+@media (max-height: 520px) { :root { --bar: 54px; } }
 
 /* Tutorials only: readers stay here for an hour, so they get the light or dark
    their device asks for (data-reading is set before first paint in layout.tsx).
@@ -62,6 +66,7 @@ h1, h2, h3, h4 { font-family: var(--font-ui), system-ui, sans-serif; font-weight
   .field::placeholder { color: rgb(var(--c-pearl) / 0.72); }
   .link { font-weight: 700; color: rgb(var(--c-gold)); text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; text-decoration-color: rgb(var(--c-gold) / 0.45); }
   .link:hover { text-decoration-color: currentColor; }
+  @media (max-width: 767px), (max-height: 520px) { .btn { min-height: 46px; padding-inline: 1.2em; border-radius: 23px; font-size: 1.05rem; } }
 }
 
 /* ── The ocean behind Games, Dev Lab, Contact and The path here (shared/ui/Sea.tsx) ── */
@@ -193,3 +198,12 @@ html[data-reading='light'] .reading-toggle .lucide-sun, html:not([data-reading='
 
 /* The code theme's comment grey is a hair too dim on our violet. */
 .learn-prose pre span[style*='#768390' i] { color: #93a0ad !important; }
+
+/* Leo on small screens: a smaller button that steps aside while you read down (data-away), and a chat box that uses the room. */
+@media (max-width: 767px), (max-height: 520px) {
+  .leo-btn { right: 1rem; bottom: 1rem; width: 52px; height: 52px; min-height: 0; padding: 0; transition: translate 0.3s, transform 0.18s; }
+  .leo-btn[data-away]:not(:focus-visible) { translate: 0 6rem; }
+  .leo-box { right: 1rem; bottom: 5rem; width: min(23rem, 100vw - 2rem); height: min(28rem, 100dvh - var(--bar) - 5.5rem); }
+}
+/* A link to a heading must not land under the bars. */
+.learn-prose :is(h2, h3) { scroll-margin-top: calc(var(--bar) + 4.5rem); }

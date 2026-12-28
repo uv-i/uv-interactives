@@ -106,7 +106,7 @@ export default async function LabArticlePage({ params }: { params: Params }) {
   const headings = extractHeadings(content);
 
   return (
-    <section className="reading min-h-screen pb-20 pt-20">
+    <section className="reading min-h-screen pb-20 pt-[--bar]">
       <JsonLd
         data={{
           '@context': 'https://schema.org',
@@ -160,7 +160,7 @@ export default async function LabArticlePage({ params }: { params: Params }) {
                     href={meta.packageRepo}
                     target="_blank"
                     rel="noreferrer"
-                    className="link"
+                    className="link inline-flex min-h-9 items-center"
                   >
                     Get the package on GitHub
                   </a>

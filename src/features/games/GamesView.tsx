@@ -83,8 +83,8 @@ export function GamesView({ games }: { games: Game[] }) {
                       <h4 className="text-xl font-bold">{g.title}</h4>
                       <p className="mt-1 text-lg text-pearl/90">{g.about}</p>
                       <p className="mt-2 text-lg"><b className="font-bold text-gold">Bhuvanesh&apos;s part:</b> {g.part}</p>
-                      {g.video ? <a className="link mr-5 mt-2 inline-block" href={g.video} target="_blank" rel="noreferrer" aria-label={`${g.title}: watch gameplay on YouTube`}>Watch gameplay</a> : null}
-                      <a className="link mt-2 inline-block" href={g.link.href} target="_blank" rel="noreferrer" aria-label={`${g.title}: ${g.link.label}`}>{g.link.label}</a>
+                      {g.video ? <a className="link mr-5 mt-1 inline-flex min-h-9 items-center" href={g.video} target="_blank" rel="noreferrer" aria-label={`${g.title}: watch gameplay on YouTube`}>Watch gameplay</a> : null}
+                      <a className="link inline-flex min-h-9 items-center" href={g.link.href} target="_blank" rel="noreferrer" aria-label={`${g.title}: ${g.link.label}`}>{g.link.label}</a>
                     </li>
                   ))}
                 </ul>

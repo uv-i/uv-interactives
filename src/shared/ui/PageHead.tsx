@@ -8,7 +8,7 @@ export function PageHead({ title, art, children }: {
   art: { src: string; width: number; height: number; className?: string };
 }) {
   return (
-    <Container className="grid items-center gap-6 pb-12 pt-28 md:min-h-[540px] md:grid-cols-[1.1fr_0.9fr] md:pt-24">
+    <Container className="grid items-center gap-6 pb-12 pt-[calc(var(--bar)+1.75rem)] md:min-h-[540px] md:grid-cols-[1.1fr_0.9fr] md:pt-24">
       <div>
         <h1 className="text-[clamp(2.6rem,6vw,5rem)] leading-[0.98]">{title}</h1>
         <div className="mt-5 max-w-[34em] text-xl text-pearl/90">{children}</div>

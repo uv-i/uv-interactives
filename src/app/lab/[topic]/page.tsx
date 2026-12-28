@@ -26,7 +26,7 @@ export async function generateMetadata(
 function PostRow({ m }: { m: LearnMeta }) {
   return (
     <li>
-      <Link href={`/lab/${m.topic}/${m.slug}`} className="grid grid-cols-[2.2rem_1fr] items-baseline gap-x-2 rounded-2xl py-2.5 hover:text-gold">
+      <Link href={`/lab/${m.topic}/${m.slug}`} className="grid grid-cols-[1.3rem_minmax(0,1fr)] sm:grid-cols-[2.2rem_minmax(0,1fr)] [overflow-wrap:anywhere] items-baseline gap-x-2 rounded-2xl py-2.5 hover:text-gold">
         <span className="text-right text-lg font-extrabold tabular-nums text-gold">{m.part ?? ''}</span>
         <span className="pl-2"><b className="text-lg font-bold">{m.title}</b><span className="block text-pearl/85">{m.description}</span></span>
       </Link>
@@ -51,12 +51,12 @@ export default async function LabTopicPage(
 
   const label = TOPICS[topic].label;
   return (
-    <section className="reading min-h-screen pb-20 pt-20">
+    <section className="reading min-h-screen pb-20 pt-[--bar]">
       <ShellHeader trail={[['/lab', 'Dev Lab']]} here={label} />
       <Container className="pt-10">
         <h1 className="text-4xl sm:text-5xl">{label} tutorials</h1>
         <p className="mt-4 max-w-[38em] text-xl text-pearl/85">{TOPICS[topic].blurb}</p>
-        <div className="mt-10 grid items-start gap-7 lg:grid-cols-2">
+        <div className="mt-10 grid grid-cols-[minmax(0,1fr)] items-start gap-7 lg:grid-cols-2">
           {[...series.entries()].map(([name, chapters]) => (
             <section key={name} className="clay p-6 sm:p-8">
               <h2 className="mb-4 text-3xl"><Link href={`/lab/${topic}/${name}`} className="hover:text-gold">{chapters.find((m) => m.seriesTitle)?.seriesTitle ?? name.replace(/-/g, ' ')}</Link></h2>

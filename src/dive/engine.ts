@@ -626,7 +626,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       orb.position.set(next.x, next.y + 0.05 * Math.sin(t * 2), S.PLANE_Z);
       const grow = 1 + 0.08 * Math.sin(t * 3.4); orb.scale.setScalar(grow); ring.rotation.set(t * 1.1, t * 0.7, 0); ring2.rotation.set(-t * 0.8, t * 1.3, 1);
       pp.set([orb.position.x, orb.position.y, orb.position.z], halo * 3); pa.set([0.95 + 0.12 * Math.sin(t * 3.4), 0.42, 1], halo * 3);
-      const q = project(orb.position.x, orb.position.y, S.PLANE_Z), m = 58, tx2 = clamp(q.x, m, w - (wide ? 210 : m)), ty2 = clamp(q.y - Math.min(58, 0.3 * (h / playH)), !wide && q.x > w - 170 ? 290 : 128, h - 210);   // clear of the panel and the card
+      const q = project(orb.position.x, orb.position.y, S.PLANE_Z), m = 58, tx2 = clamp(q.x, m, w - (wide ? 210 : m)), ty2 = clamp(q.y - Math.min(58, 0.3 * (h / playH)), !wide && q.x > w - 170 ? 312 : 128, h - 210);   // clear of the panel and the card
       els.tag.style.opacity = '1'; els.tag.style.transform = `translate(${tx2}px, ${ty2}px) translate(-50%, -100%)`;
     } else els.tag.style.opacity = '0';
     /* the machine is lit and facing us: its label opens the arcade game */

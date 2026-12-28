@@ -59,6 +59,14 @@ export function Leo() {
     if (open) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages, open]);
 
+  // Small screens: the button steps aside while you read down, and is back as soon as you scroll up.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    let last = scrollY;
+    const move = () => { if (Math.abs(scrollY - last) < 12) return; setAway(scrollY > last && scrollY > 120); last = scrollY; };
+    addEventListener('scroll', move, { passive: true }); return () => removeEventListener('scroll', move);
+  }, []);
+
   // Into the chat when it opens, back to the lion on Escape. On a phone the box itself is focused: the text field would throw the keyboard up.
   useEffect(() => {
     if (!open) return;
@@ -126,7 +134,7 @@ export function Leo() {
     <>
       <AnimatePresence>
         {showBubble && !open && fact && (
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} className="clay fixed bottom-28 right-6 z-40 hidden w-72 p-5 md:block">
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} className="clay fixed bottom-28 right-6 z-40 hidden w-72 p-5 md:block [@media(max-height:520px)]:!hidden">
             <button type="button" aria-label="Dismiss" onClick={dismiss} className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full hover:text-gold"><X className="h-4 w-4" /></button>
             <p className="mb-1 font-bold text-gold">Leo</p>
             <p key={factIndex} className="pr-4">{fact.text}</p>
@@ -135,14 +143,14 @@ export function Leo() {
         )}
       </AnimatePresence>
 
-      <button ref={launcher} type="button" aria-label={open ? 'Close Leo' : 'Ask Leo, the guide'} aria-expanded={open} onClick={() => { setOpen(!open); setShowBubble(false); }} className="btn btn-gold fixed bottom-6 right-6 z-40 h-16 w-16 rounded-full p-0">
+      <button ref={launcher} type="button" aria-label={open ? 'Close Leo' : 'Ask Leo, the guide'} aria-expanded={open} onClick={() => { setOpen(!open); setShowBubble(false); }} className="btn btn-gold leo-btn fixed bottom-6 right-6 z-40 h-16 w-16 rounded-full p-0" data-away={(away && !open) || undefined}>
         {open ? <X /> : lion}
       </button>
 
       <AnimatePresence>
         {open && (
           <motion.div ref={box} tabIndex={-1} role="dialog" aria-label="Chat with Leo" initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.96 }}
-            className="clay fixed bottom-28 right-6 z-40 flex h-[min(28rem,calc(100dvh-13rem))] w-[min(23rem,calc(100vw-3rem))] flex-col overflow-hidden">
+            className="clay fixed leo-box bottom-28 right-6 z-40 flex h-[min(28rem,calc(100dvh-13rem))] w-[min(23rem,calc(100vw-3rem))] flex-col overflow-hidden">
             <div className="flex items-center gap-3 px-5 pb-3 pt-5">{lion}<div><p className="text-xl font-extrabold leading-tight">Leo</p><p className="text-pearl/90">AI guide to this site</p></div></div>
             <div role="log" aria-label="Messages" tabIndex={0} className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-2">
               {messages.map((m, i) => (

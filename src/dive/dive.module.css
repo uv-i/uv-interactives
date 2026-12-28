@@ -62,7 +62,11 @@
 .play[data-on] { opacity: 1; visibility: visible; }
 .play svg { width: 1.3em; }
 .play b { font-weight: inherit; }
-@media (max-width: 900px), (max-height: 520px) { .play b { display: none; } } /* the full name would cover the submarine */
+@media (max-width: 900px), (max-height: 520px) {
+  .play b { display: none; } /* the full name would cover the submarine */
+  .play { gap: 6px; min-height: 32px; padding: 2px 12px 0; border-radius: 16px; font-size: 0.92rem; }
+  .play::after { content: ''; position: absolute; inset: -8px; } /* small to look at, still easy to press */
+}
 .toggles { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 26px; }
 .toggles [aria-pressed='true'] { background: #5f48d0; color: #fff8ea; box-shadow: 0 8px 14px -7px #2f1a5e, inset 0 -5px 9px #2f1a5e66, inset 0 4px 7px #ffffff4d; }
 .toggles [aria-pressed='false'] { box-shadow: inset 0 4px 9px #c98391aa; text-decoration: line-through; }
@@ -90,8 +94,8 @@
 .card b { font-size: 1.32rem; font-weight: 800; line-height: 1.2; }
 .card span { font-size: 1.1rem; }
 .card a { justify-self: start; min-height: 32px; padding-top: 5px; font-weight: 700; color: #ffdf9a; text-underline-offset: 3px; text-decoration: underline; }
-.toy { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 12px; margin: 8px 0 2px; padding: 8px 14px 4px; border-radius: 18px; background: #3f2ca6; }
-.card .toy b { grid-column: 1 / -1; font-size: 1.02rem; color: #ffdf9a; }
+.toy { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 12px; margin: 8px 0 2px; padding: 0 14px; border-radius: 18px; background: #3f2ca6; }
+.card .toy b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* read aloud; to the eye, the two ends say it */
 .toy small { font-size: 0.95rem; font-weight: 600; }
 .toy input { appearance: none; width: 100%; min-width: 0; height: 40px; margin: 0; background: linear-gradient(#fff8ea55, #fff8ea55) center / 100% 8px no-repeat, linear-gradient(#fff8ea, #fff8ea) center / 3px 18px no-repeat; cursor: grab; touch-action: none; }
 .toy input::-webkit-slider-thumb { appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ac); box-shadow: inset 0 -4px 6px #0003, inset 0 3px 5px #ffffff66, 0 4px 8px -2px #2a1466; }
@@ -108,6 +112,10 @@
 .again .ears [data-off]::after { content: ''; position: absolute; inset: 50% 9px auto; height: 3px; border-radius: 2px; background: currentColor; rotate: -45deg; }
 .next { display: flex; align-items: center; gap: 8px; margin-top: 7px; padding-top: 8px; border-top: 2px solid #ffffff2b; font-weight: 700; }
 .next i { width: 13px; height: 13px; margin-top: -3px; border-radius: 50%; background: #ffc23c; box-shadow: 0 0 0 4px #ffc23c44; animation: beat 1.3s infinite ease-in-out; }
+.folded { pointer-events: auto; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 8px 4px 20px; border: 0; border-radius: 24px; font: inherit; font-weight: 700; color: inherit; cursor: pointer; animation: pop 0.4s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.folded > i { width: 13px; height: 13px; border-radius: 50%; background: #ffc23c; box-shadow: 0 0 0 4px #ffc23c44; animation: beat 1.3s infinite ease-in-out; }
+.folded span { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; margin-left: 6px; padding: 0 10px 0 14px; border-radius: 18px; background: #3f2ca6; color: #ffdf9a; }
+.folded svg { width: 18px; height: 18px; }
 .next small { font-size: 0.95rem; font-weight: 500; }
 /* follows the gold light, held on screen when the light is not */
 .tag { position: absolute; z-index: 2; left: 0; top: 0; padding: 5px 15px 2px; border-radius: 16px; background: var(--ac); color: var(--ai); font-weight: 800; font-size: 1.05rem; white-space: nowrap; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
@@ -179,11 +187,11 @@
   .hero h1 { font-size: clamp(2.35rem, 11vw, 5rem); }
   .hero p { margin: 8px 0 0; font-size: 1.1rem; }
   .long { display: none; } .short { display: block; }
-  .hero .cta { margin-top: auto; pointer-events: auto; flex-direction: column; gap: 10px; width: 100%; max-width: 520px; align-self: center; }
-  .hero .btn { width: 100%; min-height: 54px; border-radius: 20px; font-size: 1.22rem; }
+  .hero .cta { margin-top: auto; pointer-events: auto; flex-wrap: nowrap; gap: 8px; width: 100%; max-width: 420px; align-self: center; }
+  .hero .btn { flex: 1 1 auto; min-height: 48px; padding-inline: 0.6em; border-radius: 18px; font-size: clamp(0.94rem, 4.3vw, 1.15rem); }
   .end .cta { width: auto; }
   .root[data-looking] .cta { transform: translate(var(--dx, 0), var(--dy, 0)); }
-  .cta::before { inset: -10px; border-radius: 28px; }
+  .cta::before { inset: -8px; border-radius: 26px; }
   .reset { left: auto; right: 0; top: -66px; width: 48px; height: 48px; border-radius: 18px; }
   .depth { right: 14px; transform: none; padding: 7px 7px 4px; border-radius: 22px; }
   .depth { top: 76px; width: 96px; }
@@ -196,22 +204,30 @@
   .depth li > * { width: 17px; min-height: 0; padding: 0; gap: 0; }
   .depth li i { width: 17px; height: 17px; margin: 0; }
   .depth li span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .lookHint { right: 0; left: 0; bottom: 156px; width: max-content; margin-inline: auto; min-height: 38px; font-size: 0.98rem; }
+  .lookHint { right: 0; left: 0; bottom: 86px; width: max-content; margin-inline: auto; min-height: 32px; padding-inline: 0.9em; font-size: 0.86rem; }
   .root[data-ended] .lookHint { bottom: auto; top: min(54%, 100% - 322px); }
-  .tools { left: 14px; top: 76px; bottom: auto; flex-direction: column; }
+  .tools { left: 14px; top: 76px; bottom: auto; flex-direction: column; gap: 8px; }
+  .tools .pill { min-height: 38px; padding-inline: 0.95em; font-size: 0.95rem; }
+  .tools .ears .pill { width: 44px; padding-inline: 0; font-size: 0; } /* the icon is enough here; the words stay for screen readers */
+  .tools .ears svg { width: 19px; height: 19px; margin: 0; }
   .cardWrap { bottom: 16px; }
-  .card { width: calc(100vw - 32px); }
+  .card { width: calc(100vw - 32px); max-width: 420px; padding: 11px 18px 8px; border-radius: 22px; }
+  .card b { font-size: 1.12rem; }
+  .card span { font-size: 0.98rem; line-height: 1.3; }
+  .card .next { display: none; } /* the label on the light says it, and so does the folded card */
+  .toy { margin: 5px 0 0; padding: 0 12px; border-radius: 16px; }
   .end { top: auto; bottom: 14px; left: 16px; right: 16px; width: auto; transform: none; }
   .end h1 { font-size: clamp(2rem, 9vw, 4rem); }
   .end > p { margin: 8px 0 12px; font-size: 1.05rem; }
   .toggles { gap: 6px; margin-bottom: 14px; }
   .toggles .pill { padding-inline: 0.72em; font-size: 0.95rem; }
-  .end .btn { min-height: 54px; border-radius: 20px; }
+  .end .btn { min-height: 48px; border-radius: 18px; }
   .end > .again { margin-top: 6px; font-size: 1rem; }
 }
 /* short laptop screens and phones on their side */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
   .depth ol { display: none; }
+  .depth:not([data-hide]) { top: 58px; transform: none; } /* above the card */
   .lookHint { bottom: 8px; font-size: 0.92rem; }
   .root[data-ended] .lookHint { display: none; } /* it would sit on Dive again */
   .hero, .end { top: 59%; }
@@ -222,11 +238,27 @@
   .btn { min-height: 46px; }
   .hero p, .end > p { margin: 0.5em 0 0.8em; }
   .toggles { margin-bottom: 12px; }
-  .card span { font-size: 0.98rem; }
+  /* wide and low: words on the left, slider on the right, clear of the buttons in the corner */
+  .cardWrap { justify-content: flex-end; right: 14px; bottom: 12px; }
+  .card { grid-template-columns: 1.4fr 1fr; column-gap: 14px; align-items: center; width: min(520px, calc(100vw - 250px)); max-width: none; padding: 10px 18px 8px; border-radius: 22px; }
+  .card b { font-size: 1.1rem; }
+  .card span { font-size: 0.94rem; line-height: 1.25; }
+  .card > :not(.toy) { grid-column: 1; }
+  .card:not(:has(.toy)) > * { grid-column: 1 / -1; }
+  .toy { grid-column: 2; grid-row: 1 / 4; margin: 0; padding: 0 12px; }
+  .card .next { display: none; }
 }
 /* small screens: the ending's three ways on share one row, or the last one pushes the headline under the hint */
 @media (max-aspect-ratio: 4/5), (max-height: 520px) and (min-aspect-ratio: 5/4) {
   .end .cta { flex-wrap: nowrap; gap: 8px; }
   .end .btn { flex: 1 1 0; white-space: normal; text-align: center; text-wrap: balance; line-height: 1.15; font-size: 1.02rem; padding-inline: 0.5em; }
+}
+/* small phones: the ending needs every line it can save, and its hint would sit on the headline (the opening already showed it) */
+@media (max-aspect-ratio: 4/5) and (max-height: 760px) { .root[data-ended] .lookHint { display: none; } }
+@media (max-aspect-ratio: 4/5) and (max-width: 370px) {
+  .end > p { margin: 4px 0 8px; font-size: 0.92rem; }
+  .toggles { gap: 4px; margin-bottom: 10px; }
+  .toggles .pill { min-height: 40px; padding-inline: 0.6em; font-size: 0.86rem; }
+  .end > .again { gap: 12px; font-size: 0.92rem; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .root * { animation: none !important; transition: none !important; } }

@@ -16,7 +16,7 @@ export function SeriesLanding({ topic, series, chapters }: {
   }));
 
   return (
-    <section className="reading min-h-screen pb-20 pt-20">
+    <section className="reading min-h-screen pb-20 pt-[--bar]">
       <ShellHeader trail={[['/lab', 'Dev Lab'], [`/lab/${topic}`, TOPICS[topic].label]]} here={title} />
 
       <Container className="pt-10">
@@ -28,7 +28,7 @@ export function SeriesLanding({ topic, series, chapters }: {
             {first.level && <span className="capitalize">{first.level}</span>}
             {version && <span>{version}</span>}
             {first.packageRepo && (
-              <a href={first.packageRepo} target="_blank" rel="noreferrer" className="link">
+              <a href={first.packageRepo} target="_blank" rel="noreferrer" className="link inline-flex min-h-9 items-center">
                 Get the project on GitHub
               </a>
             )}

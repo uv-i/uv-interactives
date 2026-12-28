@@ -30,7 +30,7 @@ function ReadingToggle() {
 /** Where you are, plus the reading tools. Sticks under the menu bar. */
 export function ShellHeader({ trail, here, children }: { trail: [href: string, label: string][]; here: string; children?: ReactNode }) {
   return (
-    <div className="sticky top-20 z-40 bg-[--page]">
+    <div className="sticky top-[--bar] z-40 bg-[--page] [@media(max-height:520px)]:static">
       <Container className="flex min-h-14 items-center justify-between gap-3 border-b-2 border-pearl/10 py-1.5">
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap">
           {trail.map(([href, label], i) => (

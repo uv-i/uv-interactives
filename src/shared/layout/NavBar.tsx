@@ -24,11 +24,11 @@ export function NavBar() {
   const here = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <header className={`fixed inset-x-0 top-0 z-50 h-20 bg-[--page] ${isReading(pathname) ? 'reading' : ''}`}>
+    <header className={`fixed inset-x-0 top-0 z-50 h-[--bar] bg-[--page] ${isReading(pathname) ? 'reading' : ''}`}>
       <a href="#main" className="pill btn-gold absolute left-4 top-4 z-10 -translate-y-24 focus:translate-y-0">Skip to content</a>
       <Container className="flex h-full items-center gap-3">
         <Link href="/" className="mr-auto flex items-center gap-3 text-xl font-extrabold md:mr-6" aria-label="UV Interactives, home">
-          <Image src="/uv-mark.png" alt="" width={30} height={47} priority />
+          <Image src="/uv-mark.png" alt="" width={30} height={47} priority className="h-10 w-auto md:h-[47px]" />
           <span className="pt-1">UV Interactives</span>
         </Link>
         <nav aria-label="Main" className="hidden gap-3 md:flex">
@@ -41,7 +41,7 @@ export function NavBar() {
         </button>
       </Container>
       {open ? (
-        <nav aria-label="Mobile menu" className="clay absolute right-5 top-[76px] grid p-2 md:hidden">
+        <nav aria-label="Mobile menu" className="clay absolute right-5 top-[calc(var(--bar)-4px)] grid p-2 md:hidden">
           {NAV.map(([href, label]) => (
             <Link key={href} href={href} aria-current={here(href) ? 'page' : undefined} className={`px-7 pb-2 pt-3 text-lg font-bold ${here(href) ? 'text-gold' : ''}`}>{label}</Link>
           ))}
