@@ -51,7 +51,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 
 **UX and accessibility**
 - [x] Returning visitors can continue, or skip to the ending (2026-12-28)
-- [ ] Full keyboard and screen reader test (owner: after the other improvements)
+- [x] Full keyboard test, and everything a screen reader needs checked by machine (2026-12-28). A listen with a real screen reader is still worth ten minutes.
 
 ## Not doing
 - More objects in the ocean: each one weakens the submarine as the star.

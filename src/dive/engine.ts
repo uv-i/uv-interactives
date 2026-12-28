@@ -209,7 +209,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   let cx = s.x, cy = s.y, artOn = true, scrollP = 0, bumpIn = 0, spin = 0, shipT = -1, shipZ = 0, beamK = 1, w = 1, h = 1, scaleDown = 1, dead = false, frames = 0;
   const SHIP = { let: 0.55, lit: 1.3, end: 3.1 }, parcelFrom = new Vector3();   // seconds after the last light is caught
   const L = { physics: 1, light: 1, sound: 0, juice: 1, artBg: 1 };
-  const keys = new Set<string>(); let ptr: { x: number; y: number } | null = null, goal: S.V2 | null = null, dash = false, lastTap = 0;
+  const keys = new Set<string>(); let ptr: { x: number; y: number } | null = null, goal: S.V2 | null = null, auto = false, dash = false, lastTap = 0;
   const from = { x: 0, y: 0, t: 0 };                                   // where and when the finger went down
   let quake = 0, still = 0, steered = 0, scrollGoal = 0, scrollVel = 0;            // seconds without steering, distance steered
   // Looking around the finished block: turn, tilt, zoom, and the point being looked at.
@@ -227,7 +227,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     buzzed = performance.now(); navigator.vibrate?.(ms);
   }
   function reach(i: number) {
-    set({ count: i + 1, note: null }); grab = 1; snapT = 0; buzz(i === 0 ? [20, 40, 70] : 28);   // Physics lands heavier
+    set({ count: i + 1, note: null }); auto = false; grab = 1; snapT = 0; buzz(i === 0 ? [20, 40, 70] : 28);   // Physics lands heavier
     const p = S.PICKUPS[i];
     // The snap happens at the claw, not where the light was floating.
     v3.copy(caught.position); arms[0].g.localToWorld(v3); sparks(v3.x, v3.y, 10, 0.9);
@@ -309,7 +309,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       const p = project(sub.position.x, sub.position.y, S.PLANE_Z), u = playH / h; goal = { x: s.x + (ptr.x - p.x) * u, y: s.y + (p.y - ptr.y) * u }; goalT = 0;
     }
     ptr = null;
-  }, blur = () => { ptr = goal = null; keys.clear(); fingers.clear(); };
+  }, blur = () => { ptr = goal = null; auto = false; keys.clear(); fingers.clear(); };
   // Stops Windows' middle-click auto-scroll from taking the drag.
   const noAuto = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
   const machine = { x: 0, y: 0, r: 0 };   // the lit arcade screen in pixels; r is 0 while it cannot be played
@@ -323,7 +323,9 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     let x = 0, y = 0;
     for (const k of keys) { x += isKey[k][0]; y += isKey[k][1]; }
     if (ptr) { const p = project(sub.position.x, sub.position.y, sub.position.z), dx = ptr.x - p.x, dy = p.y - ptr.y, d = Math.hypot(dx, dy), k = d < 14 ? 0 : Math.min(1, d / 90) / d; x += dx * k; y += dy * k; }
-    if (x || y) goal = null;
+    if (x || y) { goal = null; auto = false; }
+    // Steering for them: straight at the light. The route between lights is always clear (sim.check.mjs sails it).
+    const light = S.PICKUPS[get().count]; if (auto && light) goal = { x: light.x, y: light.y }, goalT = 0;
     if (goal) { const dx = goal.x - s.x, dy = goal.y - s.y, d = Math.hypot(dx, dy); if (d < 0.16 || (goalT += 1 / 60) > 2.5) goal = null; else { x = dx / d; y = dy / d; } }
     const o = { x, y, dash: dash && on('juice') }; dash = false; return o;
   }
@@ -658,6 +660,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
     home() { set({ mode: 'hero', count: 0, ended: false }); },
     dash() { dash = true; },
+    /** Travel to the next light without steering: for keyboards, switches and screen readers. Any steering takes over again. */
+    next() { if (scrolling()) scrollGoal = Math.min(1, (S.MARKS[get().count] ?? 1) + 0.02); else auto = true; },
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
     debug: { gl, cam, scene, U, notice, hidden, turtles, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },

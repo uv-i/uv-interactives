@@ -1493,3 +1493,5 @@ for BODY text rejected (readability/credibility) → hand accents only.
   menu its sound; `data-quiet` on a parent silences it. The dive is quiet until the Sound light on purpose: that silence is the lesson.
 - **Hidden things** (`hidden`, `hide()` in engine.ts): each dive hides the bottle at one of `BOTTLES` (sim.ts; sim.check.mjs proves they are reachable and off the route) and sends 1-3
   turtles across once. Notes are `NOTES` in copy.ts, shown in order. Never hint at them on screen. Scroll mode has no bottle: it cannot be reached there.
+- **Keyboard:** when a pressed button leaves the page, focus must be put somewhere (`helm` when a dive starts, the ending's heading, Leo's field). "Take me to the next light" is
+  invisible until focused and calls `next()`: with it the whole dive works with Tab and Enter only. Escape closes the menus and Leo and returns focus to their button.

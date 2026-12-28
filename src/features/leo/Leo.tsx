@@ -50,6 +50,7 @@ export function Leo() {
   ]);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
+  const box = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null), launcher = useRef<HTMLButtonElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const queueRef = useRef<number[]>([]);
   const cycleRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -57,6 +58,14 @@ export function Leo() {
   useEffect(() => {
     if (open) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages, open]);
+
+  // Into the chat when it opens, back to the lion on Escape. On a phone the box itself is focused: the text field would throw the keyboard up.
+  useEffect(() => {
+    if (!open) return;
+    (matchMedia('(pointer: coarse)').matches ? box : field).current?.focus({ preventScroll: true });
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); launcher.current?.focus(); } };
+    addEventListener('keydown', esc); return () => removeEventListener('keydown', esc);
+  }, [open]);
 
   // Idle teaser bubble — Fisher-Yates queue, advances every CYCLE_MS.
   useEffect(() => {
@@ -126,16 +135,16 @@ export function Leo() {
         )}
       </AnimatePresence>
 
-      <button type="button" aria-label={open ? 'Close Leo' : 'Ask Leo, the guide'} aria-expanded={open} onClick={() => { setOpen(!open); setShowBubble(false); }} className="btn btn-gold fixed bottom-6 right-6 z-40 h-16 w-16 rounded-full p-0">
+      <button ref={launcher} type="button" aria-label={open ? 'Close Leo' : 'Ask Leo, the guide'} aria-expanded={open} onClick={() => { setOpen(!open); setShowBubble(false); }} className="btn btn-gold fixed bottom-6 right-6 z-40 h-16 w-16 rounded-full p-0">
         {open ? <X /> : lion}
       </button>
 
       <AnimatePresence>
         {open && (
-          <motion.div role="dialog" aria-label="Chat with Leo" initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.96 }}
+          <motion.div ref={box} tabIndex={-1} role="dialog" aria-label="Chat with Leo" initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.96 }}
             className="clay fixed bottom-28 right-6 z-40 flex h-[min(28rem,calc(100dvh-13rem))] w-[min(23rem,calc(100vw-3rem))] flex-col overflow-hidden">
-            <header className="flex items-center gap-3 px-5 pb-3 pt-5">{lion}<div><p className="text-xl font-extrabold leading-tight">Leo</p><p className="text-pearl/90">AI guide to this site</p></div></header>
-            <div aria-live="polite" className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-2">
+            <div className="flex items-center gap-3 px-5 pb-3 pt-5">{lion}<div><p className="text-xl font-extrabold leading-tight">Leo</p><p className="text-pearl/90">AI guide to this site</p></div></div>
+            <div role="log" aria-label="Messages" tabIndex={0} className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-2">
               {messages.map((m, i) => (
                 <div key={i} className={m.role === 'user' ? 'text-right' : ''}>
                   <span className={`inline-block max-w-[88%] whitespace-pre-wrap rounded-2xl px-4 pb-2 pt-2.5 text-left ${m.role === 'user' ? 'bg-[#ffa21f] text-ink' : 'bg-[--well]'}`}>{m.text}</span>
@@ -146,7 +155,7 @@ export function Leo() {
               <div ref={endRef} />
             </div>
             <form onSubmit={send} className="flex items-center gap-2 p-4">
-              <input value={input} onChange={(e) => setInput(e.target.value)} maxLength={1000} placeholder="Ask about the site or making games" aria-label="Message Leo" className="field" />
+              <input ref={field} value={input} onChange={(e) => setInput(e.target.value)} maxLength={1000} placeholder="Ask about the site or making games" aria-label="Message Leo" className="field" />
               <button type="submit" disabled={typing} aria-label="Send" className="pill btn-gold w-12 shrink-0 px-0"><Send /></button>
             </form>
           </motion.div>

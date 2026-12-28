@@ -4,6 +4,10 @@
 .root :is(h1, h2) { font-family: inherit; font-weight: 800; letter-spacing: -0.022em; line-height: 0.98; text-wrap: balance; }
 .root :is(button, a) { font: inherit; color: inherit; cursor: pointer; }
 .root :is(button, a):focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.root h1:focus { outline: none; }   /* focused by code, for screen readers */
+/* For keyboards and screen readers: there all the time, seen only while focused. */
+.peek { position: absolute; z-index: 6; left: 50%; top: clamp(84px, 14vh, 130px); translate: -50% 0; }
+.peek:not(:focus) { opacity: 0; pointer-events: none; }
 .root svg { flex: none; }
 /* Fixed, and the page never scrolls: on a phone a scrolling page slides the address bar and drags the whole screen with it. */
 .stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; background: linear-gradient(#4433b2, #6850da); cursor: grab; }
@@ -40,7 +44,7 @@
 .hero :is(a, button), .end :is(a, button) { pointer-events: auto; }
 .hero > *, .end > * { transition: opacity 0.35s; }
 .root[data-looking] :is(.hero, .end) > :not(.cta) { opacity: 0; }
-.hero h1, .end h2 { font-size: clamp(2.6rem, 5.45vw, 6.6rem); }
+.hero h1, .end h1 { font-size: clamp(2.6rem, 5.45vw, 6.6rem); }
 .hero h1 { margin-left: -0.03em; }
 .hero p, .end > p { font-size: clamp(1.1rem, 1.6vw, 1.9rem); max-width: 21em; margin: 1.1em 0 1.5em; text-wrap: pretty; }
 .short { display: none; }
@@ -165,7 +169,7 @@
   .cardWrap { bottom: 16px; }
   .card { width: calc(100vw - 32px); }
   .end { top: auto; bottom: 14px; left: 16px; right: 16px; width: auto; transform: none; }
-  .end h2 { font-size: clamp(2rem, 9vw, 4rem); }
+  .end h1 { font-size: clamp(2rem, 9vw, 4rem); }
   .end > p { margin: 8px 0 12px; font-size: 1.05rem; }
   .toggles { gap: 6px; margin-bottom: 14px; }
   .toggles .pill { padding-inline: 0.72em; font-size: 0.95rem; }
@@ -178,7 +182,7 @@
   .lookHint { bottom: 8px; font-size: 0.92rem; }
   .root[data-ended] .lookHint { display: none; } /* it would sit on Dive again */
   .hero, .end { top: 59%; }
-  .hero h1, .end h2 { font-size: 2.1rem; }
+  .hero h1, .end h1 { font-size: 2.1rem; }
   .toggles .pill { padding-inline: 0.7em; font-size: 0.92rem; }
   .toggles { gap: 6px; }
   .end > .again { margin-top: 4px; }

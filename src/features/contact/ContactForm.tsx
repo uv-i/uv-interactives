@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Send, Sparkles } from 'lucide-react';
 import { studioConfig } from '@/content/data/config';
 
@@ -21,13 +21,15 @@ export function ContactForm() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState(false);
   const [polishing, setPolishing] = useState(false);
-  const [polishFailed, setPolishFailed] = useState(false);
+  const [polished, setPolished] = useState<'' | 'done' | 'failed'>('');
+  const thanks = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (sent) thanks.current?.focus(); }, [sent]);   // the form is gone: say so to a screen reader
 
   // Rewrite the message via the server AI route (key stays server-side).
   const polish = async () => {
     if (!form.message.trim() || polishing) return;
     setPolishing(true);
-    setPolishFailed(false);
+    setPolished('');
     try {
       const res = await fetch('/api/leo', {
         method: 'POST',
@@ -36,9 +38,9 @@ export function ContactForm() {
       });
       const data = await res.json();
       if (data.text) setForm((p) => ({ ...p, message: data.text }));
-      else setPolishFailed(true);
+      setPolished(data.text ? 'done' : 'failed');
     } catch {
-      setPolishFailed(true); // the original message stays in the box
+      setPolished('failed'); // the original message stays in the box
     } finally {
       setPolishing(false);
     }
@@ -80,7 +82,7 @@ export function ContactForm() {
 
   if (sent) return (
     <div className="clay grid place-items-center gap-4 p-10 text-center">
-      <h2 className="text-3xl">Message sent</h2>
+      <h2 ref={thanks} tabIndex={-1} className="text-3xl outline-none">Message sent</h2>
       <p className="text-lg text-pearl/90">Thanks for writing. You’ll get a reply by email.</p>
       <button type="button" onClick={() => setSent(false)} className="btn">Send another</button>
     </div>
@@ -102,7 +104,8 @@ export function ContactForm() {
         <textarea name="message" rows={6} value={form.message} onChange={change} required className="field font-medium" />
       </label>
       {error ? <p role="alert" className="rounded-2xl bg-[#ffe9e4] px-4 pb-2 pt-3 font-bold text-[#8c1d2f]">That didn’t send. Please email {studioConfig.contactEmail} instead.</p> : null}
-      {polishFailed ? <p role="status" className="font-bold text-pearl/90">Couldn’t tidy it up just now. Your message is unchanged, and you can still send it.</p> : null}
+      {/* Always on the page, or a screen reader misses the change. */}
+      <p role="status" className={polished === 'failed' ? 'font-bold text-pearl/90' : 'sr-only'}>{polished === 'failed' ? 'Couldn’t tidy it up just now. Your message is unchanged, and you can still send it.' : polished === 'done' ? 'Your message has been rewritten. Read it before you send it.' : ''}</p>
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={sending} className="btn btn-gold"><Send />{sending ? 'Sending…' : 'Send message'}</button>
         <button type="button" onClick={polish} disabled={polishing || !form.message.trim()} className="btn"><Sparkles />{polishing ? 'Rewriting…' : 'Tidy up my writing'}</button>

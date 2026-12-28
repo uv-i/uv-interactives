@@ -34,7 +34,7 @@ export function DevLabView({ teaching, config, tutorials }: {
         <section className="clay clay-grey mt-7 p-7 sm:p-9">
           <h2 className="text-3xl">Still grey boxes</h2>
           <ul className="mt-5 grid gap-x-10 gap-y-5 md:grid-cols-3">
-            {soon.map((p) => <li key={p.id}><b className="text-lg font-bold">{p.title}</b><p className="mt-1 text-pearl/95">{p.category}, {p.level.toLowerCase()}</p></li>)}
+            {soon.map((p) => <li key={p.id}><b className="text-lg font-bold">{p.title}</b><p className="mt-1">{p.category}, {p.level.toLowerCase()}</p></li>)}
           </ul>
         </section>
 

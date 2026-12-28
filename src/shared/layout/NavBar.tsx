@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -14,7 +14,13 @@ const NAV = [['/games', 'Games'], ['/lab', 'Dev Lab'], ['/contact', 'Contact']];
 export function NavBar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
+    addEventListener('keydown', esc); return () => removeEventListener('keydown', esc);
+  }, [open]);
   const here = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   return (
@@ -30,7 +36,7 @@ export function NavBar() {
             <Link key={href} href={href} aria-current={here(href) ? 'page' : undefined} className={`pill ${here(href) ? 'btn-gold' : ''}`}>{label}</Link>
           ))}
         </nav>
-        <button type="button" className="pill w-12 px-0 md:hidden" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button ref={btn} type="button" className="pill w-12 px-0 md:hidden" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <X /> : <Menu />}
         </button>
       </Container>

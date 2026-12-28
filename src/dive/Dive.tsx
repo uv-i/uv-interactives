@@ -33,6 +33,7 @@ export function Dive() {
   const [read, setRead] = useState<number | null>(null);   // an earlier layer reopened from the list
   const [touch, setTouch] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);   // read after mount: the server cannot know it
+  const helm = useRef<HTMLDivElement>(null), ending = useRef<HTMLHeadingElement>(null), menuBtn = useRef<HTMLButtonElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLDivElement>(null), play = useRef<HTMLAnchorElement>(null), coach = useRef<HTMLDivElement>(null), tether = useRef<HTMLDivElement>(null), needle = useRef<SVGPathElement>(null), metres = useRef<HTMLElement>(null);
   const api = useRef<DiveApi | null>(null), queued = useRef<((a: DiveApi) => void) | null>(null);
 
@@ -68,6 +69,14 @@ export function Dive() {
   const diving = mode !== 'hero' && !ended, shown = read ?? count - 1, stop = shown >= 0 ? STOPS[shown] : null, next = STOPS[count];
   const heard = !muted && (ended ? toggles.sound : diving && count > LAYERS.indexOf('sound'));   // the buttons are silent too until the Sound light
 
+  // The button just pressed is gone from the page, so the keyboard has to be put somewhere that makes sense.
+  useEffect(() => { if (diving) helm.current?.focus({ preventScroll: true }); else if (ended) ending.current?.focus({ preventScroll: true }); }, [diving, ended]);
+  useEffect(() => {
+    if (!menu) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(false); menuBtn.current?.focus(); } };
+    addEventListener('keydown', esc); return () => removeEventListener('keydown', esc);
+  }, [menu]);
+
   // Leaves the ending behind in the history, so the phone's own back button returns to it too.
   const toArcade = () => history.replaceState(null, '', '/?end');
 
@@ -75,7 +84,7 @@ export function Dive() {
     <header className={css.top}>
       <Link href="/" className={css.brand}><Image src="/uv-mark.png" alt="" width={44} height={70} priority /><span>UV Interactives</span></Link>
       <nav aria-label="Main" className={css.links}>{NAV.map(([href, label]) => <Link key={href} href={href} className={css.pill}>{label}</Link>)}</nav>
-      <button type="button" className={`${css.pill} ${css.menuBtn}`} aria-expanded={menu} aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
+      <button ref={menuBtn} type="button" className={`${css.pill} ${css.menuBtn}`} aria-expanded={menu} aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
       {menu ? <nav aria-label="Mobile menu" className={`${css.clay} ${css.sheetNav}`}>{NAV.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav> : null}
     </header>
   );
@@ -138,6 +147,12 @@ export function Dive() {
         <Link ref={play} href={ARCADE} prefetch={false} onClick={toArcade} className={css.play} tabIndex={-1} aria-hidden="true"><Gamepad2 /><span>Play<b> MergeVerse</b></span></Link>
         <div ref={coach} className={css.coach} aria-hidden="true"><span>{touch ? <Pointer /> : <MousePointer2 />}</span></div>
 
+        {/* Arrow keys steer from anywhere on the page. role="application" is what makes a screen reader pass them on. */}
+        {diving ? <>
+          <h1 className="sr-only">Bring the light back</h1>
+          <div ref={helm} tabIndex={-1} role="application" aria-label={mode === 'sail' ? 'The submarine. Steer with the arrow keys, or press Tab for a button that steers for you.' : 'The dive. Page Down goes deeper, or press Tab for a button that takes you to the next light.'} className="sr-only" />
+          {next ? <button type="button" className={`${css.pill} ${css.gold} ${css.peek}`} onClick={() => api.current?.next()}>Take me to the next light: {next.name}</button> : null}
+        </> : null}
         <div aria-live="polite" className={css.cardWrap}>
           {diving ? (
             <div key={`${count}-${shown}-${note}`} className={`${css.clay} ${css.card}`}>
@@ -160,7 +175,7 @@ export function Dive() {
 
         {ended ? (
           <section className={css.end}>
-            <h2>The light is back</h2>
+            <h1 ref={ending} tabIndex={-1}>The light is back</h1>
             <p>Six lights turned grey boxes into a game. Switch one off to see what it was doing.</p>
             <div className={css.toggles} role="group" aria-label="Game layers">
               {LAYERS.map((l, i) => <button key={l} type="button" className={css.pill} aria-pressed={toggles[l]} onClick={() => useDive.setState((s) => ({ toggles: { ...s.toggles, [l]: !s.toggles[l] } }))}>{STOPS[i].name}</button>)}

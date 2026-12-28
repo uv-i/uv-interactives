@@ -106,8 +106,9 @@ export function Arcade() {
               <small className={css.mouse}>Move to aim, click to drop. Or use the arrow keys and Space.</small>
             </section>
           ) : null}
-          {phase === 'over' && result ? (
-            <section className={css.card} role="status">
+          {phase === 'intro' ? null : <h1 className="sr-only">MergeVerse</h1>}
+          <div aria-live="polite">{phase === 'over' && result ? (
+            <section className={css.card}>
               <Animal l={result.animal} className={css.star} />
               <h2>{result.full ? 'Board full!' : 'Time’s up!'}</h2>
               <p>Your biggest was {/^[AEIOU]/.test(NAMES[result.animal]) ? 'an' : 'a'} <b>{NAMES[result.animal]}</b>.</p>
@@ -115,7 +116,7 @@ export function Arcade() {
               <p>{result.record ? 'That’s your best score' : `Your best is ${result.top.toLocaleString('en')}`}</p>
               <button ref={again} type="button" className={`${css.btn} ${css.gold}`} onClick={() => start.current()}>Play again</button>
             </section>
-          ) : null}
+          ) : null}</div>
         </div>
       </div>
     </div>

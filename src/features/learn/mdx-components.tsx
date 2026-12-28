@@ -404,6 +404,8 @@ export function Figure({ src, alt, caption, mark }: {
 }
 
 export const learnMdxComponents = {
+  // The checklists are drawings, not controls: a screen reader reads the text and skips the box.
+  input: (p: React.InputHTMLAttributes<HTMLInputElement>) => <input {...p} aria-hidden="true" />,
   Callout,
   Figure,
   InstructorNotes,

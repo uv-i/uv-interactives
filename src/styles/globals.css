@@ -157,3 +157,6 @@ html:not([data-teacher]) .instructor-notes { display: none; }
 
 /* The toggle shows what you would switch to. */
 html[data-reading='light'] .reading-toggle .lucide-sun, html:not([data-reading='light']) .reading-toggle .lucide-moon { display: none; }
+
+/* The code theme's comment grey is a hair too dim on our violet. */
+.learn-prose pre span[style*='#768390' i] { color: #93a0ad !important; }
