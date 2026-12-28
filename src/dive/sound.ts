@@ -93,7 +93,8 @@ export function createSound() {
       } else if (place === 'surface') { if (nextGull < 0) nextGull = time + 2.4; else if (time > nextGull) { nextGull = time + 3 + Math.random() * 5; gull(); } }
     },
     /** Pickups climb a scale, so progress is audible. The Sound pickup (3) has to be heard itself. */
-    pickup(i: number) { if (i === 3 && !muted) level = 1; const f = 392 * [1, 1.125, 1.25, 1.5, 1.667, 2][i]; tone(f, 0.5, 0.16); tone(f * 1.5, 0.6, 0.1, 'sine', 1, 0.09); tone(f * 2, 0.8, 0.07, 'sine', 1, 0.18); },
+    pickup(i: number) { if (i === 3 && !muted) level = 1; tone(2100, 0.045, 0.1, 'square', 0.45); tone(640, 0.1, 0.16, 'triangle', 0.55, 0.015);   // the claw: a click, then the metal
+      const f = 392 * [1, 1.125, 1.25, 1.5, 1.667, 2][i]; tone(f, 0.5, 0.16); tone(f * 1.5, 0.6, 0.1, 'sine', 1, 0.09); tone(f * 2, 0.8, 0.07, 'sine', 1, 0.18); },
     pearl(i: number) { tone(784 * 2 ** (i / 6), 0.25, 0.12, 'triangle'); },
     knock(v: number) { tone(340, 0.14, Math.min(0.2, 0.08 * v), 'triangle', 0.5); },
     /** A whale landing (1) or breathing out (0.3): surf that slaps and then hisses away. */

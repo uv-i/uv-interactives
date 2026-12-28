@@ -12,7 +12,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] Own domain, then change `siteUrl` in `src/content/data/config.ts`
 - [x] Send one real message through the contact form (2026-12-28; if it stops: reconnect the account in EmailJS > Email Services)
 - [ ] Check the link preview in WhatsApp and LinkedIn
-- [ ] Check the Gemini quota and billing limit; there is no per-visitor limit on the AI route. Seen 2026-12-28: free tier, 15 requests a minute shared by all visitors and all three AI tools; past that they show their offline replies
+- [x] Gemini stays on the free plan for launch (owner, 2026-12-28). If billing is turned on, add a per-visitor limit first: there is no per-visitor limit on the AI route. Seen 2026-12-28: free tier, 15 requests a minute shared by all visitors and all three AI tools; past that they show their offline replies
 - [x] Fonts stored in the project (`src/fonts`), so a build does not depend on Google
 - [x] Leo no longer stops mid-sentence (12 of 12 answers complete on the preview)
 - [ ] Go live on 1 January 2027 (owner's yes needed): `git push origin unfinished-game:master`
@@ -30,8 +30,8 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [x] 60-second MergeVerse in the arcade machine: tap the lit machine at the ending, or play it from Games (2026-12-28)
 - [ ] A 10-second toy at each light, such as a gravity slider for Physics
 - [ ] Music that gains one instrument per light
-- [ ] Phone vibration on pickups and bumps
-- [ ] Stronger claw snap
+- [x] Phone vibration on pickups and bumps (Android only: iPhones do not allow it; 2026-12-28)
+- [x] Stronger claw snap: opens wider, shuts in 0.05 s, bounces, punches forward, has its own click (2026-12-28)
 - [ ] Fish scatter and the whale reacts when you come close
 - [ ] A hidden thing or two that changes every dive
 
@@ -51,7 +51,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 
 **UX and accessibility**
 - [ ] Returning visitors can continue, or skip to the ending
-- [ ] Full keyboard and screen reader test
+- [ ] Full keyboard and screen reader test (owner: after the other improvements)
 
 ## Not doing
 - More objects in the ocean: each one weakens the submarine as the star.

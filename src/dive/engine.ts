@@ -115,7 +115,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   });
   // The light just caught, held in the claw for a moment so the grab can be read.
   const caught = new Mesh(keep(new SphereGeometry(0.1, 16, 12)), keep(new MeshBasicMaterial({ color: '#fff0c2' }))); caught.position.set(WRIST[0] + 0.29, WRIST[1], WRIST[2]); arms[0].g.add(caught);
-  let grab = 0, open = 0.1, bit = 0, whirr = 0, reachT = 0;
+  let grab = 0, snapT = 9, open = 0.1, bit = 0, whirr = 0, reachT = 0;
 
   await step();
 
@@ -213,9 +213,17 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   U.uArtR.value = 20; U.uArtPos.value.set(HERO.x, HERO.y, HERO.z); U.uPhys.value = U.uLight.value = U.uJuice.value = 1; U.uDawn.value = U.uDeep.value = 0;
 
   const on = (i: number) => { const g = get(); return g.mode === 'hero' ? true : g.ended ? g.toggles[S.LAYERS[i]] : g.count > i; };
+  /** A short buzz on phones that can (Android; iPhones ignore it). Bumps wait their turn, or scraping along a wall never stops buzzing. */
+  const still3 = matchMedia('(prefers-reduced-motion: reduce)'); let buzzed = 0;
+  function buzz(ms: number | number[], bump = false) {
+    if (still3.matches || (bump && performance.now() - buzzed < 250)) return;
+    buzzed = performance.now(); navigator.vibrate?.(ms);
+  }
   function reach(i: number) {
-    set({ count: i + 1 }); grab = 1;
+    set({ count: i + 1 }); grab = 1; snapT = 0; buzz(i === 0 ? [20, 40, 70] : 28);   // Physics lands heavier
     const p = S.PICKUPS[i];
+    // The snap happens at the claw, not where the light was floating.
+    v3.copy(caught.position); arms[0].g.localToWorld(v3); sparks(v3.x, v3.y, 10, 0.9);
     // The Sound layer has to be audible at the moment it arrives.
     if (i === 3) L.sound = 1;
     sound.pickup(i); sparks(p.x, p.y, 16, 1.3); for (let k = 0; k < 10; k++) bubble(p.x + (Math.random() - 0.5) * 0.3, p.y, S.PLANE_Z, (Math.random() - 0.5) * 0.7, 0.4 + Math.random() * 0.5, 0.03 + Math.random() * 0.05);
@@ -357,7 +365,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
         if (S.stepSub(s, inp, feel, t)) { sound.dash(); shake = Math.max(shake, 0.35); for (let k = 0; k < 22; k++) bubble(s.x, s.y + (Math.random() - 0.5) * 0.12, S.PLANE_Z, -s.vx * 0.3 * Math.random(), -s.vy * 0.3 * Math.random() + 0.25, 0.025 + Math.random() * 0.05); }
         inp.dash = false;
         const knock = Math.max(S.stepCrates(crates, s, L.physics, t), bumpIn > 0 ? 0 : s.bump); bumpIn -= S.STEP;
-        if (knock > 0.45) { sound.knock(knock); bumpIn = 0.25; shake = Math.max(shake, 0.3 * knock * L.juice); }
+        if (knock > 0.45) { sound.knock(knock); buzz(Math.round(6 + 10 * Math.min(1, knock)), true); bumpIn = 0.25; shake = Math.max(shake, 0.3 * knock * L.juice); }
       }
       const next = S.PICKUPS[g.count];
       if (next && zoomT > 0.9 && Math.hypot(next.x - s.x, next.y - s.y) < 0.42) {
@@ -369,7 +377,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     if (shipT >= 0 && play) {
       const was = shipT; shipT += dt;
       if (shipT < SHIP.let) grab = 1; else if (was < SHIP.let) { grab = 0; v3.copy(caught.position); arms[0].g.localToWorld(v3); parcelFrom.copy(v3); }
-      if (was < SHIP.lit && shipT >= SHIP.lit) { sound.finish(); shake = Math.max(shake, 0.6); kick = 1; sparks(SCREEN[0], SCREEN[1], 34, 1.9); }
+      if (was < SHIP.lit && shipT >= SHIP.lit) { sound.finish(); buzz([30, 60, 30, 60, 90]); shake = Math.max(shake, 0.6); kick = 1; sparks(SCREEN[0], SCREEN[1], 34, 1.9); }
       if (shipT > SHIP.end) { shipT = -1; set({ ended: true, toggles: ALL_ON }); }
     }
 
@@ -411,14 +419,16 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
        The drill all but stops when you do and screams at full speed. Both tuck back out of the flow when moving fast. */
     const prize = play ? S.PICKUPS[get().count] : undefined, near = prize && grab <= 0 ? smooth(1.5, 0.7, Math.hypot(prize.x - px, prize.y - py)) : 0;
     grab = Math.max(0, grab - dt * 0.85); reachT += (Math.max(near, grab > 0.3 || shipT >= 0 ? 1 : 0) - reachT) * ease(6, dt);
-    open += ((grab > 0 ? 0 : shipT >= SHIP.let && shipT < SHIP.lit ? 0.7 : 0.1 + 0.75 * near) - open) * ease(grab > 0 ? 30 : 8, dt);
+    // The snap: shut in a twentieth of a second, two quick bounces off the catch, while the arm punches forward and springs back.
+    snapT += dt; const bounce = 0.75 * Math.exp(-8 * snapT) * Math.abs(Math.sin(20 * (snapT - 0.05))) * smooth(0.05, 0.07, snapT), punch = smooth(0, 0.05, snapT) * Math.exp(-7 * snapT);
+    open += ((grab > 0 ? bounce : shipT >= SHIP.let && shipT < SHIP.lit ? 0.7 : 0.1 + 0.95 * near) - open) * ease(grab > 0 ? 60 : 8, dt);
     for (const jaw of arms[0].tool) jaw.rotation.z = open;   // both the same way: the second jaw is turned over, which mirrors it
-    caught.scale.setScalar(Math.max(1e-3, smooth(0, 0.3, grab)));
+    caught.scale.setScalar(Math.max(1e-3, smooth(0, 0.3, grab) * (1 + 0.9 * punch)));
     whirr += (0.25 + speed * 15 - whirr) * ease(5, dt); bit += dt * whirr; arms[1].tool[0].rotation.x = bit;
     const tuck = smooth(0.5, 1.5, speed) * (1 - reachT) * z;
     arms.forEach(({ g: arm }, i) => {
       arm.rotation.z = (i ? -0.12 : -0.06) + 0.04 * Math.sin(t * 1.1 + i * 2) * L.physics + (i ? 0 : 0.3 * reachT) + (i ? 0.1 : -0.06) * tuck - 0.08 * clamp(s.vy, -1, 1) * L.physics;
-      arm.position.x = SHOULDER[0] - 0.2 * tuck + (i ? 0 : 0.12 * reachT);
+      arm.position.x = SHOULDER[0] - 0.2 * tuck + (i ? 0 : 0.12 * reachT + 0.24 * punch);
     });
     for (const c of cones) c.scale.set(lerp(1, 2.1, z), lerp(1, 1.5, z), lerp(1, 1.5, z));
     sub.updateMatrixWorld(true); lampPos.set(...LAMP_AT); hull.localToWorld(lampPos); U.uLamp.value.copy(lampPos);
@@ -609,7 +619,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     dash() { dash = true; },
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
-    debug: { gl, cam, scene, U, arms: () => ({ open, grab, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
+    debug: { gl, cam, scene, U, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); sound.dispose(); trash.forEach((d) => d.dispose()); gl.dispose();
       removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);
