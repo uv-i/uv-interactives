@@ -149,7 +149,7 @@ const WORLD_FRAG = /* glsl */ `
     // The poster's focus. Colour is pulled toward the water and dimmed with distance from the sub.
     float calm = uCalm * under * f * (1.0 - uGloss) * (vMode > 1.5 ? 0.0 : 1.0);
     float aside = smoothstep(0.7, 3.4, distance(vP, uLamp));
-    alb = mix(alb, mix(vec3(dot(alb, vec3(0.3, 0.59, 0.11))) * vec3(0.72, 0.80, 1.30), alb, 0.42), calm);
+    alb = mix(alb, mix(vec3(dot(alb, vec3(0.3, 0.59, 0.11))) * vec3(0.72, 0.80, 1.30), alb, abs(vMode) < 0.5 && N.y > 0.7 ? 0.88 : 0.42), calm);   // the sand keeps its shades
     alb *= 1.0 - calm * mix(0.06, 0.34, aside);
 
     vec3 sun = mix(vec3(0.98), mix(vec3(0.98, 0.90, 1.0), vec3(1.12, 0.92, 0.80), uDawn), f) * 0.92;
