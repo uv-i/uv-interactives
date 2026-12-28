@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { Container } from '@/shared/ui/Container';
 import { PageHead } from '@/shared/ui/PageHead';
 
-/** Where v0.1 lives (branch `archive/v0.1`, see its ARCHIVE.md). Empty = the button stays hidden. */
-const ARCHIVE_URL = '';
+/** Where v0.1 lives (branch `archive/v0.1`, see its ARCHIVE.md). Empty hides the button. */
+const ARCHIVE_URL = 'https://uv-i-v01.vercel.app';
 
 const STEPS = [
   { when: 'June 2026', title: 'Grey cones', src: 'cones', w: 1280, h: 695, alt: 'Grey cones and boxes standing in for mountains, a castle, a lighthouse and a dock on a flat blue sea.',

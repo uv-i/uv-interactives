@@ -5,7 +5,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 **The rule behind the list:** the dive is stronger than what it leads to, so work on what people do *after* it first.
 
 ## 1. Launch
-- [ ] v0.1 kept at its own address (see `ARCHIVE.md` on the `archive/v0.1` branch)
+- [x] v0.1 kept at its own address (uv-i-v01.vercel.app, Vercel project `uv-i-v01`, branch `archive/v0.1`)
 - [x] "The path here" page (`/path`)
 - [x] Remove the old 3D world from v1.0
 - [x] Record where people quit the dive (Vercel > Analytics > Pages, `/dive/...`)
