@@ -12,7 +12,9 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] Own domain, then change `siteUrl` in `src/content/data/config.ts`
 - [x] Send one real message through the contact form (2026-12-28; if it stops: reconnect the account in EmailJS > Email Services)
 - [ ] Check the link preview in WhatsApp and LinkedIn
-- [ ] Check the Gemini quota and billing limit; there is no per-visitor limit on the AI route
+- [ ] Check the Gemini quota and billing limit; there is no per-visitor limit on the AI route. Seen 2026-12-28: free tier, 15 requests a minute shared by all visitors and all three AI tools; past that they show their offline replies
+- [x] Fonts stored in the project (`src/fonts`), so a build does not depend on Google
+- [x] Leo no longer stops mid-sentence (12 of 12 answers complete on the preview)
 - [ ] Go live on 1 January 2027 (owner's yes needed): `git push origin unfinished-game:master`
 - [ ] Game artwork on the Games page (`public/games`) belongs to the studios and clients: get their OK, or remove a picture if asked
 
