@@ -17,6 +17,7 @@ export const games: Game[] = [
     highlights: ['100K+ downloads on Google Play', 'Live content updates & store ops'],
     tags: ['Unity', 'C#', 'Firebase', 'Android', 'iOS'],
     ownership: 'partner',
+    screenshots: ['/games/guess-in-10.webp'],
     role: 'Live ops & maintenance',
     partnerName: 'Skillmatics',
     attribution: 'IP © Skillmatics',
@@ -42,15 +43,18 @@ export const games: Game[] = [
 export const credits: StudioCredit[] = [
   {
     studio: 'With Visceral Technology',
+    note: 'Fortnite games and instant-play browser games, 2025 to 2026.',
     games: [
       {
         title: 'Break The Egg',
+        image: '/games/break-the-egg.webp',
         about: 'A four-player egg-hatching tycoon in Fortnite.',
         part: 'Gameplay, game design and releases',
         link: { label: 'See it on Fortnite', href: 'https://www.fortnite.com/@playpalrealms/9101-4167-9416' },
       },
       {
         title: 'YouTube Tycoon',
+        image: '/games/youtube-tycoon.webp',
         about: 'A Fortnite tycoon about growing a channel, one sponsor at a time.',
         part: 'Live leaderboard, shop, Battle Pass and economy',
         link: { label: 'See it on Fortnite', href: 'https://www.fortnite.com/@playpalrealms/5872-1683-6309' },
@@ -59,15 +63,18 @@ export const credits: StudioCredit[] = [
   },
   {
     studio: 'While at Hornbillfx',
+    note: 'Unity developer from 2018, then lead of a team of more than ten from 2023 to 2025: sprint planning in Jira, interviews and hiring, code reviews and mentoring, while still writing code.',
     games: [
       {
         title: 'Harmony: Heroes of Elephantia',
+        image: '/games/harmony.webp',
         about: 'A dungeon puzzle made with the Cincinnati Zoo, about protecting the elephants of Northeast India.',
         part: 'Lead developer',
         link: { label: 'Google Play', href: 'https://play.google.com/store/apps/details?id=com.CincinnatiZoo.Harmony' },
       },
       {
         title: 'Makkalin Mudhalvar',
+        image: '/games/makkalin.webp',
         about: 'A turn-based strategy game about running a state, where every decision has a cost.',
         part: 'Team lead and interface design',
         link: { label: 'App Store', href: 'https://apps.apple.com/in/app/makkalin-mudhalvar/id6504998018' },

@@ -69,7 +69,10 @@ export interface Game {
 /** Games made as part of another studio's team. */
 export interface StudioCredit {
   studio: string;
-  games: { title: string; about: string; part: string; link: { label: string; href: string } }[];
+  /** What Bhuvanesh did there beyond the games listed. */
+  note: string;
+  /** `image`: 960x540, the game's own key art, under /public. */
+  games: { title: string; image: string; about: string; part: string; link: { label: string; href: string } }[];
 }
 
 export interface TeachingPackage {

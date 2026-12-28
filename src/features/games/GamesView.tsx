@@ -10,7 +10,8 @@ import { PageHead } from '@/shared/ui/PageHead';
 function PartnerGame({ game }: { game: Game }) {
   const { links = {} } = game;
   return (
-    <article className="clay grid gap-8 p-7 sm:p-10 lg:grid-cols-[1.4fr_1fr] lg:gap-14">
+    <article className="clay grid gap-8 p-7 sm:p-10 lg:grid-cols-[auto_1.4fr_1fr] lg:gap-12">
+      {game.screenshots?.[0] ? <Image src={game.screenshots[0]} alt={`${game.title} on a phone`} width={296} height={640} unoptimized className="mx-auto h-80 w-auto rounded-2xl" /> : null}
       <div>
         <h2 className="text-4xl sm:text-5xl">{game.title}</h2>
         <p className="mt-3 text-lg font-bold text-gold">{game.role} for {game.partnerName}</p>
@@ -63,9 +64,11 @@ export function GamesView({ games }: { games: Game[] }) {
             {credits.map((c) => (
               <article key={c.studio} className="clay p-7 sm:p-9">
                 <h3 className="text-3xl">{c.studio}</h3>
-                <ul className="mt-6 grid gap-8">
+                <p className="mt-3 text-lg text-pearl/90">{c.note}</p>
+                <ul className="mt-7 grid gap-10">
                   {c.games.map((g) => (
                     <li key={g.title}>
+                      <Image src={g.image} alt="" width={960} height={540} unoptimized className="mb-4 h-auto w-full rounded-2xl" />
                       <h4 className="text-xl font-bold">{g.title}</h4>
                       <p className="mt-1 text-lg text-pearl/90">{g.about}</p>
                       <p className="mt-2 text-lg"><b className="font-bold text-gold">Bhuvanesh&apos;s part:</b> {g.part}</p>

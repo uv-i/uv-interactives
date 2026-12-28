@@ -14,6 +14,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] Check the link preview in WhatsApp and LinkedIn
 - [ ] Check the Gemini quota and billing limit; there is no per-visitor limit on the AI route
 - [ ] Go live on 1 January 2027 (owner's yes needed): `git push origin unfinished-game unfinished-game:master`
+- [ ] Game artwork on the Games page (`public/games`) belongs to the studios and clients: get their OK, or remove a picture if asked
 
 ## 2. Prove
 - [ ] Games: gameplay clips and screenshots
