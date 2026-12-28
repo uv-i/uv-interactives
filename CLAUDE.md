@@ -1509,3 +1509,16 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Turtles** (`hidden`): always crossing while the block is seen from outside (`calm3`), every 10-20 s in a dive.
 - **Pictures and clip:** stop the page's clock (`requestAnimationFrame = () => 0`), then `dive.debug.step(1/60)` per frame and read the canvas. For sound, log every `dive.debug.sound` call with its time and replay the log
   into an `OfflineAudioContext`. `clip/` is git-excluded.
+
+## Session — Animals, reef, wreck and submarine from the owner's photos; speed pass (2026-12-28, branch `unfinished-game`)
+- **Submarine (`submarine.ts`) replaces the lion one everywhere above.** Built like real two-seaters: glass bubble (`buildGlass`, own `glassMaterial`), bolted collar, shell = `SHELL` stations (`onShell`
+  puts anything on it, `stripe` lays a sharp-edged band), four turning thrusters (`SCREWS`), skids, lamps under the chin. Claw, drill and their hinge points work as before. After any change retake: `public/art/{sub,half,grey}.webp`,
+  `public/dive`, `public/path/dive.webp`, `opengraph-image.jpg`, the clip, and the drawing in `Loader.tsx`.
+- **One real species each:** tiger shark (bars kept faint: owner), great hammerhead, olive sea turtle (`giants.ts`); golden angelfish, sweetlips, bannerfish, white-spotted and blue glowing jellyfish (`fish.ts`); nine corals in patches (`coral.ts`).
+  Fish bend and jellies pulse in the vertex shader through `aSwim` (`SHOAL`, `JELLY`). Nothing alive may be stiff.
+- **Fossils** (`fossils.ts`): walking fish, bird, sea lizard, ammonites, trilobites and the game controller. No gems (owner). **Wreck** (`shipwreck.ts`, place and keep-clear circles = `SHIP` in sim.ts) lies under the whale: keep it below y -3.5.
+- **Haze** is in `WORLD_FRAG`: clear for the first two units, then drifting banks. On the pages it is `.sea-mist` (gradients; never `filter: blur`).
+- **Speed rules.** `Kit` shares corners and writes into number buffers. `slice()` cuts the world into slabs of depth and `scene.onBeforeRender` hides the ones out of view; a prop is never split. The backdrop is drawn AFTER solid things. Reef is a
+  generator so the loader keeps moving; `STEPS` in engine.ts must equal the number of `step()` calls (16). Rewriting the builder? Compare every number of the geometry before and after.
+- Measured side by side (Intel UHD, 1920x1080, production): before the new animals 50-56 fps in the dive, now 56-65. Load on a throttled phone profile about 3.6 s, same as before.
+- **Sound:** two switches, music and effects (`uvi-music`, `uvi-sound`), music fades between pages, `MUSIC` 0.96.

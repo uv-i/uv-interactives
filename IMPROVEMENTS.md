@@ -30,6 +30,10 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 ## 3. Delight
 - [x] 60-second MergeVerse in the arcade machine: tap the lit machine at the ending, or play it from Games (2026-12-28)
 - [x] A 10-second toy at each light: gravity, paint, whale call, lamp, juice (2026-12-28)
+- [x] Every animal, coral, fossil and the shipwreck rebuilt from photos; haze in the dive and on the pages (2026-12-28)
+- [x] New submarine from real two-seaters, claw and drill kept (2026-12-28)
+- [x] Speed pass: only what is in view is drawn, the world builds in half the time (2026-12-28). Not measured on a real phone
+- [x] Separate switches for music and sounds, music fades between pages (2026-12-28)
 - [x] Music that gains one instrument per light, written by hand in code (2026-12-28; the owner still has to judge it by ear)
 - [x] Phone vibration on pickups and bumps (Android only: iPhones do not allow it; 2026-12-28)
 - [x] Stronger claw snap: opens wider, shuts in 0.05 s, bounces, punches forward, has its own click (2026-12-28)
