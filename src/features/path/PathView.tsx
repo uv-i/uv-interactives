@@ -22,7 +22,7 @@ const STEPS = [
   { when: 'December 2026', title: 'Five submarines', src: 'submarines', w: 1500, h: 562, alt: 'Five toy submarines: classic, bubble, lion, angler and bell.',
     text: 'The lion was already my logo, so it got the job. Then I rebuilt it as one smooth hull, so it looks like something water would flow around.',
     kept: 'A character has to work as a machine before it can be cute.' },
-  { when: 'December 2026', version: 'v1.0', title: 'Bring the light back', src: 'dive', w: 1080, h: 900, alt: 'A gold lion submarine in a cut-out block of ocean, with a lighthouse above it and a whale leaping.',
+  { when: 'January 2027', version: 'v1.0', title: 'Bring the light back', src: 'dive', w: 1080, h: 900, alt: 'A gold lion submarine in a cut-out block of ocean, with a lighthouse above it and a whale leaping.',
     text: 'The home page became a small game. Each light you find adds a layer: physics, art, light, sound and juice, until it ships.',
     kept: 'With realistic sizes, nothing stood out. The submarine and lighthouse are far too big, and that’s why it works.' },
 ];

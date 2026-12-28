@@ -10,9 +10,10 @@ export function Footer() {
   const { studio, motto, contactEmail, socials } = studioConfig;
   return (
     <footer className={isReading(usePathname()) ? 'reading' : ''}>
-      {/* right padding: Leo's button floats in that corner */}
+      {/* right padding: Leo's button floats in that corner. The year is typed in, not calculated: pages are built
+          ahead of time, so a calculated one freezes at build and can disagree with the visitor's clock. */}
       <Container className="flex flex-col gap-4 pb-9 pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-pearl/85"><b className="font-bold text-pearl">{studio}</b>, {new Date().getFullYear()}. {motto}</p>
+        <p className="text-pearl/85"><b className="font-bold text-pearl">{studio}</b>, 2027. {motto}</p>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-6 pr-20">
           {[['Email', `mailto:${contactEmail}`], ['GitHub', socials.github], ['LinkedIn', socials.linkedin]].map(([label, href]) => (
             <a key={label} className="link inline-flex min-h-11 items-center" href={href} {...(label === 'Email' ? {} : { target: '_blank', rel: 'noreferrer' })}>{label}</a>

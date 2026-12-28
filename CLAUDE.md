@@ -1449,3 +1449,11 @@ for BODY text rejected (readability/credibility) → hand accents only.
   only: read it with `git show v0.1:<path>`. Do not follow it here.
 - **`dive/funnel.ts`** records each dive stage as a page view (`/dive/start-sail`, `/dive/1-physics` ... `/dive/end`), once per page load. Page views,
   because Vercel takes custom events only on paid plans.
+
+## Session — AI route locked, launch set for 1 January 2027 (2026-12-28, branch `unfinished-game`)
+- **The server owns every AI prompt** (`api/leo/route.ts`, `content/data/leo-prompt.ts`). The route used to take Leo's instructions from the browser, so
+  anyone could use the Gemini key for anything. Never accept a `system` from the client again. Keep the facts in `leo-prompt.ts` true when content changes.
+- Idea generator: weekend-sized games only, five fixed lines (`TITLE`, `PITCH`, `YOU DO`, `TWIST`, `BUILD FIRST`) that `IdeaForge.tsx` parses. Change both together.
+- Footer year is typed in (2027), not calculated: pages are prebuilt, so a calculated year freezes at build and can disagree with the visitor's clock.
+- The laptop's `GEMINI_API_KEY` is rejected by Google; Vercel's works. Test AI wording on the preview.
+- Contact form stops sending when EmailJS loses its email account: reconnect it under Email Services (happened 2026-12-28).

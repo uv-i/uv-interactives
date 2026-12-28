@@ -92,7 +92,7 @@ export function Leo() {
       const res = await fetch('/api/leo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: 'chat', input: text, system: chatbot.systemPrompt, history }),
+        body: JSON.stringify({ task: 'chat', input: text, history }),
       });
       const data = await res.json();
       const reply = data.text ?? "Leo's quiet right now -- try the Contact page!";
@@ -146,7 +146,7 @@ export function Leo() {
               <div ref={endRef} />
             </div>
             <form onSubmit={send} className="flex items-center gap-2 p-4">
-              <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask Leo anything" aria-label="Message Leo" className="field" />
+              <input value={input} onChange={(e) => setInput(e.target.value)} maxLength={1000} placeholder="Ask about the site or making games" aria-label="Message Leo" className="field" />
               <button type="submit" disabled={typing} aria-label="Send" className="pill btn-gold w-12 shrink-0 px-0"><Send /></button>
             </form>
           </motion.div>

@@ -97,7 +97,6 @@ export interface ChatbotPersona {
   name: string;
   intros: string[];
   facts: ChatbotFact[];
-  systemPrompt: string;
 }
 
 /** Everything a page might need, fetched through the repository. */

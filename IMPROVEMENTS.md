@@ -12,7 +12,8 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] Own domain, then change `siteUrl` in `src/content/data/config.ts`
 - [x] Send one real message through the contact form (2026-12-28; if it stops: reconnect the account in EmailJS > Email Services)
 - [ ] Check the link preview in WhatsApp and LinkedIn
-- [ ] Go live (owner's yes needed)
+- [ ] Check the Gemini quota and billing limit; there is no per-visitor limit on the AI route
+- [ ] Go live on 1 January 2027 (owner's yes needed): `git push origin unfinished-game unfinished-game:master`
 
 ## 2. Prove
 - [ ] Games: gameplay clips and screenshots
