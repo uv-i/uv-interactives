@@ -15,6 +15,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [x] Gemini stays on the free plan for launch (owner, 2026-12-28). If billing is turned on, add a per-visitor limit first: there is no per-visitor limit on the AI route. Seen 2026-12-28: free tier, 15 requests a minute shared by all visitors and all three AI tools; past that they show their offline replies
 - [x] Fonts stored in the project (`src/fonts`), so a build does not depend on Google
 - [x] Leo no longer stops mid-sentence (12 of 12 answers complete on the preview)
+- [x] Final check of the whole site (2026-12-28, at `2824aab`): 49 pages, no broken link, picture or heading link, nothing scrolls sideways at 360 px, every address on the old live site still works. If anything changes before launch, check that part again
 - [ ] Go live on 1 January 2027 (owner's yes needed): `git push origin unfinished-game:master`
 - [ ] Game artwork on the Games page (`public/games`) belongs to the studios and clients: get their OK, or remove a picture if asked
 
