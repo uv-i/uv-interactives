@@ -1478,5 +1478,6 @@ for BODY text rejected (readability/credibility) → hand accents only.
   sub's path: pushed straight away they pile up ahead of it. A parked sub scares nobody.
 - **Whale** (`notice`): comes up beside the sub at x 1.95, never toward the sub itself (that put it behind the sub and inside the rock). It has its own clock,
   `notice.time`, because it slows down to look; use that, not `t`, for anything about the whale's path.
+  It picks above or below the sub ONCE per visit and follows at a capped speed: choosing every frame teleported it (62 units/s) when the sub crossed the line.
 - To judge fast motion: step the engine with `dive.debug.step(1/60)` and draw frames into one contact sheet.
 - Fonts are files in `src/fonts` (next/font/local). Do not go back to next/font/google: it downloads at every build.

@@ -140,7 +140,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const whale = giant(buildWhale()), shark = giant(buildShark()), hammer = giant(buildHammerhead());
   const moves = createWhale(); let whaleY = -1, spoutT = 0;
   /** The whale noticing the sub during a dive. k: how much it has turned to look, 0..1. */
-  const notice = { k: 0, left: 0, rest: 4, x: 0, y: 0, time: 0 };
+  const notice = { u: 0, k: 0, left: 0, rest: 4, x: 1.95, y: -2.5, side: 0, time: 0 };
   const fwd = new Vector3(), upV = new Vector3(), sideV = new Vector3(), basis = new Matrix4();
   /** Nose along f, belly away from up. */
   const aim = (o: Mesh, f: Vector3, up: Vector3) => { f.normalize(); sideV.crossVectors(f, up).normalize(); upV.crossVectors(sideV, f); o.quaternion.setFromRotationMatrix(basis.makeBasis(f, upV, sideV)); };
@@ -497,8 +497,11 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     {
       // It slows, drifts nearer and rolls on its side to look, calls once, then goes back to its business.
       notice.rest -= dt; notice.left -= dt;
-      if (play && z > 0.9 && notice.rest < 0 && shipT < 0 && Math.hypot(1.95 - px, whale.g.position.y - py) < 1.6) { notice.left = 5; notice.rest = 20; sound.whale(); }
-      notice.k += ((play && notice.left > 0 ? 1 : 0) - notice.k) * ease(notice.left > 0 ? 1.5 : 0.7, dt); if (notice.k < 0.02 || notice.left > 0) { notice.x = 1.95; notice.y = clamp(py + (px < 0.85 ? 0 : py > -2.75 ? -0.85 : 0.85), -3.5, -1.5); }   // beside the sub in open water, never behind it or in the rock
+      if (play && z > 0.9 && notice.rest < 0 && notice.u === 0 && shipT < 0 && Math.hypot(1.95 - px, whale.g.position.y - py) < 1.6) { notice.left = 6; notice.rest = 20; notice.side = px < 0.85 ? 0 : py > -2.75 ? -0.85 : 0.85; sound.whale(); }
+      // Beside the sub in open water, never behind it or in the rock. It picks above or below ONCE and follows at its own pace:
+      // choosing again every frame flipped the spot as the sub crossed a line, and the whale jumped with it.
+      const spot = clamp(py + notice.side, -3.5, -1.5); notice.y = notice.u === 0 ? spot : notice.y + clamp(spot - notice.y, -0.3 * dt, 0.3 * dt);
+      notice.u = clamp(notice.u + (play && notice.left > 0 ? dt / 2 : -dt / 3), 0, 1); notice.k = smooth(0, 1, notice.u);
       const wt = notice.time += dt * (1 - 0.55 * notice.k);
       const m = whaleAt(wt, z, whale.g.position); whaleAt(wt + 0.05, z, fwd); fwd.sub(whale.g.position).normalize();
       // The box is narrow, so its path is steep. Except in the leap it glides up and down at a slant: tipping past vertical made it roll right over, tail everywhere.
