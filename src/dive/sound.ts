@@ -9,7 +9,7 @@
 export function createSound() {
   let ctx: AudioContext | null = null, master: GainNode, sea: GainNode, seaTone: BiquadFilterNode, echo: GainNode, humGain: GainNode, chop: OscillatorNode;
   const engine: OscillatorNode[] = [], RATIO = [1, 2.01, 3];
-  let level = 0, muted = false, nextPing = 0, nextWhale = -1, nextGull = 0;
+  let level = 0, muted = false, nextPing = 0, nextWhale = -1, nextGull = 0, noise: AudioBuffer | null = null;
 
   /** Must be called from a click or key press, or browsers refuse to play. */
   function unlock() {
@@ -23,7 +23,7 @@ export function createSound() {
     const rate = c.sampleRate, len = rate * 9, mix = rate * 2, raw = new Float32Array(len + mix), buf = c.createBuffer(1, len, rate), d = buf.getChannelData(0);
     let b = 0; for (let i = 0; i < raw.length; i++) { b = (b + 0.02 * (Math.random() * 2 - 1)) / 1.02; raw[i] = b * 3.2; }
     for (let i = 0; i < len; i++) { const k = (i / mix) * (Math.PI / 2); d[i] = i < mix ? raw[i] * Math.sin(k) + raw[len + i] * Math.cos(k) : raw[i]; }
-    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    noise = buf; const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
     seaTone = c.createBiquadFilter(); seaTone.type = 'lowpass'; seaTone.frequency.value = 420;
     sea = gain(0.5, master); src.connect(seaTone).connect(sea); src.start();
     osc('sine', 0.13, gain(0.13, sea.gain as unknown as AudioNode));   // slow swell, out of step with the loop
@@ -90,6 +90,13 @@ export function createSound() {
     pickup(i: number) { if (i === 3 && !muted) level = 1; const f = 392 * [1, 1.125, 1.25, 1.5, 1.667, 2][i]; tone(f, 0.5, 0.16); tone(f * 1.5, 0.6, 0.1, 'sine', 1, 0.09); tone(f * 2, 0.8, 0.07, 'sine', 1, 0.18); },
     pearl(i: number) { tone(784 * 2 ** (i / 6), 0.25, 0.12, 'triangle'); },
     knock(v: number) { tone(340, 0.14, Math.min(0.2, 0.08 * v), 'triangle', 0.5); },
+    /** A whale landing (1) or breathing out (0.3): surf that slaps and then hisses away. */
+    splash(v: number) {
+      if (!ctx || !noise || level < 0.05) return;
+      const t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = 'bandpass'; f.Q.value = 0.4;
+      f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(2600, t + 1.3); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1.6 * v, t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+      s.connect(f).connect(g).connect(master); s.start(t, 1); s.stop(t + 1.6);
+    },
     dash() { tone(220, 0.4, 0.14, 'triangle', 2.6); },
     finish() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 1.6, 0.1, 'sine', 1, i * 0.12)); },
     setMuted(m: boolean) { muted = m; },

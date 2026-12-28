@@ -5,6 +5,7 @@
  *
  * Every vertex also knows which prop it belongs to (aCenter) and whether it is
  * the finished prop (mode 1), its grey blockout box (mode -1) or neither (0).
+ * Mode 2 is a finished prop that keeps its full colour while the poster calms the rest.
  * The shader grows one and shrinks the other as the art flood passes.
  */
 import {
@@ -24,8 +25,8 @@ export class Kit {
   private mode = 0; private c: P3 = [0, 0, 0]; private start = 0; private base = new Matrix4();
 
   /** Everything added inside fn is one prop, centred at `c`, with its own grey box. */
-  prop(c: P3, fn: () => void, opts: { yaw?: number; scale?: number; tilt?: P3; box?: boolean | string } = {}) {
-    this.mode = 1; this.c = c; this.start = this.pos.length;
+  prop(c: P3, fn: () => void, opts: { yaw?: number; scale?: number; tilt?: P3; box?: boolean | string; star?: boolean } = {}) {
+    this.mode = opts.star ? 2 : 1; this.c = c; this.start = this.pos.length;
     const t = opts.tilt ?? [0, 0, 0];
     this.base.compose(v.set(...c), q.setFromEuler(e.set(t[0], t[1] + (opts.yaw ?? 0), t[2])), sc.setScalar(opts.scale ?? 1));
     fn();

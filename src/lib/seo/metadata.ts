@@ -4,7 +4,7 @@ import { studioConfig } from '@/content/data/config';
 const { studio, siteUrl } = studioConfig;
 
 /** The share card (src/app/opengraph-image.jpg), for pages that set their own openGraph. */
-export const SHARE_IMAGE = { url: '/opengraph-image.jpg', width: 1200, height: 630, alt: `${studio} — a submarine in a cut-out block of ocean, with the headline "Dive into an unfinished game"` };
+export const SHARE_IMAGE = { url: '/opengraph-image.jpg', width: 1200, height: 630, alt: `${studio} — a gold lion submarine in a cut-out block of ocean, a dark lighthouse above it and a whale leaping, with the headline "Dive into an unfinished game"` };
 
 /** Site-wide metadata defaults (App Router merges per-route overrides). */
 export const baseMetadata: Metadata = {

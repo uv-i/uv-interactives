@@ -22,7 +22,7 @@ function terrain(k: Kit) {
   const snow = new Color('#' + PAL.wall), rock = c1.set('#' + PAL.rock).clone(), sand = c2.set('#' + PAL.sand).clone(), grass = c3.set('#' + PAL.grass).clone();
   const tri = (p: Vector3, q: Vector3, s: Vector3) => {
     const ny = a.subVectors(q, p).cross(b.subVectors(s, p)).normalize().y, y = (p.y + q.y + s.y) / 3;
-    const c = y > 2.3 + 0.12 * Math.sin(p.x * 9 + p.z * 7) ? snow : ny > 0.8 || (y > 0.75 && ny > 0.5) ? (y > 0.6 ? grass : sand) : rock, shade = 0.94 + r() * 0.1;
+    const c = y > 1.75 + 0.12 * Math.sin(p.x * 9 + p.z * 7) ? snow : ny > 0.8 || (y > 0.75 && ny > 0.5) ? (y > 0.6 ? grass : sand) : rock, shade = 0.94 + r() * 0.1;
     for (const t of [p, q, s]) { pos.push(t.x, t.y, t.z); col.push(c.r * shade, c.g * shade, c.b * shade); }
   };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -46,8 +46,10 @@ function terrain(k: Kit) {
 }
 
 /** The lighthouse lamp, where its beam starts. */
-const LH = 0.55;
+const LH = 0.95;
 export const LAMP: P3 = [LIGHTHOUSE.x, ground(LIGHTHOUSE.x, LIGHTHOUSE.z) + 2.3 * LH, LIGHTHOUSE.z];
+
+const WINDOWS = [[0.95, 0.35], [1.55, 0.9]];
 
 function island(k: Kit) {
   const at = (x: number, z: number, dy = 0): P3 => [x, ground(x, z) + dy, z];
@@ -55,7 +57,7 @@ function island(k: Kit) {
     k.cyl(0.52, 0.46, 0.34, PAL.rock, { at: [0, -0.1, 0], seg: 18 });   // stone footing, sunk into the ground
     for (let i = 0; i < 5; i++) { const r = 0.4 - 0.035 * i; k.cyl(r, r - 0.035, 0.4, i % 2 ? PAL.roof : PAL.wall, { at: [0, 0.2 + 0.4 * i, 0], seg: 28 }); }
     k.box([0.17, 0.34, 0.05], PAL.wood, { at: [0.2, 0.23, 0.34], rot: [-0.08, 0.53, 0], r: 0.015 });
-    for (const [y, a] of [[0.95, 0.35], [1.55, 0.9]]) k.box([0.1, 0.16, 0.04], PAL.lamp, { at: [Math.sin(a) * (0.398 - 0.087 * y), y, Math.cos(a) * (0.398 - 0.087 * y)], rot: [0, a, 0], glow: 1, r: 0.012 });
+    for (const [y, a] of WINDOWS) k.box([0.1, 0.16, 0.04], PAL.lamp, { at: [Math.sin(a) * (0.398 - 0.087 * y), y, Math.cos(a) * (0.398 - 0.087 * y)], rot: [0, a, 0], glow: 1, r: 0.012 });
     k.cyl(0.36, 0.36, 0.08, PAL.dark, { at: [0, 2.04, 0], seg: 28 }).cyl(0.17, 0.17, 0.32, PAL.lamp, { at: [0, 2.24, 0], glow: 1 });
     for (let i = 0; i < 6; i++) k.cyl(0.018, 0.018, 0.34, PAL.dark, { at: [0.2 * Math.cos(i * 1.047), 2.24, 0.2 * Math.sin(i * 1.047)], seg: 5 });
     k.cyl(0.33, 0.04, 0.26, PAL.roof, { at: [0, 2.53, 0], seg: 28 }).ball(0.05, PAL.lamp, { at: [0, 2.7, 0], glow: 1, seg: 8 });
@@ -67,13 +69,13 @@ function island(k: Kit) {
     k.box([0.2, 0.34, 0.04], PAL.wood, { at: [0, 0.17, 0.43], r: 0.012 }).cyl(0.085, 0.085, 0.03, PAL.lamp, { at: [0, 0.56, 0.43], rot: [Math.PI / 2, 0, 0], glow: 1 });
     k.box([0.03, 0.18, 0.2], PAL.lamp, { at: [0.38, 0.27, 0.05], glow: 1, r: 0.01 }).box([0.13, 0.36, 0.13], PAL.wall, { at: [0.2, 0.95, -0.18], r: 0.015 });
   }, { yaw: 0.5, scale: 0.58 });
-  // A wood on the lower slopes: many small trees are what make the mountain read as big.
-  const r = rng(23), put: number[][] = [[HOUSE.x, HOUSE.z, 0.42], [LIGHTHOUSE.x, LIGHTHOUSE.z, 0.36], [HOUSE.x + 0.3, HOUSE.z + 0.55, 0.38], [-1.0, -1.0, 0.24]];   // kept clear: both buildings, the front door, the jetty
-  for (let t = 0, made = 0; t < 900 && made < 21; t++) {
+  // A few round toy trees. A forest of small ones made the mountain look big, which is the lighthouse's job.
+  const r = rng(23), put: number[][] = [[HOUSE.x, HOUSE.z, 0.42], [LIGHTHOUSE.x, LIGHTHOUSE.z, 0.62], [HOUSE.x + 0.3, HOUSE.z + 0.55, 0.38], [-1.0, -1.0, 0.24]];   // kept clear: both buildings, the front door, the jetty
+  for (let t = 0, made = 0; t < 900 && made < 11; t++) {
     const x = -2.85 + r() * 2.9, z = -2.85 + r() * 2.9, y = ground(x, z), slope = Math.max(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => Math.abs(ground(x + a * 0.09, z + b * 0.09) - y))) / 0.09;   // all four sides: no roots over a cliff edge
-    if (y < 0.24 || y > 1.75 || slope > 1.75 || toPath(x, z).d < 0.2 || put.some(([a, b, d]) => Math.hypot(a - x, b - z) < d)) continue;
-    put.push([x, z, 0.24]); made++;
-    const s = (0.62 - 0.14 * y) * (0.8 + r() * 0.4), green = r() < 0.45 ? PAL.kelp : PAL.grass;   // smaller toward the tree line
+    if (y < 0.24 || y > 1.45 || slope > 1.75 || toPath(x, z).d < 0.2 || put.some(([a, b, d]) => Math.hypot(a - x, b - z) < d)) continue;
+    put.push([x, z, 0.36]); made++;
+    const s = (0.86 - 0.2 * y) * (0.8 + r() * 0.4), green = r() < 0.45 ? PAL.kelp : PAL.grass;   // smaller toward the tree line
     k.prop([x, y - 0.03, z], () => {
       k.cyl(0.045, 0.045, 0.34, PAL.wood, { at: [0, 0.08, 0], seg: 7 });
       for (let i = 0; i < 3; i++) k.cone(0.3 - 0.075 * i, 0.38, green, { at: [0, 0.34 + 0.24 * i, 0], rot: [0, i, 0] });
@@ -112,7 +114,7 @@ const spot = (p: P3): [number, number] => [p[0], p[2]];
 
 function reef(k: Kit, rand: () => number) {
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)], range = (a: number, b: number) => a + rand() * (b - a);
-  const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.36], [CABINET.x, CABINET.z + 0.4, 0.3]];
+  const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.55], [CABINET.x, CABINET.z + 0.6, 0.45]];
   const branch = (color: string) => {
     const go = (p: Vector3, d: Vector3, r: number, len: number, depth: number) => {
       const pts: P3[] = [[p.x, p.y, p.z]], rad = [r];
@@ -160,7 +162,7 @@ function reef(k: Kit, rand: () => number) {
 }
 
 /** The treasure at the bottom: an arcade machine, half sunk in the sand and switched off. */
-const inCabinet = (k: Kit, fn: () => void, box: boolean) => k.prop([CABINET.x, ground(CABINET.x, CABINET.z) - 0.07, CABINET.z], fn, { tilt: [0.05, -0.2, -0.07], scale: CABINET.s, box: box ? undefined : false });
+const inCabinet = (k: Kit, fn: () => void, box: boolean) => k.prop([CABINET.x, ground(CABINET.x, CABINET.z) - 0.07, CABINET.z], fn, { tilt: [0.05, 0.12, -0.07], scale: CABINET.s, box: box ? undefined : false, star: true });
 function cabinet(k: Kit) {
   inCabinet(k, () => {
     k.extrude([[-0.36, 0], [0.32, 0], [0.32, 0.46], [0.42, 0.5], [0.42, 0.62], [0.16, 0.72], [0.1, 1.05], [0.3, 1.12], [0.22, 1.35], [-0.36, 1.35]], 0.56, PAL.sub, 0.02, { rot: [0, -Math.PI / 2, 0] });
@@ -180,8 +182,17 @@ export function buildOffGlass() {
   inCabinet(k, () => { k.box([0.485, 0.305, 0.03], '1b1440', { at: [0, 0.885, 0.176], rot: [-0.18, 0, 0], r: 0.008 }).box([0.505, 0.175, 0.03], '6b5a4e', { at: [0, 1.236, 0.28], rot: [-0.33, 0, 0], r: 0.008 }); }, false);
   return k.build();
 }
+/** The lighthouse switched off: a dark lantern room and dark windows. Taken away when the game is shipped. */
+export function buildOffLamp() {
+  const k = new Kit(), off = '3a3170';
+  k.prop([LAMP[0], LAMP[1] - 2.24 * LH, LAMP[2]], () => {
+    k.cyl(0.182, 0.182, 0.33, off, { at: [0, 2.24, 0] }).ball(0.056, off, { at: [0, 2.7, 0], seg: 8 });
+    for (const [y, a] of WINDOWS) k.box([0.106, 0.166, 0.05], off, { at: [Math.sin(a) * (0.398 - 0.087 * y), y, Math.cos(a) * (0.398 - 0.087 * y)], rot: [0, a, 0], r: 0.012 });
+  }, { scale: LH, box: false });
+  return k.build();
+}
 /** Middle of the screen, where the last light lands. */
-export const SCREEN: P3 = [CABINET.x - 0.05, ground(CABINET.x, CABINET.z) - 0.07 + 0.9 * CABINET.s, CABINET.z + 0.13];
+export const SCREEN: P3 = [CABINET.x - 0.05, ground(CABINET.x, CABINET.z) - 0.07 + 0.9 * CABINET.s, CABINET.z + 0.2];
 
 export function buildWorld(seed: number) {
   const k = new Kit();

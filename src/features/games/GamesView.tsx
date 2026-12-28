@@ -34,21 +34,21 @@ function PartnerGame({ game }: { game: Game }) {
 export function GamesView({ games }: { games: Game[] }) {
   return (
     <>
-      <PageHead title="Games, made and looked after" art={{ src: '/art/cabinet.webp', width: 506, height: 820 }}>
+      <PageHead title="Games, made and looked after" art={{ src: '/art/cabinet.webp', width: 425, height: 820 }}>
         One live game to keep running, one you can play right now, and one that is still grey boxes.
       </PageHead>
       <Container className="grid gap-7 pb-20">
         {games.filter((g) => g.ownership === 'partner').map((g) => <PartnerGame key={g.id} game={g} />)}
         <div className="grid gap-7 md:grid-cols-2">
           <article className="clay flex flex-col p-7 sm:p-9">
-            <Image src="/art/half.webp" alt="A block of ocean, half grey boxes and half finished." width={979} height={1100} unoptimized className="mx-auto h-64 w-auto" />
+            <Image src="/art/half.webp" alt="A block of ocean, half grey boxes and half finished." width={988} height={1100} unoptimized className="mx-auto h-64 w-auto" />
             <h2 className="mt-5 text-3xl">The dive</h2>
             <p className="mb-6 mt-3 text-lg text-pearl/90">The small game on the home page. Steer a submarine through a sea of grey boxes and add physics, art, light, sound and juice on the way down.</p>
             <Link href="/" className="btn btn-gold mt-auto self-start">Play it</Link>
           </article>
           {games.filter((g) => g.ownership === 'original').map((g) => (
             <article key={g.id} className="clay clay-grey flex flex-col p-7 sm:p-9">
-              <Image src="/art/grey.webp" alt="The same block of ocean, still all grey boxes." width={795} height={900} unoptimized className="mx-auto h-64 w-auto" />
+              <Image src="/art/grey.webp" alt="The same block of ocean, still all grey boxes." width={813} height={900} unoptimized className="mx-auto h-64 w-auto" />
               <h2 className="mt-5 text-3xl">Still grey boxes</h2>
               <p className="mb-6 mt-3 text-lg text-pearl">{g.summary}</p>
               <p className="mt-auto flex min-h-[54px] items-center text-lg font-bold">In development, in {g.engine}</p>

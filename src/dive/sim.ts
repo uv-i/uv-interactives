@@ -2,9 +2,12 @@
  * The dive's rules, with no rendering in it: how the sub moves, where the
  * pickups are, what the seed changes. Self-check: `node src/dive/sim.check.mjs`.
  *
- * SCALE: 1 unit = 9.2 m, the number the depth gauge uses (METRES). Size every prop from that:
- * door 0.2, house 0.55, tree 0.4-0.65, lighthouse 1.5, mountain 3.3, rowing boat 0.45, sub 0.57 in play.
- * Two things break it on purpose: the arcade machine (a giant, it is the treasure) and the poster's sub.
+ * SCALE: this is a toy, so size says how much a thing matters, not how many metres it is.
+ *   star      the submarine: biggest on the poster, the only bright gold in the water
+ *   landmark  the lighthouse, 2.6 tall: dark until the game is shipped, so it is the question
+ *   goal      the arcade machine, 1.3 tall: also dark, the answer
+ *   backdrop  mountain (2.2, always below the lamp), house, trees, boats, reef: smaller and calmer
+ * why not true metres: tried it, everything looked believable and nothing asked to be played.
  *
  * World units: the block is 6 x 6 wide, y = 0 is the waterline, the floor is
  * about y = -5. The player moves on one upright plane near the front cut face.
@@ -33,7 +36,7 @@ export const PICKUPS: V2[] = [
   { x: 1.12, y: -3.9 },
 ];
 /** The arcade machine the last light goes into, and the middle of its screen. */
-export const CABINET = { x: 1.62, z: 1.5, s: 0.64 };
+export const CABINET = { x: 1.72, z: 1.3, s: 0.95 };
 
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -58,17 +61,17 @@ const STEPS: [number, number][] = [
   [0, 1.25], [0.26, 1.02], [0.31, 0.4], [0.42, 0.28], [0.47, -0.2], [0.51, -1.25],
   [0.58, -1.55], [0.62, -2.9], [0.78, -3.3], [0.83, -4.7], [1.5, -5.2],
 ];
-/** The mountain fills the island's back corner. The evening sun goes down behind its shoulder. */
-export const PEAK = { x: -2.15, z: -2.15, h: 2.3, r: 1.95 };
+/** The mountain is the lighthouse's backdrop. The evening sun goes down behind its shoulder. */
+export const PEAK = { x: -2.2, z: -2.2, h: 1.2, r: 1.7 };
 /** Level building plots: x, z, height, flat radius, radius where the natural slope takes over. */
-export const HOUSE = { x: -2.2, z: -0.72 }, LIGHTHOUSE = { x: -0.58, z: -2.4 };
-const PLOTS = [[HOUSE.x, HOUSE.z, 0.42, 0.38, 0.66], [LIGHTHOUSE.x, LIGHTHOUSE.z, 0.5, 0.33, 0.62]];
+export const HOUSE = { x: -2.2, z: -0.72 }, LIGHTHOUSE = { x: -0.85, z: -2.2 };
+const PLOTS = [[HOUSE.x, HOUSE.z, 0.42, 0.38, 0.66], [LIGHTHOUSE.x, LIGHTHOUSE.z, 0.5, 0.5, 0.8]];
 /** The footpath: x, height, z. House door, down to the dock, up to the lighthouse door. It follows the
  *  slope's own contour, so the cut into the mountain stays shallow. */
 const WAY = [
   [-2.085, 0.42, -0.51], [-1.95, 0.42, -0.34], [-1.78, 0.42, -0.4], [-1.6, 0.41, -0.55], [-1.4, 0.4, -0.69], [-1.22, 0.34, -0.84], [-1.08, 0.25, -1.0],
   [-0.95, 0.165, -1.17],   // just under the jetty's deck, so the planks land on the path
-  [-0.86, 0.21, -1.36], [-0.8, 0.29, -1.56], [-0.76, 0.38, -1.76], [-0.64, 0.46, -1.96], [-0.449, 0.5, -2.176],
+  [-0.87, 0.23, -1.31], [-0.8, 0.32, -1.47], [-0.72, 0.41, -1.63], [-0.622, 0.5, -1.81],
 ];
 /** Rounded corners (Catmull-Rom), 5 pieces to a leg. */
 export const PATH = WAY.slice(1).flatMap((_, i) => {

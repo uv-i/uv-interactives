@@ -38,7 +38,17 @@ for (const [i, [x, y, z]] of S.PATH.entries()) {
   assert(y > 0.15 && Math.abs(S.ground(x, z) - y) < 0.01, `path leaves the ground at ${x}, ${z}`);
   if (i) { const [a, b, c] = S.PATH[i - 1]; assert(Math.abs(y - b) / Math.hypot(x - a, z - c) < 0.65, `path too steep at ${x}, ${z}`); }
 }
-for (const [x, z, r] of [[S.HOUSE.x, S.HOUSE.z, 0.32], [S.LIGHTHOUSE.x, S.LIGHTHOUSE.z, 0.32], [-0.95, -1.1, 0.1]]) assert(S.toPath(x, z).d < r);
+for (const [x, z, r] of [[S.HOUSE.x, S.HOUSE.z, 0.32], [S.LIGHTHOUSE.x, S.LIGHTHOUSE.z, 0.5], [-0.95, -1.1, 0.1]]) assert(S.toPath(x, z).d < r);
+// The whale: ten minutes of it stays in its water, never teleports, never does the same move twice running.
+{
+  const { createWhale } = await import('./whale.ts'), w = createWhale(S.rng(7)), dt = 1 / 30; let p = w.at(0), top = -9;
+  for (let t = dt; t < 600; t += dt) {
+    const q = w.at(t), v = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / dt; p = q; top = Math.max(top, q.y);
+    assert(q.x > 1.35 && q.x < 2.65 && q.z > -2.3 && q.z < 0.1 && q.y > -3.4 && q.y < 1.2, `whale out of its water at ${t.toFixed(1)}: ${q.x.toFixed(2)}, ${q.y.toFixed(2)}, ${q.z.toFixed(2)}`);
+    assert(v < 3.2, `whale jumped at ${t.toFixed(1)}: ${v.toFixed(1)}`);
+  }
+  assert(top > 0.6); w.log.forEach((m, i) => assert(m !== w.log[i - 1])); console.log(`whale: ${w.log.length} moves in ten minutes, ${w.log.slice(0, 8).join(' ')}`);
+}
 // Same seed, same sea. Scroll path ends at the cabinet.
 assert.equal(S.rng(4821)(), S.rng(4821)());
 assert.deepEqual(S.scrollSpot(1), S.PICKUPS[5]);

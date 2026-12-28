@@ -1393,3 +1393,21 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Lighthouse beam** is cut at the first ground it meets (`beamK`); it used to shine through the mountain.
 - **Footpath:** `WAY` / `PATH` in `sim.ts` joins the house door, jetty and lighthouse door. `ground()` cuts a ledge for it and
   `footpath()` in `world.ts` lays the ribbon and lamps. Move a building and its end of `WAY` must move too; `sim.check.mjs` fails if not.
+
+## Session — Site restyle; the dive gets a star and a story (2026-12-28, branch `unfinished-game`)
+- **The dive is Home (`/`)**; `/dive` redirects there (307, temporary on purpose). Every other page is violet and gold clay on a still
+  background, no 3D (`globals.css` tokens, `shared/ui/PageHead.tsx`). Light/dark exists on tutorials only: `.reading` +
+  `html[data-reading]`, key `uvi-reading`. The old 3D world (`src/scene`) is unused but NOT deleted: wait for the owner's phone pass.
+- **SCALE RULE REPLACED: size by importance, not metres** (`sim.ts` header). Star = gold sub (`HERO.scale` 1.3), landmark = lighthouse
+  (`LH` 0.95, taller than the mountain), goal = arcade machine (`CABINET.s` 0.95), everything else smaller. The "1 unit = 9.2 m" pass
+  made the scene believable and gave the eye nothing to land on.
+- **Story: bring the light back.** Lighthouse and machine are dark (`buildOffLamp`, `buildOffGlass`) until the game is shipped; the lamp comes
+  on as the camera pulls out to the pink ending (`lit` in `engine.ts`). The Light switch on the ending puts it out again.
+- **`uCalm`** (shaders.ts) cools and dims reef and rock on the poster only. `Kit.prop({ star: true })` (mode 2) opts a prop out.
+- **`giants.ts` + `whale.ts`:** humpback and great white. The whale picks breach / blow / look at random with uneven cruising between; add a
+  move by adding marks to `MOVES`. Shapes face +x: a fin on the +z side needs a NEGATIVE yaw to sweep back (first version was reversed).
+  Both bodies BEND in the vertex shader (`flex`, `#ifdef BEND` in shaders.ts): spine curvature is read from the path they swim (`curve` in
+  engine.ts), plus a wave to the tail. Keep the whale's limit near 0.45 (0.72 in the leap); 0.85 looked like an eel. Their grey boxes stay stiff.
+  Its water is x 1.35..2.65, z -2.3..0.1: keep boats and props out. `sim.check.mjs` runs ten minutes of it.
+- Stills (`public/art`, `public/dive`, `opengraph-image.jpg`) are captures of the scene: retake them if proportions change.
+- **Gemini key in `.env.local` is rejected by Google** (400 "API key not valid"), so Leo, Idea Forge and Tidy up run on their offline replies.

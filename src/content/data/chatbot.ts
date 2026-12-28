@@ -4,7 +4,7 @@ import type { ChatbotPersona } from '@/content/models';
 export const chatbot: ChatbotPersona = {
   name: 'Leo',
   intros: [
-    "Rrr-oar! I'm Leo, UV Interactives' guide. Ask me about our free learning packages or the games we're building!",
+    "Rrr-oar! I'm Leo, UV Interactives' guide. Ask me about our free learning packages or the games in the works!",
     "Hey! I'm Leo. Ask me anything about UV Interactives. What do you want to know?",
   ],
   facts: [

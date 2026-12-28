@@ -7,13 +7,14 @@
  * RULE: anything drawn to the screen ends with <colorspace_fragment>.
  * RULE: no backticks in GLSL comments.
  */
-import { AdditiveBlending, Color, DoubleSide, ShaderMaterial, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, Color, DoubleSide, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 
 const c = (h: string) => new Color('#' + h);
 export const U = {
   uT: { value: 0 },
   uArtPos: { value: new Vector3() }, uArtR: { value: 20 },   // the art flood: a sphere growing from the pickup
   uPhys: { value: 1 }, uLight: { value: 1 }, uJuice: { value: 1 }, uDawn: { value: 0 }, uDeep: { value: 0 },
+  uCalm: { value: 1 },   // 1 = the whole block in view: reef and rock step back so the gold sub leads. 0 = down there with it.
   uLamp: { value: new Vector3() }, uLampDir: { value: new Vector3(1, 0, 0) }, uLampPow: { value: 1 },
   uShal: { value: c('56d6d9') }, uMid: { value: c('3a6fd0') }, uDeepC: { value: c('2a1466') },
   uSun: { value: new Vector3(-0.5, 1.15, 0.72).normalize() },
@@ -28,7 +29,7 @@ export function waveAt(x: number, z: number) {
 }
 
 const COMMON = /* glsl */ `
-  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow;
+  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm;
   uniform vec3 uArtPos, uLamp, uLampDir, uShal, uMid, uDeepC, uSun;
   float flood(vec3 p) { return smoothstep(0.0, 0.7, uArtR - distance(p, uArtPos)); }
   float wave(vec2 p) {
@@ -65,7 +66,24 @@ const WORLD_VERT = /* glsl */ `
   #endif
   varying vec3 vP, vN, vC; varying float vGlow, vF, vMode;
   ${COMMON}
+  #ifdef BEND
+    // A swimmer facing +x with a living spine. uBend: arch up, turn to +z, tail beat up-down, tail beat side-side.
+    uniform vec4 uBend; uniform float uBeat;
+    vec2 arc(float k, float x) { return abs(k) < 1e-3 ? vec2(x, 0.0) : vec2(sin(k * x), 1.0 - cos(k * x)) / k; }
+    void flex(inout vec3 p, inout vec3 n) {
+      float t = smoothstep(0.45, -1.0, p.x), amp = t * t, ph = uBeat + p.x * 1.7;   // the wave runs head to tail and grows
+      p.y -= step(0.001, uBend.z) * 0.3 * max(0.0, abs(p.z) - 0.2) * sin(uBeat - 1.1);   // flippers and fluke tips lag behind
+      float a = uBend.x * p.x + uBend.z * amp * 1.7 * cos(ph), ca = cos(a), sa = sin(a); vec2 c = arc(uBend.x, p.x);
+      p = vec3(c.x - p.y * sa, c.y + p.y * ca + uBend.z * amp * sin(ph), p.z); n = vec3(n.x * ca - n.y * sa, n.x * sa + n.y * ca, n.z);
+      float b = uBend.y * p.x + uBend.w * amp * 1.7 * cos(ph), cb = cos(b), sb = sin(b); c = arc(uBend.y, p.x);
+      p = vec3(c.x - p.z * sb, p.y, c.y + p.z * cb + uBend.w * amp * sin(ph)); n = vec3(n.x * cb - n.z * sb, n.y, n.x * sb + n.z * cb);
+    }
+  #endif
   void main() {
+    vec3 at = position, nn = normal;
+    #ifdef BEND
+      if (aAux.x > 0.0) flex(at, nn);   // the grey box stays stiff: that is the joke, and the lesson
+    #endif
     mat4 M = modelMatrix;
     #ifdef USE_INSTANCING
       M = modelMatrix * instanceMatrix;
@@ -73,11 +91,11 @@ const WORLD_VERT = /* glsl */ `
     float f = flood((M * vec4(aCenter, 1.0)).xyz);
     float pop = f * (1.0 + 0.32 * sin(f * 3.14159));          // overshoot, then settle
     float s = aAux.x > 0.5 ? pop : aAux.x < -0.5 ? 1.0 - f : 1.0;
-    vec4 w = M * vec4(aCenter + (position - aCenter) * s, 1.0);
+    vec4 w = M * vec4(aCenter + (at - aCenter) * s, 1.0);
     float sway = aAux.z * (0.35 + 0.65 * uPhys);
     w.x += sway * sin(uT * 1.1 + w.x * 1.3 + w.y * 0.9) * 0.55;
     w.z += sway * cos(uT * 0.9 + w.x) * 0.3;
-    vP = w.xyz; vN = mat3(M) * normal; vC = color; vGlow = aAux.y; vF = f; vMode = aAux.x;
+    vP = w.xyz; vN = mat3(M) * nn; vC = color; vGlow = aAux.y; vF = f; vMode = aAux.x;
     #ifdef USE_INSTANCING_COLOR
       vC *= instanceColor;
     #endif
@@ -95,6 +113,11 @@ const WORLD_FRAG = /* glsl */ `
     float lum = dot(vC, vec3(0.3, 0.59, 0.11));
     vec3 alb = mix(vec3(0.30 + 0.16 * lum), vC, vMode < -0.5 ? uGloss : f);   // the player's box keeps its colour
     float under = smoothstep(0.02, -0.12, vP.y);
+    // The poster's focus. Colour is pulled toward the water and dimmed with distance from the sub.
+    float calm = uCalm * under * f * (1.0 - uGloss) * (vMode > 1.5 ? 0.0 : 1.0);
+    float aside = smoothstep(0.7, 3.4, distance(vP, uLamp));
+    alb = mix(alb, mix(vec3(dot(alb, vec3(0.3, 0.59, 0.11))) * vec3(0.72, 0.80, 1.30), alb, 0.42), calm);
+    alb *= 1.0 - calm * mix(0.06, 0.34, aside);
 
     vec3 sun = mix(vec3(0.98), mix(vec3(0.98, 0.90, 1.0), vec3(1.12, 0.92, 0.80), uDawn), f) * 0.92;
     vec3 sky = mix(vec3(0.42), mix(vec3(0.40, 0.38, 0.66), vec3(0.58, 0.44, 0.52), uDawn), f);
@@ -133,6 +156,8 @@ const WORLD_FRAG = /* glsl */ `
   }
 `;
 export const worldMaterial = (gloss = 0) => new ShaderMaterial({ vertexShader: WORLD_VERT, fragmentShader: WORLD_FRAG, vertexColors: true, uniforms: { ...U, uGloss: { value: gloss } } });
+/** The same clay on a body that can bend. */
+export const bendMaterial = () => { const m = worldMaterial(); m.defines = { BEND: '' }; m.uniforms.uBend = { value: new Vector4() }; m.uniforms.uBeat = { value: 0 }; return m; };
 
 /** Walls of water seen from inside only, so whichever sides are far away give the volume a body.
  *  aK: 0 bottom, 1 surface. */
@@ -238,7 +263,7 @@ export const beamMaterial = (color: string, power: number, clip = true) => new S
   vertexShader: /* glsl */ `attribute float aK; varying float vK; varying vec3 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); float f = abs(dot(normalize(mat3(modelMatrix) * normal), normalize(cameraPosition - w.xyz))); vK = aK * f * f; vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: /* glsl */ `uniform vec3 uC; uniform float uP; varying float vK; varying vec3 vP; ${COMMON}
     void main() {
-      float a = vK * uP * uLight * ${clip ? 'uLampPow' : '(1.0 - 0.6 * uDawn)'};   // the lighthouse pales by day
+      float a = vK * uP * uLight * ${clip ? 'uLampPow' : '1.0'};
       ${clip ? 'if (max(abs(vP.x), abs(vP.z)) > 3.0) discard;' : ''}
       gl_FragColor = vec4(uC * a, 1.0);
       #include <colorspace_fragment>

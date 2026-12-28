@@ -6,15 +6,16 @@
  */
 import {
   BufferAttribute, BufferGeometry, Color, CylinderGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
-  PerspectiveCamera, PlaneGeometry, Points, Scene, SphereGeometry, TorusGeometry, Vector3, WebGLRenderer, type Material,
-} from 'three';
+  PerspectiveCamera, PlaneGeometry, Points, Scene, SphereGeometry, TorusGeometry, Vector3, WebGLRenderer, type Material, Vector4, Quaternion } from 'three';
 import * as S from './sim';
 import { createSound } from './sound';
 import { ALL_ON, useDive } from './store';
-import { U, waveAt, backMaterial, beamMaterial, faceMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
+import { U, waveAt, backMaterial, beamMaterial, bendMaterial, faceMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
 import { PAL } from './palette';
 import { EYE, LAMP_AT, SCREW_AT, SHOULDER, WRIST, buildArm, buildDrill, buildJaw, buildSub } from './submarine';
-import { LAMP, SCREEN, buildBoat, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
+import { buildShark, buildWhale } from './giants';
+import { createWhale } from './whale';
+import { LAMP, SCREEN, buildBoat, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
 
 export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
 export type DiveApi = ReturnType<typeof createDive>;
@@ -22,19 +23,19 @@ export type DiveApi = ReturnType<typeof createDive>;
 // Pixels the canvas may draw. Fill rate, not triangles, is what weak GPUs run out of.
 const BUDGET = { low: 0.9e6, medium: 1.3e6, high: 3.2e6 }, MAX_DPR = { low: 1.5, medium: 1.25, high: 1.75 };
 const FOV = 22, TAN = 2 * Math.tan((FOV * Math.PI) / 360);
-const HERO = { x: 1.12, y: -1.95, z: 2.0, yaw: -Math.PI + 0.52, scale: 0.86 };
+const HERO = { x: 1.0, y: -1.95, z: 1.75, yaw: -Math.PI + 0.52, scale: 1.3 };
 // The sub shrinks as the camera moves in: big enough to love on the poster,
 // small enough that the same block becomes a deep sea.
-const PLAY_SCALE = 0.3;
+const PLAY_SCALE = 0.34;
 // At the mountain's shoulder as the ending camera sees it, with open air between it and the sea.
 // RAYS: where each ray meets the water (x, z, width). Every one must clear the land on its way.
 const RAYS = [[-2.3, 1.5, 0.2], [-1.6, 2.1, 0.13], [-0.95, 1.7, 0.24], [-0.3, 2.3, 0.17]];
-const SUNSET = new Vector3(-4.0, 1.75, -2.1), NOON = new Vector3(-0.5, 1.15, 0.72).normalize(), EVENING = new Vector3(-0.95, 0.72, 0.14).normalize();
+const SUNSET = new Vector3(-4.0, 0.95, -2.1), NOON = new Vector3(-0.5, 1.15, 0.72).normalize(), EVENING = new Vector3(-0.95, 0.72, 0.14).normalize();
 /** Clouds: start x, height, z, size, how far each drifts. */
 const CLOUDS = [[-0.9, 3.1, -2.9, 0.95, 4.4], [0.7, 2.5, -1.6, 1.05, 3.2], [-0.4, 3.75, -3.3, 0.7, 4.2], [-3.3, 2.75, 0.9, 0.6, 3.0]];
 const { lerp, smooth, clamp } = S;
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
-const NB = 110, NP = 90, NS = 60, NG = 16, NX = 7 + NG;     // bubbles, plankton, sparks, pearls + gold trail + halo
+const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NX = 7 + NG;     // bubbles, plankton, sparks, pearls + gold trail + halo
 
 export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'; seed: number }) {
   const { canvas } = els, stage = canvas.parentElement!, set = useDive.setState, get = useDive.getState;
@@ -115,10 +116,31 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   const jellies = Array.from({ length: 6 }, (_, i) => ({ x: -2.3 + i * 0.62 + rand() * 0.3, y: -2.9 - rand() * 1.4, z: 0.9 + rand() * 1.0, s: 0.34 + rand() * 0.34, p: rand() * 6 }));
 
   const cloudMesh = inst(buildCloud(), CLOUDS.length), boatMesh = inst(buildBoat(), 3), gull = buildGull(), gullMesh = inst(gull.body, 8), wingMesh = inst(gull.wing, 16);
-  const BOATS: [number, number, number, string][] = [[-0.66, -0.36, -1.5, PAL.roof], [-1.24, -0.2, -1.72, PAL.coral[0]], [1.25, -1.1, 0.5, PAL.coral[3]]];   // two tied to the jetty, one out fishing
+  const BOATS: [number, number, number, string][] = [[-0.66, -0.36, -1.5, PAL.roof], [-1.24, -0.2, -1.72, PAL.coral[0]], [0.85, -0.95, 0.5, PAL.coral[3]]];   // two tied to the jetty, one out fishing
   BOATS.forEach((b, i) => boatMesh.setColorAt(i, new Color('#' + b[3])));
   // Half the flock circles the lighthouse, half works the water off the jetty.
-  const gulls = Array.from({ length: 8 }, (_, i) => ({ x: i % 2 ? 0 : 0.1, z: i % 2 ? -0.5 : -2.0, r: (i % 2 ? 0.6 : 0.5) + rand() * 0.5, y: (i % 2 ? 0.75 : 1.75) + rand() * 0.6, a: i * 1.7 + rand(), sp: (0.28 + rand() * 0.14) * (i % 3 ? 1 : -1), s: 0.42 + rand() * 0.14 }));
+  const gulls = Array.from({ length: 8 }, (_, i) => ({ x: i % 2 ? 0 : S.LIGHTHOUSE.x, z: i % 2 ? -0.5 : S.LIGHTHOUSE.z, r: (i % 2 ? 0.6 : 0.85) + rand() * 0.5, y: (i % 2 ? 0.75 : 1.75) + rand() * 0.6, a: i * 1.7 + rand(), sp: (0.28 + rand() * 0.14) * (i % 3 ? 1 : -1), s: 0.42 + rand() * 0.14 }));
+  /* the two giants: one mesh each, bent along the path it swims */
+  const giant = (body: BufferGeometry) => { const m = keep(bendMaterial()); return { g: mesh(body, m), bend: m.uniforms.uBend.value as Vector4, beat: m.uniforms.uBeat }; };
+  const whale = giant(buildWhale()), shark = giant(buildShark());
+  const moves = createWhale(); let whaleY = -1, spoutT = 0;
+  const fwd = new Vector3(), upV = new Vector3(), sideV = new Vector3(), basis = new Matrix4();
+  /** Nose along f, belly away from up. */
+  const aim = (o: Mesh, f: Vector3, up: Vector3) => { f.normalize(); sideV.crossVectors(f, up).normalize(); upV.crossVectors(sideV, f); o.quaternion.setFromRotationMatrix(basis.makeBasis(f, upV, sideV)); };
+  /** On the poster it does as it likes in the open water behind the sub. During the dive it circles in the deep, never at an even pace. */
+  const whaleAt = (time: number, z: number, out: Vector3) => { const m = moves.at(time), a = time * 0.4 + 0.9 * Math.sin(time * 0.13) + 0.5 * Math.sin(time * 0.31); out.set(lerp(m.x, 1.55 + 0.85 * Math.cos(a), z), lerp(m.y, -2.85 + 0.25 * Math.sin(time * 0.3) * Math.sin(time * 0.11 + 1), z), lerp(m.z, 0.25 + 0.8 * Math.sin(a), z)); return m; };
+  const sharkAt = (time: number, out: Vector3) => { const a = time * 0.36 + 0.8 * Math.sin(time * 0.17) + 0.4 * Math.sin(time * 0.37); return out.set(-1.5 + 0.95 * Math.cos(a), -2.55 + 0.15 * Math.sin(time * 0.5), 1.25 + 0.36 * Math.sin(a)); };
+  const before = new Vector3(), after = new Vector3(), curl = new Vector3(), inv = new Quaternion();
+  /** How sharply a path turns here, as an arrow toward the inside of the turn. Returns the speed. */
+  const curve = (path: (time: number, out: Vector3) => unknown, time: number, here: Vector3) => {
+    path(time - 0.35, before); path(time + 0.35, after); before.subVectors(here, before); after.sub(here); const far = (before.length() + after.length()) / 2;
+    curl.copy(after.normalize()).sub(before.normalize()).divideScalar(Math.max(far, 0.25)); return far / 0.35;
+  };
+  /** Ease the spine toward that turn. */
+  const flex = (o: typeof whale, free: number, max: number, dt: number) => {
+    curl.applyQuaternion(inv.copy(o.g.quaternion).invert()).multiplyScalar(o.g.scale.x * free); const k = ease(5, dt), c = (v: number) => Math.min(max, Math.max(-max, v));
+    o.bend.x += (c(curl.y) - o.bend.x) * k; o.bend.y += (c(curl.z) - o.bend.y) * k;
+  };
   const beam = (() => {
     const len = 3.6, g = new CylinderGeometry(0.46, 0.06, len, 32, 10, true).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0), p = g.getAttribute('position'), k = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) k[i] = (1 - p.getX(i) / len) ** 1.4;
@@ -130,9 +152,10 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   orb.add(new Mesh(keep(new SphereGeometry(0.085, 20, 14)), pale)); const ring = new Mesh(keep(new TorusGeometry(0.15, 0.016, 8, 36)), gold), ring2 = new Mesh(ring.geometry, gold); orb.add(ring, ring2); scene.add(orb);
 
   // The last light, on its way from the claw into the machine. The dark glass goes when it lands.
-  const parcel = new Mesh(keep(new SphereGeometry(0.05, 16, 12)), pale), offGlass = mesh(buildOffGlass(), world); scene.add(parcel);
+  const parcel = new Mesh(keep(new SphereGeometry(0.05, 16, 12)), pale), offGlass = mesh(buildOffGlass(), world), offLamp = mesh(buildOffLamp(), world); scene.add(parcel);
+  let lit = 0;   // the lighthouse: 0 dark, 1 shining. It is the reason to dive, so it only comes on at the very end.
   orb.add(new Mesh(keep(new SphereGeometry(0.085, 20, 14)), pale));
-  const NT = NB + NP + NS + NX, pp = new Float32Array(NT * 3), pa = new Float32Array(NT * 3), pt = new Float32Array(NT * 3).fill(1);
+  const NT = NB + NP + NS + ND + NX, pp = new Float32Array(NT * 3), pa = new Float32Array(NT * 3), pt = new Float32Array(NT * 3).fill(1);
   const pg = new BufferGeometry(), attr = (n: string, a: Float32Array) => { const b = new BufferAttribute(a, 3); b.setUsage(35048); pg.setAttribute(n, b); return b; };
   const aPos = attr('position', pp), aA = attr('aP', pa); attr('aTint', pt);
   const pm = keep(pointMaterial()); keep(pg); const pts = new Points(pg, pm); pts.frustumCulled = false; pts.renderOrder = 4; scene.add(pts);
@@ -140,7 +163,10 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
   const tint = (i: number, hex: string) => { const c = new Color('#' + hex); pt.set([c.r, c.g, c.b], i * 3); };
   for (let i = NB; i < NB + NP; i++) { pp.set([(rand() - 0.5) * 5.6, -1.6 - rand() * 3.2, 0.4 + rand() * 2.4], i * 3); tint(i, i % 3 ? '9ff5e6' : 'ffd98a'); life[i] = rand() * 6; }
   for (let i = NB + NP; i < NT; i++) tint(i, 'ffd36b');
-  let nb = 0, ns = 0;
+  for (let i = NB + NP + NS; i < NB + NP + NS + ND; i++) tint(i, 'f2fbff');
+  let nb = 0, ns = 0, nd = 0;
+  /** Water thrown up where something big breaks the surface. */
+  const splash = (x: number, z: number, n: number, power: number) => { for (let k = 0; k < n; k++) { const i = NB + NP + NS + (nd = (nd + 1) % ND), a = Math.random() * 6.28, r = Math.random(); pp.set([x + Math.cos(a) * 0.22, 0.02, z + Math.sin(a) * 0.3], i * 3); vel.set([Math.cos(a) * r * power * 0.55, power * (1.1 - 0.7 * r) * (0.6 + 0.5 * Math.random()), Math.sin(a) * r * power * 0.55], i * 3); life[i] = 1; } };
   const bubble = (x: number, y: number, z: number, vx: number, vy: number, size: number) => { const i = nb = (nb + 1) % NB; pp.set([x, y, z], i * 3); vel.set([vx, vy, 0], i * 3); pa.set([size, 0.9, 0], i * 3); life[i] = 1; };
   const sparks = (x: number, y: number, n: number, power: number) => { for (let k = 0; k < n; k++) { const i = NB + NP + (ns = (ns + 1) % NS), a = Math.random() * 6.28, v = power * (0.4 + Math.random()); pp.set([x, y, S.PLANE_Z + 0.1], i * 3); vel.set([Math.cos(a) * v, Math.sin(a) * v, (Math.random() - 0.5) * v], i * 3); life[i] = 1; } };
   const PEARLS = Array.from({ length: 6 }, (_, i) => { const t = (i + 1) / 7.5; return { x: lerp(S.PICKUPS[4].x, S.PICKUPS[5].x, t), y: lerp(S.PICKUPS[4].y, S.PICKUPS[5].y, t) + 0.3 * Math.sin(t * Math.PI * 1.5) }; });
@@ -291,7 +317,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
       if (n > g.count) for (let i = g.count; i < n; i++) reach(i); else if (n < g.count) { set({ count: n }); shipT = -1; }
       acc = 0; for (let i = 0; i < Math.min(3, Math.round(dt * 60)); i++) S.stepCrates(crates, s, L.physics, t);
     } else if (play) {
-      const inp = shipT >= 0 ? { x: clamp((SCREEN[0] - 0.74 - s.x) * 2.2, -1, 1), y: clamp((SCREEN[1] + 0.12 - s.y) * 2.2, -1, 1), dash: false } : zoomT > 0.6 ? input() : { x: 0, y: 0, dash: false }, feel = S.mixFeel(L.physics);
+      const inp = shipT >= 0 ? { x: clamp((SCREEN[0] - 0.92 - s.x) * 2.2, -1, 1), y: clamp((SCREEN[1] + 0.12 - s.y) * 2.2, -1, 1), dash: false } : zoomT > 0.6 ? input() : { x: 0, y: 0, dash: false }, feel = S.mixFeel(L.physics);
       if (inp.x || inp.y) { still = 0; steered += Math.hypot(s.vx, s.vy) * dt; } else still += dt;
       acc = Math.min(acc + dt, 5 * S.STEP);
       while (acc >= S.STEP) {
@@ -360,7 +386,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     for (const c of cones) c.scale.set(lerp(1, 2.1, z), lerp(1, 1.5, z), lerp(1, 1.5, z));
     sub.updateMatrixWorld(true); lampPos.set(...LAMP_AT); hull.localToWorld(lampPos); U.uLamp.value.copy(lampPos);
     subWorld.set(LAMP_AT[0] + 1, LAMP_AT[1] - 0.12, 0); hull.localToWorld(subWorld); U.uLampDir.value.copy(subWorld).sub(lampPos).normalize(); U.uLampPow.value = lerp(0.9, 1.25, z);
-    U.uDeep.value = smooth(1.3, 4.3, -py) * z;
+    U.uDeep.value = smooth(1.3, 4.3, -py) * z; U.uCalm.value = (1 - z) * (1 - 0.8 * dawn);   // the ending gets its colour back
 
     /* camera */
     const asp = w / h, wide = asp >= 1.25;
@@ -399,6 +425,17 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     }); fishMesh.instanceMatrix.needsUpdate = true;
     jellies.forEach((j, i) => jellyMesh.setMatrixAt(i, matrixFrom(M, j.x, j.y + 0.22 * Math.sin(t * 0.5 + j.p), j.z, j.p, 0.12 * Math.sin(t * 0.8 + j.p), Math.max(1e-3, j.s * L.juice * (1 + 0.1 * Math.sin(t * 2.4 + j.p)))))); jellyMesh.instanceMatrix.needsUpdate = true;
     BOATS.forEach(([bx, bz, yw], i) => { const r = 0.2, fx = Math.cos(yw), fz = -Math.sin(yw); boatMesh.setMatrixAt(i, matrixFrom(M, bx, waveAt(bx, bz) + 0.005, bz, yw + 0.06 * Math.sin(t * 0.5 + i * 2) * L.physics, Math.atan2(waveAt(bx + fx * r, bz + fz * r) - waveAt(bx - fx * r, bz - fz * r), 2 * r) * 0.8, 0.66)); }); boatMesh.instanceMatrix.needsUpdate = true;
+    {
+      const m = whaleAt(t, z, whale.g.position); whaleAt(t + 0.05, z, fwd); fwd.sub(whale.g.position).normalize().lerp(v3.set(0, 1, 0), m.nose * (1 - z));
+      // In the leap its back points into the loop, so it goes over and lands on its back, as they do.
+      const wp = whale.g.position, sped = curve((q, o) => whaleAt(q, z, o), t, wp); v3.set(m.nose * (1 - z), 1, 0).addScaledVector(curl, 0.4)   /* leans into a turn */.lerp(sideV.set(m.lean, -1.2 - wp.y, -1.1 - wp.z), m.loop * (1 - z));
+      aim(whale.g, fwd, v3); whale.g.scale.setScalar(lerp(1.02, 0.72, z)); flex(whale, 0.8 * (1 - m.nose * (1 - z)), lerp(0.45, 0.72, m.loop * (1 - z)), dt);
+      whale.beat.value += dt * (1.4 + Math.min(sped, 2.4) * 2.2); whale.bend.z = 0.07 + 0.015 * Math.min(sped, 2);
+      const wy = whale.g.position.y; if (z < 0.5 && (wy > 0) !== (whaleY > 0)) { const down = wy <= 0; splash(whale.g.position.x, whale.g.position.z, down ? 64 : 26, down ? 2.9 : 1.8); if (down) sound.splash(1); } whaleY = wy;
+      if (m.spout && z < 0.5) { if (spoutT <= 0) sound.splash(0.3); spoutT = 0.2; sideV.set(0.42, 0.2, 0).applyQuaternion(whale.g.quaternion).add(wp); for (let k = 0; k < 2; k++) { const i = NB + NP + NS + (nd = (nd + 1) % ND); pp.set([sideV.x, Math.max(0.05, sideV.y), sideV.z], i * 3); vel.set([(Math.random() - 0.5) * 0.45, 1.5 + Math.random() * 0.8, (Math.random() - 0.5) * 0.45], i * 3); life[i] = 0.8; } } else spoutT -= dt;
+      sharkAt(t, shark.g.position); sharkAt(t + 0.05, fwd).sub(shark.g.position); const dash = curve(sharkAt, t, shark.g.position); aim(shark.g, fwd, v3.set(0, 1, 0).addScaledVector(curl, 0.12));
+      shark.g.scale.setScalar(0.8); flex(shark, 1, 1.3, dt); shark.beat.value += dt * (2.2 + dash * 3.5); shark.bend.w = 0.1;
+    }
     if (z < 1) {
       gulls.forEach((b, i) => {
         const an = b.a + t * b.sp, dir = Math.sign(b.sp), x = b.x + Math.cos(an) * b.r, gz = b.z + Math.sin(an) * b.r, beat = Math.sin(t * 7 + b.a * 9) * smooth(-0.3, 0.5, Math.sin(t * 0.6 + b.a * 3));   // beats, then glides
@@ -407,11 +444,15 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
         for (const side of [0, 1]) wingMesh.setMatrixAt(i * 2 + side, M.makeRotationY(side * Math.PI).premultiply(wingM.makeRotationX((side ? 1 : -1) * (0.16 + 0.5 * beat))).premultiply(gullM));
       }); gullMesh.instanceMatrix.needsUpdate = wingMesh.instanceMatrix.needsUpdate = true;
     }
-    beam.visible = z < 0.9; beam.rotation.set(0, -t * 0.55, -0.05);
+    // Relit once the camera has pulled back far enough to see it happen.
+    const relit = get().ended && z < 0.25 && on(2);
+    if (relit && lit === 0) { sound.pickup(5); kick = 1; }
+    lit = relit ? Math.min(1, lit + dt / 1.1) : 0; offLamp.visible = !relit;
+    beam.visible = lit > 0; beam.rotation.set(0, -t * 0.55, -0.05);
     if (beam.visible) {   // light does not pass through rock: the cone is cut to the distance of the first ground it meets
       const a = t * 0.55; let d = 0.2;
       for (; d < 3.6; d += 0.12) { const x = LAMP[0] + Math.cos(a) * d, z2 = LAMP[2] + Math.sin(a) * d; if (Math.abs(x) < S.HALF && Math.abs(z2) < S.HALF && S.ground(x, z2) > LAMP[1] - 0.05 * d) break; }
-      beamK += (Math.min(1, (d + 0.1) / 3.6) - beamK) * (1 - Math.exp(-dt * 14)); beam.scale.setScalar(beamK);
+      beamK += (Math.min(1, (d + 0.1) / 3.6) - beamK) * (1 - Math.exp(-dt * 14)); beam.scale.setScalar(beamK * smooth(0, 1, lit) + 1e-3);
     }
     // Clouds drift slowly across, growing in and shrinking out at the ends. None hang over the sun.
     CLOUDS.forEach(([x0, y, cz, size, run], i) => { const u = (cloudT * (0.8 + 0.1 * i) / run + i * 0.31) % 1; cloudMesh.setMatrixAt(i, matrixFrom(M, x0 + run * u, y + 0.04 * Math.sin(t * 0.5 + i * 2), cz, 0.2 * i, 0, Math.max(1e-3, size * smooth(0, 0.14, u) * smooth(1, 0.86, u)))); });
@@ -431,7 +472,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
       const q = project(orb.position.x, orb.position.y, S.PLANE_Z), m = 58, tx2 = clamp(q.x, m, w - (wide ? 210 : m)), ty2 = clamp(q.y - Math.min(58, 0.3 * (h / playH)), !wide && q.x > w - 170 ? 290 : 128, h - 210);   // clear of the panel and the card
       els.tag.style.opacity = '1'; els.tag.style.transform = `translate(${tx2}px, ${ty2}px) translate(-50%, -100%)`;
     } else els.tag.style.opacity = '0';
-    offGlass.visible = play && (get().count < 6 || shipT < SHIP.lit);
+    offGlass.visible = !get().ended && (!play || get().count < 6 || shipT < SHIP.lit);
     const fly = play && shipT >= SHIP.let && shipT < SHIP.lit; parcel.visible = fly;
     if (fly) {
       const u = smooth(SHIP.let, SHIP.lit, shipT); parcel.position.set(lerp(parcelFrom.x, SCREEN[0], u), lerp(parcelFrom.y, SCREEN[1], u) + 0.28 * Math.sin(u * Math.PI), lerp(parcelFrom.z, SCREEN[2], u)); parcel.scale.setScalar(1 - 0.35 * u);
@@ -466,7 +507,8 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     }
     for (let i = NB; i < NB + NP; i++) { const j = i * 3; pp[j + 1] += dt * 0.03 * Math.sin(t * 0.4 + life[i]); pa.set([0.05, L.light * (0.25 + 0.6 * Math.max(0, Math.sin(t * 0.9 + life[i] * 3)) ** 2) * (0.4 + 0.6 * L.juice), 1], j); }
     for (let i = NB + NP; i < NB + NP + NS; i++) { const j = i * 3; if (life[i] > 0) { life[i] -= dt * 1.1; const d = 1 - 2.6 * dt; for (let q = 0; q < 3; q++) { vel[j + q] *= d; pp[j + q] += vel[j + q] * dt; } } pa.set([0.1 * Math.max(0, life[i]), Math.max(0, life[i]), 1], j); }
-    PEARLS.forEach((p, i) => { const j = (NB + NP + NS + i) * 3; pp.set([p.x, p.y + 0.03 * Math.sin(t * 2.5 + i), S.PLANE_Z], j); pa.set([0.2, juicy && !got[i] ? 0.95 : 0, 1], j); });
+    for (let i = NB + NP + NS; i < NB + NP + NS + ND; i++) { const j = i * 3; if (life[i] > 0) { vel[j + 1] -= 4.6 * dt; for (let q = 0; q < 3; q++) pp[j + q] += vel[j + q] * dt; if (pp[j + 1] < 0.02) { pp[j + 1] = 0.02; vel[j + 1] = 0; vel[j] *= 1 - 3 * dt; vel[j + 2] *= 1 - 3 * dt; } life[i] -= dt * 0.55; } pa.set([0.15 + 0.1 * (1 - Math.max(0, life[i])), Math.min(1, Math.max(0, life[i]) * 2) * (1 - z), 1], j); }
+    PEARLS.forEach((p, i) => { const j = (NB + NP + NS + ND + i) * 3; pp.set([p.x, p.y + 0.03 * Math.sin(t * 2.5 + i), S.PLANE_Z], j); pa.set([0.2, juicy && !got[i] ? 0.95 : 0, 1], j); });
     aPos.needsUpdate = aA.needsUpdate = true; pm.uniforms.uPx.value = (gl.domElement.height / TAN) * cam.zoom;
 
     /* gauge */
@@ -498,7 +540,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
     dash() { dash = true; },
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
-    debug: { gl, cam, scene, U, arms: () => ({ open, grab, whirr, shipT }), sound, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
+    debug: { gl, cam, scene, U, arms: () => ({ open, grab, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); sound.dispose(); trash.forEach((d) => d.dispose()); gl.dispose();
       removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);

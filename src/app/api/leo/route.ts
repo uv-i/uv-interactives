@@ -21,7 +21,7 @@ type Task = 'chat' | 'polish' | 'forge';
 type Msg = { role: 'user' | 'assistant'; text: string };
 
 const OFFLINE: Record<Task, string> = {
-  chat: "Leo can't connect right now. Drop us a line on the Contact page and we'll get right back to you!",
+  chat: "Leo can't connect right now. Write to Bhuvanesh on the Contact page instead.",
   polish: '', // polish offline -> caller keeps original text
   forge: 'The Forge is cooling down - try again in a moment, or sketch your idea and send it via Contact!',
 };

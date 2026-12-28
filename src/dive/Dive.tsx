@@ -58,7 +58,7 @@ export function Dive() {
   if (boot === 'flat') return (
     <div className={`${css.root} ${css.flat}`}>
       {nav}
-      <picture><source media="(max-width: 700px)" srcSet="/dive/violet-m.jpg" /><img src="/dive/violet.jpg" alt="A cut-out block of ocean with a lighthouse on top and a yellow submarine exploring the reef below." /></picture>
+      <picture><source media="(max-width: 700px)" srcSet="/dive/violet-m.jpg" /><img src="/dive/violet.jpg" alt="A cut-out block of ocean: a gold submarine with a lion’s face, a dark lighthouse on the island above, and an arcade machine on the sea floor." /></picture>
       <div className={css.flatBody}>
         <h1>Dive into an unfinished game</h1>
         <p>A game starts as grey boxes. Each of these layers turns it into something you want to keep playing.</p>
@@ -77,8 +77,8 @@ export function Dive() {
         {mode === 'hero' ? (
           <section className={css.hero}>
             <h1>Dive into an <br />unfinished game</h1>
-            <p className={css.long}>It starts as grey boxes. Steer down and every depth adds a layer, until you’ve finished it yourself.</p>
-            <p className={css.short}>Every depth adds a layer.</p>
+            <p className={css.long}>The lighthouse is dark because its game was never finished. Dive for the six lights that turn grey boxes into a game, and bring it back.</p>
+            <p className={css.short}>Find six lights. Relight the lighthouse.</p>
             <div className={css.cta}>
               <button type="button" className={`${css.btn} ${css.gold}`} onClick={() => begin('sail')}>Start the dive</button>
               <button type="button" className={css.btn} onClick={() => begin('scroll')}>Scroll instead</button>
@@ -94,7 +94,7 @@ export function Dive() {
             <path ref={needle} d="M80 80V40" stroke="#d2381f" strokeWidth="6" strokeLinecap="round" /><circle cx="80" cy="80" r="8" fill="#2a1466" />
           </svg>
           <p className={css.metres}><b ref={metres}>9 m</b> deep</p>
-          <p className={css.tally}>{count} of 6 layers</p>
+          <p className={css.tally}>{count} of 6 lights</p>
           <ol>{STOPS.map((s, i) => (
             <li key={s.name} data-done={i < count || undefined} data-now={i === count || undefined}>
               {i < count ? <button type="button" aria-expanded={shown === i} onClick={() => setRead(i)}><i><Check strokeWidth={4} /></i><span>{s.name}</span></button> : <div><i /><span>{s.name}</span></div>}
@@ -112,7 +112,7 @@ export function Dive() {
             <div key={`${count}-${shown}`} className={`${css.clay} ${css.card}`}>
               {stop ? <><b>{stop.name} added</b><span>{stop.line}</span>{shown < 5 ? <Link href={stop.href} target="_blank">Learn it: {stop.learn}</Link> : null}</>
                 : <><b>{mode === 'scroll' ? (touch ? 'Swipe up to dive' : 'Scroll down to dive') : touch ? 'Hold and drag to steer' : 'Hold the mouse to steer'}</b>
-                  <span>{mode === 'scroll' ? 'Every gold light on the way adds a layer to this grey game.' : `${touch ? 'The sub follows your finger.' : 'The sub follows it. Arrow keys work too.'} Collect the gold light to build your first layer.`}</span></>}
+                  <span>{mode === 'scroll' ? 'Every gold light on the way adds a layer to this grey game.' : `${touch ? 'The sub follows your finger.' : 'The sub follows it. Arrow keys work too.'} Catch the gold light, the first of six.`}</span></>}
               {next ? <p className={css.next}><i />Next: {next.name}{mode === 'sail' ? <small>follow the gold dots</small> : null}</p> : null}
             </div>
           ) : null}
@@ -128,8 +128,8 @@ export function Dive() {
 
         {ended ? (
           <section className={css.end}>
-            <h2>You finished it</h2>
-            <p>Six layers turned grey boxes into a game. Switch one off to see what it was doing.</p>
+            <h2>The light is back</h2>
+            <p>Six lights turned grey boxes into a game. Switch one off to see what it was doing.</p>
             <div className={css.toggles} role="group" aria-label="Game layers">
               {LAYERS.map((l, i) => <button key={l} type="button" className={css.pill} aria-pressed={toggles[l]} onClick={() => useDive.setState((s) => ({ toggles: { ...s.toggles, [l]: !s.toggles[l] } }))}>{STOPS[i].name}</button>)}
             </div>

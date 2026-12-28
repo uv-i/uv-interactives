@@ -17,7 +17,7 @@ export function DevLabView({ teaching, config, tutorials }: {
   const ready = teaching.filter((p) => p.status === 'active'), soon = teaching.filter((p) => p.status !== 'active');
   return (
     <>
-      <PageHead title="Learn game dev, for free" art={{ src: '/art/half.webp', width: 979, height: 1100 }}>
+      <PageHead title="Learn game dev, for free" art={{ src: '/art/half.webp', width: 988, height: 1100 }}>
         <p>Every lesson takes a real, playable Unity project apart. Install it, play it, then rebuild it one idea at a time.</p>
         <a href={config.socials.github} target="_blank" rel="noreferrer" className="btn mt-7"><Github />All packages on GitHub</a>
       </PageHead>
