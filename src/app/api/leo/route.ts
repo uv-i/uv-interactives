@@ -75,7 +75,8 @@ async function callGemini(
   key: string,
   system: string,
   contents: { role?: string; parts: { text: string }[] }[],
-) {
+  again = true,
+): Promise<string> {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`,
     {
@@ -91,10 +92,15 @@ async function callGemini(
     const body = await res.json().catch(() => ({}));
     throw new Error(`Gemini ${res.status}: ${body?.error?.message ?? res.statusText}`);
   }
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error('Gemini returned no text');
-  return String(text).trim();
+  const answer = (await res.json())?.candidates?.[0];
+  // One answer can arrive in several parts. Reading only the first cut Leo off mid-sentence.
+  const parts: { text?: string; thought?: boolean }[] = answer?.content?.parts ?? [];
+  const text = parts.filter((p) => !p.thought).map((p) => p.text ?? '').join('').trim();
+  if (text && answer.finishReason === 'STOP') return text;
+  // Half an answer is worse than none: "Tidy up" would replace a visitor's message with it.
+  console.warn(`[leo] incomplete answer: ${answer?.finishReason}, ${parts.length} parts, ${text.length} characters`);
+  if (again) return callGemini(key, system, contents, false);
+  throw new Error('Gemini gave no complete answer');
 }
 
 export async function POST(req: Request) {
