@@ -1481,3 +1481,6 @@ for BODY text rejected (readability/credibility) → hand accents only.
   It picks above or below the sub ONCE per visit and follows at a capped speed: choosing every frame teleported it (62 units/s) when the sub crossed the line.
 - To judge fast motion: step the engine with `dive.debug.step(1/60)` and draw frames into one contact sheet.
 - Fonts are files in `src/fonts` (next/font/local). Do not go back to next/font/google: it downloads at every build.
+- **Order of the lights (owner, 2026-12-28): physics, art, SOUND, LIGHT, juice, ship it.** Replaces "light, sound" everywhere above. Sound comes first so the
+  whale is heard in the dark. `LAYERS` in sim.ts is the one order; engine.ts asks by name (`on('light')`). A new order also means `STOPS` (copy.ts), `WORDS`
+  (words.ts, one carved stone per light) and the texts in leo-prompt.ts, GamesView and PathView. Do not put art first: the grey world is the lesson.

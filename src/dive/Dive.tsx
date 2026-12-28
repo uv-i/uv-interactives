@@ -134,7 +134,7 @@ export function Dive() {
         {diving ? (
           <div className={css.tools}>
             <button type="button" className={css.pill} onClick={() => api.current?.swap(mode === 'sail' ? 'scroll' : 'sail')}>{mode === 'sail' ? <><ArrowDown /> Scroll instead</> : <><Gamepad2 /> Steer instead</>}</button>
-            {count >= 4 ? <button type="button" className={css.pill} aria-pressed={muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => api.current?.mute(!muted)}>{muted ? <VolumeX /> : <Volume2 />}</button> : null}
+            {count > LAYERS.indexOf('sound') ? <button type="button" className={css.pill} aria-pressed={muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => api.current?.mute(!muted)}>{muted ? <VolumeX /> : <Volume2 />}</button> : null}
             {count >= 5 && mode === 'sail' ? <button type="button" className={`${css.pill} ${css.gold}`} onClick={() => api.current?.dash()}><Zap /> Dash{touch ? '' : ' (Space)'}</button> : null}
           </div>
         ) : null}

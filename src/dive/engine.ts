@@ -214,7 +214,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const machineAt = new Vector3(...SCREEN), lampPos = new Vector3(), v3 = new Vector3(), subWorld = new Vector3();
   U.uArtR.value = 20; U.uArtPos.value.set(HERO.x, HERO.y, HERO.z); U.uPhys.value = U.uLight.value = U.uJuice.value = 1; U.uDawn.value = U.uDeep.value = 0;
 
-  const on = (i: number) => { const g = get(); return g.mode === 'hero' ? true : g.ended ? g.toggles[S.LAYERS[i]] : g.count > i; };
+  const on = (l: S.Layer) => { const g = get(); return g.mode === 'hero' ? true : g.ended ? g.toggles[l] : g.count > S.LAYERS.indexOf(l); };
   /** A short buzz on phones that can (Android; iPhones ignore it). Bumps wait their turn, or scraping along a wall never stops buzzing. */
   const still3 = matchMedia('(prefers-reduced-motion: reduce)'); let buzzed = 0;
   function buzz(ms: number | number[], bump = false) {
@@ -227,8 +227,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     // The snap happens at the claw, not where the light was floating.
     v3.copy(caught.position); arms[0].g.localToWorld(v3); sparks(v3.x, v3.y, 10, 0.9);
     // The Sound layer has to be audible at the moment it arrives.
-    if (i === 3) L.sound = 1;
-    sound.pickup(i); sparks(p.x, p.y, 16, 1.3); for (let k = 0; k < 10; k++) bubble(p.x + (Math.random() - 0.5) * 0.3, p.y, S.PLANE_Z, (Math.random() - 0.5) * 0.7, 0.4 + Math.random() * 0.5, 0.03 + Math.random() * 0.05);
+    const heard = S.LAYERS[i] === 'sound'; if (heard) L.sound = 1;
+    sound.pickup(i, heard); sparks(p.x, p.y, 16, 1.3); for (let k = 0; k < 10; k++) bubble(p.x + (Math.random() - 0.5) * 0.3, p.y, S.PLANE_Z, (Math.random() - 0.5) * 0.7, 0.4 + Math.random() * 0.5, 0.03 + Math.random() * 0.05);
     if (i === 0) { L.physics = Math.max(L.physics, 0.55); S.shove(crates, s); quake = 1; }   // gravity and water arrive in one thump
     if (i > 0) kick = 1;
     if (i === 5) shipT = 0;
@@ -320,7 +320,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     if (ptr) { const p = project(sub.position.x, sub.position.y, sub.position.z), dx = ptr.x - p.x, dy = p.y - ptr.y, d = Math.hypot(dx, dy), k = d < 14 ? 0 : Math.min(1, d / 90) / d; x += dx * k; y += dy * k; }
     if (x || y) goal = null;
     if (goal) { const dx = goal.x - s.x, dy = goal.y - s.y, d = Math.hypot(dx, dy); if (d < 0.16 || (goalT += 1 / 60) > 2.5) goal = null; else { x = dx / d; y = dy / d; } }
-    const o = { x, y, dash: dash && on(4) }; dash = false; return o;
+    const o = { x, y, dash: dash && on('juice') }; dash = false; return o;
   }
 
   /* ------------------------------------------------------------------- size */
@@ -383,19 +383,19 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       if (shipT > SHIP.end) { shipT = -1; set({ ended: true, toggles: ALL_ON }); }
     }
 
-    const juicy = on(4) && get().count >= 5 && play;
+    const juicy = on('juice') && get().count >= 5 && play;
     PEARLS.forEach((p, i) => { if (juicy && !got[i] && Math.hypot(p.x - s.x, p.y - s.y) < 0.36) { got[i] = true; const n = got.filter(Boolean).length; set({ pearls: n }); sound.pearl(n); sparks(p.x, p.y, 5, 0.8); } });
 
     /* layers: every one is a number easing to 0 or 1 */
     const k = ease(2.4, dt);
-    L.physics += (+on(0) - L.physics) * k; L.light += (+on(2) - L.light) * k; L.juice += (+on(4) - L.juice) * k; L.artBg += (+on(1) - L.artBg) * ease(1.6, dt);
-    L.sound += (+(g.mode !== 'hero' && on(3)) - L.sound) * k;
+    L.physics += (+on('physics') - L.physics) * k; L.light += (+on('light') - L.light) * k; L.juice += (+on('juice') - L.juice) * k; L.artBg += (+on('art') - L.artBg) * ease(1.6, dt);
+    L.sound += (+(g.mode !== 'hero' && on('sound')) - L.sound) * k;
     U.uPhys.value = L.physics; U.uLight.value = L.light; U.uJuice.value = L.juice; sky.uniforms.uArtBg.value = L.artBg;
-    if (on(1) !== artOn) { artOn = on(1); U.uArtPos.value.copy(sub.position); if (artOn) U.uArtR.value = Math.max(0, Math.min(U.uArtR.value, 0.3)); else U.uArtR.value = Math.min(U.uArtR.value, 9); }
+    if (on('art') !== artOn) { artOn = on('art'); U.uArtPos.value.copy(sub.position); if (artOn) U.uArtR.value = Math.max(0, Math.min(U.uArtR.value, 0.3)); else U.uArtR.value = Math.min(U.uArtR.value, 9); }
     U.uArtR.value = artOn ? Math.min(20, U.uArtR.value + dt * (3.2 + U.uArtR.value * 0.9)) : Math.max(-1, U.uArtR.value - dt * 9);
 
     /* the drowned city: dark on the poster, oil lamps with Light, market and kolam once the game is shipped */
-    const awake = g.mode !== 'hero' && on(2), done = g.ended || shipT >= SHIP.lit;
+    const awake = g.mode !== 'hero' && on('light'), done = g.ended || shipT >= SHIP.lit;
     city += (+awake - city) * ease(1.6, dt); woke = done && g.mode !== 'hero' ? Math.min(1, woke + dt / 1.9) : Math.max(0, woke - dt * 2);
     U.uCity.value = city; U.uShip.value = woke;
 
@@ -486,7 +486,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     });
     /* wells: with Juice on, whatever hid in there bolts as you pass */
     wellAt.forEach((o, i) => {
-      o.rest -= dt; if (!play || !on(4) || o.rest > 0 || Math.hypot(o.x - px, o.y - py) > 0.95) return;
+      o.rest -= dt; if (!play || !on('juice') || o.rest > 0 || Math.hypot(o.x - px, o.y - py) > 0.95) return;
       o.rest = 9; burst.well = i; burst.t = 0; for (let n = 0; n < 26; n++) bubble(o.x + (Math.random() - 0.5) * 0.2, o.y + Math.random() * 0.25, o.z + (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.3, 0.25 + Math.random() * 0.7, 0.025 + Math.random() * 0.05);
     });
     burst.t += dt;
@@ -530,7 +530,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       }); gullMesh.instanceMatrix.needsUpdate = wingMesh.instanceMatrix.needsUpdate = true;
     }
     // Relit once the camera has pulled back far enough to see it happen.
-    const relit = get().ended && z < 0.25 && on(2);
+    const relit = get().ended && z < 0.25 && on('light');
     if (relit && lit === 0) { sound.pickup(5); kick = 1; }
     lit = relit ? Math.min(1, lit + dt / 1.1) : 0; offLamp.visible = !relit;
     beam.visible = lit > 0; beam.rotation.set(0, -t * 0.55, -0.05);

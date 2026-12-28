@@ -45,7 +45,7 @@ export function GamesView({ games }: { games: Game[] }) {
           <article className="clay flex flex-col p-7 sm:p-9">
             <Image src="/art/half.webp" alt="A block of ocean, half grey boxes and half finished." width={988} height={1100} unoptimized className="mx-auto h-64 w-auto" />
             <h2 className="mt-5 text-3xl">The dive</h2>
-            <p className="mb-6 mt-3 text-lg text-pearl/90">The small game on the home page. Steer a submarine through a sea of grey boxes and add physics, art, light, sound and juice on the way down.</p>
+            <p className="mb-6 mt-3 text-lg text-pearl/90">The small game on the home page. Steer a submarine through a sea of grey boxes and add physics, art, sound, light and juice on the way down.</p>
             <Link href="/" className="btn btn-gold mt-auto self-start">Play it</Link>
           </article>
           {games.filter((g) => g.playableUrl).map((g) => (

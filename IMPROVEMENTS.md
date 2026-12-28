@@ -38,7 +38,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 ## By area
 **Aesthetics and visuals**
 - [ ] Carry the ocean into Games, Dev Lab and Contact
-- [ ] A stronger mood per depth; darker and lonelier before Light
+- [ ] A stronger mood per depth; darker and lonelier before Light (started 2026-12-28: Sound now comes before Light, so you hear the whale in the dark)
 
 **Performance**
 - [ ] First visit on 4G in 3 s or less (4 s measured by the owner)

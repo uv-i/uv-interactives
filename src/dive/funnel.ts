@@ -10,7 +10,7 @@ export function stages(mode: 'hero' | 'sail' | 'scroll', count: number, ended: b
 }
 
 /**
- * Shows where people quit: the views of /dive/3-light against /dive/4-sound and so on.
+ * Shows where people quit: the views of /dive/3-sound against /dive/4-light and so on.
  * Each stage counts once per page load, so diving again does not hide an early exit.
  * why page views and not custom events: Vercel only takes custom events on paid plans.
  * ponytail: up to 8 views per finished dive, from a free allowance of 50,000 a month. Send fewer stages if it runs out.

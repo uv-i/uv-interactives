@@ -21,7 +21,8 @@ export const METRES = 9.2;      // metres shown on the gauge per world unit
 export const SUB_R = 0.2;
 export const REACH = 2.2;       // how far sideways the sub may go: the camera stops short of the block's sides
 
-export const LAYERS = ['physics', 'art', 'light', 'sound', 'juice'] as const;
+// why sound before light: the whale is heard in the dark before anything down there can be seen. why not art first: the grey world is the lesson.
+export const LAYERS = ['physics', 'art', 'sound', 'light', 'juice'] as const;
 export type Layer = (typeof LAYERS)[number];
 
 /** Where the sub starts, the five pickups in LAYERS order, then the arcade cabinet. */
