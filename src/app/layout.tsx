@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Baloo_2, Space_Grotesk, Caveat } from 'next/font/google';
+import localFont from 'next/font/local';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import '@/styles/globals.css';
@@ -16,10 +16,11 @@ import { studioConfig } from '@/content/data/config';
 export const metadata: Metadata = baseMetadata;
 export const viewport: Viewport = { themeColor: '#4433b2' };
 
-const baloo = Baloo_2({ subsets: ['latin'], variable: '--font-ui', display: 'swap' });
+// The files live in the project: next/font/google downloads them at every build, and a failed download fails the build.
+const baloo = localFont({ src: '../fonts/baloo-2.woff2', weight: '400 800', variable: '--font-ui', display: 'swap' });
 // Lesson text and handwritten notes. preload off: only tutorials use them, and the dive must not wait for them.
-const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-read', display: 'swap', preload: false });
-const caveat = Caveat({ weight: ['500', '600'], subsets: ['latin'], variable: '--font-hand', display: 'swap', preload: false });
+const spaceGrotesk = localFont({ src: '../fonts/space-grotesk.woff2', weight: '300 700', variable: '--font-read', display: 'swap', preload: false });
+const caveat = localFont({ src: '../fonts/caveat.woff2', weight: '500 600', variable: '--font-hand', display: 'swap', preload: false });
 
 /** Runs before the first paint, so a tutorial never flashes the wrong colours. */
 const READING = `try{var s=localStorage.getItem('uvi-reading')}catch(e){}document.documentElement.dataset.reading=s==='light'||s==='dark'?s:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'`;
