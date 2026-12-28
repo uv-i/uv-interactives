@@ -1436,3 +1436,11 @@ for BODY text rejected (readability/credibility) → hand accents only.
   grey submarine. It used to be one long task (893 ms on the laptop, far longer on a phone) and the owner saw it as "stuck". RULE: new heavy
   start-up work gets its own `await step()` and bumps `STEPS`. Check with a `longtask` PerformanceObserver.
 - **Text over the 3D needs its own solid backing** (`.lookHint`): the block can be turned and zoomed under any part of the screen.
+
+## Session — v0.1 archive, "The path here", improvement list (2026-12-28, branch `unfinished-game`)
+- **`IMPROVEMENTS.md` is the live to-do list** (owner asked for it). Tick items as they ship. `TODO.md` and `ROADMAP.md` belong to v0.1.
+- **v0.1** = tag `v0.1` (exact old site) + branch `archive/v0.1` (noindex; form, AI, counting and the private invitation removed). Its `ARCHIVE.md`
+  says how to put it online: a second Vercel project with no env vars. Then set `ARCHIVE_URL` in `features/path/PathView.tsx`.
+- **`/path`** (`features/path/PathView.tsx`) = every version with what was learned. New version = one entry in `STEPS` + one picture in `public/path/`.
+  Linked from the footer only. Lessons must be things that really happened.
+- **Never copy `public/i/` (a private invitation) anywhere.** The live site must keep serving it.

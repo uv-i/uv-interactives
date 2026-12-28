@@ -1,0 +1,54 @@
+# Making the site better
+
+What could make this site much stronger, agreed 2026-12-28. Tick things off as they ship. This replaces `TODO.md`, which belongs to v0.1.
+
+**The rule behind the list:** the dive is stronger than what it leads to, so work on what people do *after* it first.
+
+## 1. Launch
+- [ ] v0.1 kept at its own address (see `ARCHIVE.md` on the `archive/v0.1` branch)
+- [x] "The path here" page (`/path`)
+- [ ] Remove the old 3D world from v1.0 (`src/scene`, `public/models`)
+- [ ] Record where people quit the dive
+- [ ] Own domain, then change `siteUrl` in `src/content/data/config.ts`
+- [ ] Send one real message through the contact form
+- [ ] Check the link preview in WhatsApp and LinkedIn
+- [ ] Go live (owner's yes needed)
+
+## 2. Prove
+- [ ] Games: gameplay clips and screenshots
+- [ ] Games: one case study per title (my role, one hard problem, how it was solved)
+- [ ] Test every published lesson in Unity, start to finish
+- [ ] A clear next step at the ending for students, studios and clients
+- [ ] A 15-second clip of the dive for LinkedIn and YouTube
+
+## 3. Delight
+- [ ] **A real 60-second game in the arcade machine** (owner designs it on one page: core action, how you lose, why play again; one button)
+- [ ] A 10-second toy at each light, such as a gravity slider for Physics
+- [ ] Music that gains one instrument per light
+- [ ] Phone vibration on pickups and bumps
+- [ ] Stronger claw snap
+- [ ] Fish scatter and the whale reacts when you come close
+- [ ] A hidden thing or two that changes every dive
+
+## By area
+**Aesthetics and visuals**
+- [ ] Carry the ocean into Games, Dev Lab and Contact
+- [ ] A stronger mood per depth; darker and lonelier before Light
+
+**Performance**
+- [ ] First visit on 4G in 3 s or less (4 s measured by the owner)
+- [ ] Remove the last loading freeze (0.65 s on the laptop's first visit)
+- [ ] Test on a cheap Android phone
+
+**Polish**
+- [ ] A camera move from the dive into the next page
+- [ ] Sounds for buttons and menus
+
+**UX and accessibility**
+- [ ] Returning visitors can continue, or skip to the ending
+- [ ] Full keyboard and screen reader test
+
+## Not doing
+- More objects in the ocean: each one weakens the submarine as the star.
+- More effects or a longer dive: phones pay for the first, visitors leave during the second.
+- Holding the launch until this list is done.

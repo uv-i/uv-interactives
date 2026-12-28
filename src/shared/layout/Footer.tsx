@@ -17,6 +17,7 @@ export function Footer() {
           {[['Email', `mailto:${contactEmail}`], ['GitHub', socials.github], ['LinkedIn', socials.linkedin]].map(([label, href]) => (
             <a key={label} className="link inline-flex min-h-11 items-center" href={href} {...(label === 'Email' ? {} : { target: '_blank', rel: 'noreferrer' })}>{label}</a>
           ))}
+          <Link className="link inline-flex min-h-11 items-center" href="/path">The path here</Link>
           <Link className="link inline-flex min-h-11 items-center" href="/">Dive again</Link>
         </nav>
       </Container>
