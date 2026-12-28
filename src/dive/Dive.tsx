@@ -9,6 +9,7 @@ import { STOPS } from './copy';
 import { Loader } from './Loader';
 import type { DiveApi } from './engine';
 import { LAYERS } from './sim';
+import { recordDive } from './funnel';
 import { useDive } from './store';
 import css from './dive.module.css';
 
@@ -45,6 +46,7 @@ export function Dive() {
   }, []);
 
   useEffect(() => setRead(null), [count, mode]);
+  useEffect(recordDive, []);
 
   const begin = (m: 'sail' | 'scroll') => { setMenu(false); if (api.current) api.current.begin(m); else queued.current = m; };
   const diving = mode !== 'hero' && !ended, shown = read ?? count - 1, stop = shown >= 0 ? STOPS[shown] : null, next = STOPS[count];

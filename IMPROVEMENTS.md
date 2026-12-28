@@ -7,8 +7,8 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 ## 1. Launch
 - [ ] v0.1 kept at its own address (see `ARCHIVE.md` on the `archive/v0.1` branch)
 - [x] "The path here" page (`/path`)
-- [ ] Remove the old 3D world from v1.0 (`src/scene`, `public/models`)
-- [ ] Record where people quit the dive
+- [x] Remove the old 3D world from v1.0
+- [x] Record where people quit the dive (Vercel > Analytics > Pages, `/dive/...`)
 - [ ] Own domain, then change `siteUrl` in `src/content/data/config.ts`
 - [ ] Send one real message through the contact form
 - [ ] Check the link preview in WhatsApp and LinkedIn

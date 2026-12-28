@@ -1444,3 +1444,8 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **`/path`** (`features/path/PathView.tsx`) = every version with what was learned. New version = one entry in `STEPS` + one picture in `public/path/`.
   Linked from the footer only. Lessons must be things that really happened.
 - **Never copy `public/i/` (a private invitation) anywhere.** The live site must keep serving it.
+- **The old 3D world is gone from this branch** (2026-12-28): `src/scene`, `src/animation`, the old home sections, `public/models`, `tools`, R3F, drei,
+  postprocessing, gsap and lenis. Everything above about ArchipelagoScene, the ocean, storm, dusk/dawn themes and `SceneEnvironment` describes v0.1
+  only: read it with `git show v0.1:<path>`. Do not follow it here.
+- **`dive/funnel.ts`** records each dive stage as a page view (`/dive/start-sail`, `/dive/1-physics` ... `/dive/end`), once per page load. Page views,
+  because Vercel takes custom events only on paid plans.
