@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { readMuted, saveMuted } from '@/shared/ui/ClickSound';
 import { detectQuality } from '@/shared/quality/detectQuality';
 import { STOPS } from './copy';
 import { Loader } from './Loader';
@@ -42,7 +43,7 @@ export function Dive() {
     const asked = Math.floor(Number(new URLSearchParams(location.search).get('sea')));
     const seed = asked >= 1 && asked <= 9999 ? asked : 1 + Math.floor(Math.random() * 9999);
     const back = new URLSearchParams(location.search).has('end');
-    useDive.setState({ ...useDive.getInitialState(), ...(back && q.enable3D ? { mode: 'sail', count: 6, ended: true } : {}) });
+    useDive.setState({ ...useDive.getInitialState(), muted: readMuted(), ...(back && q.enable3D ? { mode: 'sail', count: 6, ended: true } : {}) });
     if (!q.enable3D) { setBoot('flat'); return; }
     import('./engine').then(async ({ createDive }) => {
       if (gone || !canvas.current) return;
@@ -51,7 +52,7 @@ export function Dive() {
       api.current = made;
       if (process.env.NODE_ENV === 'development' || location.search.includes('debug')) (window as unknown as { dive: DiveApi }).dive = api.current;
       setBoot('ready');
-      if (back) made.mute(false);   // wakes the sound: this visitor has already pressed something
+      if (back || readMuted()) made.mute(readMuted());   // coming back, unmuted: wakes the sound, as this visitor has already pressed something
       queued.current?.(made);
     }).catch((err) => { console.error(err); if (!gone) setBoot('flat'); });
     return () => { gone = true; api.current?.dispose(); api.current = null; };
@@ -65,6 +66,7 @@ export function Dive() {
   const begin = (m: 'sail' | 'scroll', from = 0) => { if (location.search.includes('end')) history.replaceState(null, '', '/'); run((a) => a.begin(m, from)); };
   const found = saved?.count ?? 0, done = saved?.done ?? false;
   const diving = mode !== 'hero' && !ended, shown = read ?? count - 1, stop = shown >= 0 ? STOPS[shown] : null, next = STOPS[count];
+  const heard = !muted && (ended ? toggles.sound : diving && count > LAYERS.indexOf('sound'));   // the buttons are silent too until the Sound light
 
   // Leaves the ending behind in the history, so the phone's own back button returns to it too.
   const toArcade = () => history.replaceState(null, '', '/?end');
@@ -91,7 +93,7 @@ export function Dive() {
   );
 
   return (
-    <div className={css.root} data-mode={mode} data-ended={ended || undefined} data-looking={looking || undefined}>
+    <div className={css.root} data-mode={mode} data-ended={ended || undefined} data-looking={looking || undefined} data-quiet={!heard || undefined}>
       <div className={css.stage}>
         <canvas ref={canvas} className={css.canvas} data-on={boot === 'ready' || undefined} aria-hidden="true" />
         {nav}
@@ -150,7 +152,7 @@ export function Dive() {
         {diving ? (
           <div className={css.tools}>
             <button type="button" className={css.pill} onClick={() => api.current?.swap(mode === 'sail' ? 'scroll' : 'sail')}>{mode === 'sail' ? <><ArrowDown /> Scroll instead</> : <><Gamepad2 /> Steer instead</>}</button>
-            {count > LAYERS.indexOf('sound') ? <button type="button" className={css.pill} aria-pressed={muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => api.current?.mute(!muted)}>{muted ? <VolumeX /> : <Volume2 />}</button> : null}
+            {count > LAYERS.indexOf('sound') ? <button type="button" className={css.pill} aria-pressed={muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => { api.current?.mute(!muted); saveMuted(!muted); }}>{muted ? <VolumeX /> : <Volume2 />}</button> : null}
             {count >= 5 && mode === 'sail' ? <button type="button" className={`${css.pill} ${css.gold}`} onClick={() => api.current?.dash()}><Zap /> Dash{touch ? '' : ' (Space)'}</button> : null}
           </div>
         ) : null}

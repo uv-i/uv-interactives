@@ -1489,3 +1489,5 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Load time (2026-12-28), fresh headless Chrome, 9 Mbps / 85 ms / CPU 4x slower: 4.3 s -> 2.75 s, 983 KB -> 433 KB.** `src/app/icon.png` was 7480 px (573 KB) and
   decoding it froze the main thread for 1 s: keep it at 192 px. `Preload3D` in Dive.tsx puts the 3D chunks in the HTML; it must stay a `next/dynamic` inside a client
   component. A freeze that a CPU profile calls "(program)" is the browser's own work: take a devtools.timeline trace, not another profile.
+- **Sound setting:** one key, `uvi-sound`, read and saved through `shared/ui/ClickSound.tsx` (dive, arcade, buttons, footer switch). One listener gives every link, button and
+  menu its sound; `data-quiet` on a parent silences it. The dive is quiet until the Sound light on purpose: that silence is the lesson.

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { isReading } from '@/app/SiteOnly';
+import { SoundSwitch } from '@/shared/ui/ClickSound';
 import { Container } from '@/shared/ui/Container';
 import { studioConfig } from '@/content/data/config';
 
@@ -20,6 +21,7 @@ export function Footer() {
           ))}
           <Link className="link inline-flex min-h-11 items-center" href="/path">The path here</Link>
           <Link className="link inline-flex min-h-11 items-center" href="/">Dive again</Link>
+          <SoundSwitch />
         </nav>
       </Container>
     </footer>

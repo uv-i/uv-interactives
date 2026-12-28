@@ -47,7 +47,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 
 **Polish**
 - [ ] A camera move from the dive into the next page
-- [ ] Sounds for buttons and menus
+- [x] Sounds for buttons and menus, one sound setting for the whole site, switch in the footer (2026-12-28)
 
 **UX and accessibility**
 - [x] Returning visitors can continue, or skip to the ending (2026-12-28)

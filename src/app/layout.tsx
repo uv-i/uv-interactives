@@ -7,6 +7,7 @@ import { SiteOnly } from '@/app/SiteOnly';
 import { PageTransition } from '@/app/PageTransition';
 import { NavBar } from '@/shared/layout/NavBar';
 import { Footer } from '@/shared/layout/Footer';
+import { ClickSound } from '@/shared/ui/ClickSound';
 import { Leo } from '@/features/leo/Leo';
 import { JsonLd } from '@/shared/seo/JsonLd';
 import { baseMetadata } from '@/lib/seo/metadata';
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main id="main">{children}</main>
         </PageTransition>
         <SiteOnly><Footer /><Leo /></SiteOnly>
+        <ClickSound />
         <Analytics />
         <SpeedInsights />
       </body>

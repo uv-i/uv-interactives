@@ -6,6 +6,7 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { NAMES, ROUND, STEP, aim, drop, newGame, step, type Game } from './sim';
 import { createDrawing } from './draw';
 import { createSound } from './sound';
+import { readMuted, saveMuted } from '@/shared/ui/ClickSound';
 import css from './arcade.module.css';
 
 const KEY = 'uvi-arcade-best';
@@ -30,6 +31,7 @@ export function Arcade() {
   useEffect(() => {
     const el = root.current!, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const art = createDrawing(canvas.current!, calm, () => setReady(true)), fx = (sound.current = createSound());
+    if (readMuted()) { fx.mute(true); setMuted(true); }
     // Before the first game the board plays itself, like any arcade machine nobody is standing at.
     let g: Game = newGame(), mode: Phase = 'intro', raf = 0, last = performance.now(), bank = 0, shown = '', think = 0;
     const keys = new Set<string>();
@@ -79,9 +81,9 @@ export function Arcade() {
   // Held back a moment, so a tap meant for the last drop cannot start a new game by accident.
   useEffect(() => { if (phase !== 'over') return; const t = setTimeout(() => again.current?.focus({ preventScroll: true }), 700); return () => clearTimeout(t); }, [phase]);
 
-  const toggle = () => { sound.current?.unlock(); sound.current?.mute(!muted); setMuted(!muted); };
+  const toggle = () => { sound.current?.unlock(); sound.current?.mute(!muted); setMuted(!muted); saveMuted(!muted); };
   return (
-    <div ref={root} className={css.root} data-phase={phase}>
+    <div ref={root} className={css.root} data-phase={phase} data-quiet={muted || undefined}>
       <div className={css.bar}>
         <Link className={css.pill} href={home}>Back to the dive</Link>
         <button type="button" className={css.pill} onClick={toggle} aria-pressed={muted} aria-label="Mute sound">{muted ? <VolumeX aria-hidden /> : <Volume2 aria-hidden />}</button>
