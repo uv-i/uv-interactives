@@ -39,6 +39,13 @@ for (const [i, [x, y, z]] of S.PATH.entries()) {
   if (i) { const [a, b, c] = S.PATH[i - 1]; assert(Math.abs(y - b) / Math.hypot(x - a, z - c) < 0.65, `path too steep at ${x}, ${z}`); }
 }
 for (const [x, z, r] of [[S.HOUSE.x, S.HOUSE.z, 0.32], [S.LIGHTHOUSE.x, S.LIGHTHOUSE.z, 0.5], [-0.95, -1.1, 0.1]]) assert(S.toPath(x, z).d < r);
+// Physics arriving: every clay jar falls and comes to rest on the floor off the kolam, wood stays afloat; switched off, all go home.
+{
+  const cs = S.newCrates(), far = S.newSub({ x: 99, y: 0 }), run = (real, sec) => { for (let i = 0; i < sec * 60; i++) S.stepCrates(cs, far, real, i * S.STEP); };
+  S.shove(cs, { x: -0.4, y: -1 }); run(1, 6);
+  for (const c of cs) { const h = c.y - S.ground(c.x, S.PLANE_Z); if (c.heavy) assert(h < 0.16 && (c.x < 0 || c.x > 1.25), `a jar rests at ${c.x.toFixed(2)}, ${h.toFixed(2)} up`); else assert(h > 0.2 && Math.abs(c.y - c.hy) < 0.35); }
+  run(0, 3); assert(cs.every((c) => Math.hypot(c.x - c.hx, c.y - c.hy) < 0.01));
+}
 // The drowned city: inside the block, under water, no taller than the sub's lane allows, clear of the hammerhead's round.
 for (const [kind, x, z, , r] of [...S.RUINS, ...S.WELLS.map(([x, z]) => ['well', x, z, 0, 0.5]), ['court', ...S.KOLAM_AT, 0, 1]]) {
   const half = r * ({ jars: 0.2, stone: 0.18, well: 0.34, stall: 0.3 }[kind] ?? 0.5);

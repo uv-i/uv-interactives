@@ -1408,9 +1408,14 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Hammerhead** circles the arcade machine on the sea floor (`GUARD` in sim.ts is its round; `reef()` keeps growth low along it).
   It must stay below the machine's screen. `blade()` in giants.ts makes any flat tip-to-tip part (fluke, hammer head).
 - **Drowned city (`city.ts`, layout in `RUINS` / `WELLS` / `KOLAM_AT` in sim.ts):** inspired by Poompuhar, NEVER named or explained on
-  screen (owner's rule: if a detail needs explaining, cut it; no gods, shrines or temple towers). It wakes with the layers through a part's
-  glow number: 2 oil lamp (`uCity`, Light), 2.5 market and 3+t kolam stretch (`uShip`, shipped). Wells burst bubbles and fish once Juice is
-  on; an anklet chimes far off in `sound.ts`. The six standing stones are BLANK until the owner's handwritten Tamil words arrive.
+  screen (owner's rule: if a detail needs explaining, cut it; no gods, shrines or temple towers).
+  RULE: above the sea everything is whole; below it only living things are whole, everything people made is broken but readable
+  (arcade machine too: cracked, rusted, still running). NO FIRE under water: the light is small sea creatures in the old clay lamps.
+  It wakes through a part's glow number: 2 lamp creatures (`uCity`, Light), 2.5 market and 3+t kolam stretch (`uShip`, shipped).
+  Ruins stand on `floor(x, z)`, the ground under each part: ledges slope, and a wall built flat hung in the water.
+- **`words.ts`:** the owner's own handwriting traced from a photo, one word per stone. Worn on purpose: never retype or tidy it.
+- **Physics layer is gravity:** clay jars (`JARS`) hang frozen in the grey world and all fall when it is picked up (`shove`, `quake`);
+  wood floats, plants only sway with `uPhys`. Keep jar landings off the kolam (sim.check.mjs tests it).
 - **Gold means "you can use this"**: sub, lights, machine only. Roofs and lighthouse bands are red (`PAL.red`, `PAL.tiles`).
 - **`uCalm`** (shaders.ts) cools and dims reef and rock on the poster only. `Kit.prop({ star: true })` (mode 2) opts a prop out.
 - **`giants.ts` + `whale.ts`:** humpback and great white. The whale picks breach / blow / look at random with uneven cruising between; add a

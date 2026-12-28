@@ -183,19 +183,35 @@ function reef(k: Kit, rand: () => number) {
   }
 }
 
-/** The treasure at the bottom: an arcade machine, half sunk in the sand and switched off. */
-const inCabinet = (k: Kit, fn: () => void, box: boolean) => k.prop([CABINET.x, ground(CABINET.x, CABINET.z) - 0.07, CABINET.z], fn, { tilt: [0.05, 0.12, -0.07], scale: CABINET.s, box: box ? undefined : false, star: true });
+/** The treasure at the bottom: an arcade machine, half sunk in the sand and switched off. Decades down there have
+ *  cracked, rusted and half buried it, and it still runs: old technology worth bringing back. */
+const inCabinet = (k: Kit, fn: () => void, box: boolean) => k.prop([CABINET.x, ground(CABINET.x, CABINET.z) - 0.1, CABINET.z], fn, { tilt: [0.03, 0.14, -0.11], scale: CABINET.s, box: box ? undefined : false, star: true });
+function wreck(k: Kit) {
+  const RUST = 'a8603f', DEEP = '7d4540', r = rng(9), face = (side: number, y: number, z: number, w: number, h: number, c: string, rot = 0) => k.box([0.012, h, w], c, { at: [side * 0.301, y, z], rot: [rot, 0, 0], r: 0.005, ao: 0 });
+  for (const s of [-1, 1]) { face(s, 0.2, -0.16, 0.24, 0.3, RUST, 0.1); face(s, 0.1, 0.12, 0.3, 0.16, RUST, -0.06); face(s, 0.15, -0.12, 0.13, 0.15, DEEP, 0.2); face(s, 1.12, -0.2, 0.17, 0.14, RUST, 0.3); }
+  face(1, 0.62, -0.1, 0.22, 0.26, PAL.dark, 0.14); face(1, 0.74, -0.09, 0.27, 0.045, RUST, 0.22);   // a side panel rusted through
+  k.box([0.3, 0.17, 0.014], RUST, { at: [-0.09, 0.14, 0.341], rot: [0, 0, 0.06], r: 0.005 }).box([0.2, 0.13, 0.016], PAL.dark, { at: [0.12, 0.25, 0.341], rot: [0, 0, -0.12], r: 0.005 }).box([0.22, 0.13, 0.014], PAL.sub, { at: [0.2, 0.12, 0.375], rot: [0.22, 0, -0.5], r: 0.005 });   // the coin door hangs off
+  // A crack across the lit screen and one through the sign.
+  k.tube([[0.235, 1.03, 0.153], [0.13, 0.965, 0.166], [0.15, 0.9, 0.178], [0.05, 0.83, 0.191], [0.075, 0.76, 0.203]], [0.004, 0.006, 0.005, 0.006, 0.003], PAL.dark, 4, { ao: 0 }).tube([[0.13, 0.965, 0.166], [0.21, 0.92, 0.174], [0.238, 0.86, 0.185]], [0.005, 0.004, 0.002], PAL.dark, 4, { ao: 0 });
+  k.tube([[-0.24, 1.29, 0.27], [-0.13, 1.24, 0.29], [-0.15, 1.2, 0.302], [-0.06, 1.155, 0.316]], [0.003, 0.006, 0.005, 0.003], PAL.dark, 4, { ao: 0 });
+  // What has moved in: barnacles, a sponge on the roof, weed at the foot.
+  for (let i = 0; i < 26; i++) { const s = i % 3 ? 1 : -1, a = 0.013 + r() * 0.014, low = i < 17; k.cyl(a, a * 0.55, a * 1.1, i % 4 ? PAL.cream : 'c9b6e8', { at: [s * 0.306, low ? 0.08 + r() * 0.3 : 0.95 + r() * 0.3, -0.32 + r() * (low ? 0.6 : 0.36)], rot: [0, 0, -s * Math.PI / 2], seg: 6, ao: 0 }); }
+  k.lump([0.11, 0.06, 0.1], PAL.coral[2], 2, 0.1, r, { at: [-0.2, 1.37, -0.05] }).lump([0.07, 0.045, 0.06], PAL.coral[3], 2, 0.1, r, { at: [-0.09, 1.365, 0.07] });
+  for (let i = 0; i < 4; i++) k.cyl(0.028, 0.036, 0.09 + r() * 0.1, PAL.coral[0], { at: [0.16 + 0.055 * (i % 2), 1.4, -0.2 + i * 0.055], rot: [0, 0, (r() - 0.5) * 0.4], seg: 8 });
+  for (let i = 0; i < 7; i++) { const x = -0.33 + i * 0.045, h = 0.2 + r() * 0.3; k.tube([[x, 0.05, 0.37], [x + 0.02, h * 0.5, 0.39], [x - 0.01, h, 0.375]], [0.014, 0.017, 0.004], PAL.kelp, 4, { sway: 0.16 }); }
+}
 function cabinet(k: Kit) {
   inCabinet(k, () => {
     k.extrude([[-0.36, 0], [0.32, 0], [0.32, 0.46], [0.42, 0.5], [0.42, 0.62], [0.16, 0.72], [0.1, 1.05], [0.3, 1.12], [0.22, 1.35], [-0.36, 1.35]], 0.56, PAL.sub, 0.02, { rot: [0, -Math.PI / 2, 0] });
     const tilt = 0.18;   // the screen leans back
     k.box([0.48, 0.3, 0.02], PAL.coral[0], { at: [0, 0.885, 0.16], rot: [-tilt, 0, 0], glow: 0.9, r: 0.008 });
-    ['0110110', '1111111', '1111111', '0111110', '0011100', '0001000'].forEach((row, i) => [...row].forEach((c, j) => {
+    ['0110110', '1111011', '1111111', '0101110', '0011100', '0001000'].forEach((row, i) => [...row].forEach((c, j) => {
       if (c === '1') k.box([0.03, 0.03, 0.012], 'ffffff', { at: [(j - 3) * 0.034, 0.97 - i * 0.034, 0.158 + 0.0062 * i], rot: [-tilt, 0, 0], glow: 1, r: 0.002 });
     }));
     k.box([0.5, 0.17, 0.02], PAL.lamp, { at: [0, 1.235, 0.275], rot: [-0.33, 0, 0], glow: 1, r: 0.008 });
-    k.cyl(0.014, 0.014, 0.14, PAL.dark, { at: [-0.13, 0.72, 0.3], seg: 6 }).ball(0.04, PAL.coral[1], { at: [-0.13, 0.8, 0.3], seg: 10 });
-    k.cyl(0.03, 0.03, 0.03, PAL.coral[3], { at: [0.07, 0.68, 0.32], seg: 10 }).cyl(0.03, 0.03, 0.03, PAL.coral[0], { at: [0.16, 0.68, 0.32], seg: 10 });
+    wreck(k);
+    k.cyl(0.014, 0.014, 0.14, PAL.dark, { at: [-0.15, 0.715, 0.3], rot: [0, 0, 0.35], seg: 6 }).ball(0.04, PAL.coral[1], { at: [-0.178, 0.785, 0.3], seg: 10 });
+    k.cyl(0.03, 0.03, 0.03, PAL.coral[3], { at: [0.07, 0.68, 0.32], seg: 10 }).cyl(0.022, 0.022, 0.012, PAL.dark, { at: [0.16, 0.668, 0.32], seg: 10 });   // one button is just a hole
   }, true);
 }
 /** Dark glass over the screen and sign. Taken away when the last light goes in. */

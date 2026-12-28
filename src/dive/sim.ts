@@ -131,7 +131,7 @@ export interface Feel { thrust: number; linear: number; quad: number; drift: num
 /** Two sets of numbers, one function. That difference IS the first lesson:
  *  grey stops and starts dead, physics has weight, glide and a bob. */
 export const FEEL_GREY: Feel = { thrust: 13, linear: 11, quad: 0, drift: 0, bounce: 0 };
-export const FEEL_REAL: Feel = { thrust: 5.6, linear: 1.3, quad: 1.35, drift: 0.16, bounce: 0.45 };
+export const FEEL_REAL: Feel = { thrust: 5.6, linear: 1.05, quad: 1.35, drift: 0.3, bounce: 0.6 };
 export const mixFeel = (t: number): Feel => {
   const k = {} as Feel;
   for (const key of Object.keys(FEEL_GREY) as (keyof Feel)[]) k[key] = lerp(FEEL_GREY[key], FEEL_REAL[key], t);
@@ -174,13 +174,19 @@ export function stepSub(s: Sub, input: Input, f: Feel, time: number) {
   return dashed;
 }
 
-export interface Crate { x: number; y: number; vx: number; vy: number; r: number; a: number; va: number; hy: number }
+export interface Crate { x: number; y: number; vx: number; vy: number; r: number; a: number; va: number; hx: number; hy: number; heavy: boolean; thud: number }
 export const CRATES: V2[] = [{ x: 0.1, y: -0.45 }, { x: 0.3, y: -1.5 }, { x: -1.4, y: -1.5 }, { x: 0.5, y: -2.4 }, { x: -0.2, y: -3.2 }, { x: 0.2, y: -4.3 }];
-export const newCrates = (): Crate[] => CRATES.map((c) => ({ ...c, vx: 0, vy: 0, r: 0.105, a: 0, va: 0, hy: c.y }));
+/** Clay jars. In the grey world they hang in mid-water as if someone forgot gravity. Physics drops them all at once. */
+export const JARS: V2[] = [{ x: -1.3, y: -0.62 }, { x: -0.72, y: -1.68 }, { x: 0.95, y: -0.7 }, { x: 1.35, y: -1.2 }, { x: -1.15, y: -1.95 }, { x: 1.1, y: -1.95 }, { x: 1.9, y: -0.6 }];
+export const newCrates = (): Crate[] => [...CRATES, ...JARS].map((c, i) => ({ ...c, vx: 0, vy: 0, r: i < CRATES.length ? 0.105 : 0.12, a: i < CRATES.length ? 0 : Math.sin(i * 7) * 0.7, va: 0, hx: c.x, hy: c.y, heavy: i >= CRATES.length, thud: 0 }));
+/** Physics arrives: a shove outward from the sub that sets everything loose tumbling. */
+export function shove(cs: Crate[], from: V2) {
+  for (const c of cs) { const dx = c.x - from.x, dy = c.y - from.y, d = Math.hypot(dx, dy) || 1, p = 2.6 / (1 + d * 0.8); c.vx += (dx / d) * p; c.vy += (dy / d) * p * 0.7 + 0.25; c.va += (dx > 0 ? -1 : 1) * p * 1.6; }
+}
 
-/** Crates hang in the water. Before physics they are bolted in place and the sub
- *  stops against them; after, they get knocked away and drift back to their depth.
- *  why circles and no engine: six crates and one sub never stack or hinge. */
+/** Loose things. Before physics they are bolted in place and the sub stops against them. After: wood floats
+ *  back to its depth, clay sinks and lies on the floor, and both can be knocked about.
+ *  why circles and no engine: a dozen loose things and one sub never stack or hinge. */
 export function stepCrates(cs: Crate[], s: Sub, real: number, time: number) {
   let knock = 0;
   for (const c of cs) {
@@ -196,15 +202,18 @@ export function stepCrates(cs: Crate[], s: Sub, real: number, time: number) {
       }
     }
     if (real > 0.5) {
-      c.vy += ((c.hy - c.y) * 0.9 + Math.sin(time * 1.3 + c.hy * 9) * 0.05) * STEP;
+      c.vy += (c.heavy ? -2.6 : (c.hy - c.y) * 0.9 + Math.sin(time * 1.3 + c.hy * 9) * 0.16) * STEP;
       const k = 1 - 1.1 * STEP;
       c.vx *= k; c.vy *= k; c.va *= k;
       c.x += c.vx * STEP; c.y += c.vy * STEP; c.a += c.va * STEP;
       const w = HALF - 0.2;
       if (Math.abs(c.x) > w) { c.x = clamp(c.x, -w, w); c.vx *= -0.5; }
       const lo = ground(c.x, PLANE_Z) + c.r, hi = -0.2;
-      if (c.y < lo || c.y > hi) { c.y = clamp(c.y, lo, hi); c.vy *= -0.4; }
-    }
+      if (c.y < lo || c.y > hi) {
+        if (c.y < lo) { c.thud = Math.max(c.thud, -c.vy); c.vx *= 0.93; if (c.heavy) { c.a += (Math.sign(c.a || 1) * 1.45 - c.a) * 0.08; c.va *= 0.8; } }   // clay comes to rest on its side
+        c.y = clamp(c.y, lo, hi); c.vy *= -0.4;
+      }
+    } else if (c.x !== c.hx || c.y !== c.hy) { c.vx = c.vy = c.va = 0; c.x += (c.hx - c.x) * 0.08; c.y += (c.hy - c.y) * 0.08; c.a += (Math.sin(c.hx * 5) * 0.5 - c.a) * 0.08; }   // physics switched off again: back up they go
   }
   return knock;
 }

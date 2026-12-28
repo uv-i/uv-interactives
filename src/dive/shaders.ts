@@ -97,7 +97,7 @@ const WORLD_VERT = /* glsl */ `
     float s = aAux.x > 0.5 ? pop : aAux.x < -0.5 ? 1.0 - f : 1.0;
     vec4 w = M * vec4(aCenter + (at - aCenter) * s, 1.0);
     vWake = awake(aAux.y); if (aAux.y > 2.95) w.y -= 0.06 * (1.0 - vWake);   // an undrawn stretch of the kolam lies under the paving
-    float sway = aAux.z * (0.35 + 0.65 * uPhys);
+    float sway = aAux.z * 1.15 * uPhys;
     w.x += sway * sin(uT * 1.1 + w.x * 1.3 + w.y * 0.9) * 0.55;
     w.z += sway * cos(uT * 0.9 + w.x) * 0.3;
     vP = w.xyz; vN = mat3(M) * nn; vC = color; vGlow = min(aAux.y, 1.0); vF = f; vMode = aAux.x;
@@ -286,7 +286,7 @@ export const pointMaterial = () => new ShaderMaterial({
       float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0 || vA.x < 0.01) discard;
       float ring = smoothstep(1.0, 0.85, r) * (0.22 + 0.78 * smoothstep(0.45, 0.85, r)) + smoothstep(0.24, 0.1, distance(gl_PointCoord, vec2(0.34, 0.32)));
       float dot_ = (1.0 - r) * (1.0 - r) + smoothstep(0.35, 0.2, r);
-      gl_FragColor = vec4(vT, min(mix(ring, dot_, vA.y), 1.0) * vA.x);
+      gl_FragColor = vec4(vT, (vA.y > 1.5 ? pow(1.0 - r, 2.2) : min(mix(ring, dot_, vA.y), 1.0)) * vA.x);
       #include <colorspace_fragment>
     }`,
 });
