@@ -124,7 +124,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const M = new Matrix4(), gullM = new Matrix4(), wingM = new Matrix4(), gullE = new Euler();
   const FISH = 40;
   const crateMesh = inst(buildCrate(), S.CRATES.length), jarMesh = inst(buildJar(), S.JARS.length), fishMesh = inst(buildFish(), FISH + 7), jellyMesh = inst(buildJelly(), 6);
-  const fish = Array.from({ length: FISH }, (_, i) => ({ school: i < 26 ? 0 : 1, a: rand() * 6.3, r: 0.25 + rand() * 0.6, h: (rand() - 0.5) * 0.7, z: rand() * 0.8, s: 0.32 + rand() * 0.2, sp: 0.8 + rand() * 0.4 }));
+  const fish = Array.from({ length: FISH }, (_, i) => ({ school: i < 26 ? 0 : 1, a: rand() * 6.3, r: 0.25 + rand() * 0.6, h: (rand() - 0.5) * 0.7, z: rand() * 0.8, s: 0.32 + rand() * 0.2, sp: 0.8 + rand() * 0.4, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0 }));
   fish.forEach((f, i) => fishMesh.setColorAt(i, new Color('#' + (f.school ? PAL.coral[1] : PAL.cream))));
   for (let i = 0; i < 7; i++) fishMesh.setColorAt(FISH + i, new Color('#' + PAL.coral[i % 2 ? 3 : 0]));   // the shoal that lives in the wells
   const jellies = Array.from({ length: 6 }, (_, i) => ({ x: -2.3 + i * 0.62 + rand() * 0.3, y: -2.9 - rand() * 1.4, z: 0.9 + rand() * 1.0, s: 0.34 + rand() * 0.34, p: rand() * 6 }));
@@ -139,11 +139,13 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const giant = (body: BufferGeometry) => { const m = keep(bendMaterial()); return { g: mesh(body, m), bend: m.uniforms.uBend.value as Vector4, beat: m.uniforms.uBeat }; };
   const whale = giant(buildWhale()), shark = giant(buildShark()), hammer = giant(buildHammerhead());
   const moves = createWhale(); let whaleY = -1, spoutT = 0;
+  /** The whale noticing the sub during a dive. k: how much it has turned to look, 0..1. */
+  const notice = { k: 0, left: 0, rest: 4, x: 0, y: 0, time: 0 };
   const fwd = new Vector3(), upV = new Vector3(), sideV = new Vector3(), basis = new Matrix4();
   /** Nose along f, belly away from up. */
   const aim = (o: Mesh, f: Vector3, up: Vector3) => { f.normalize(); sideV.crossVectors(f, up).normalize(); upV.crossVectors(sideV, f); o.quaternion.setFromRotationMatrix(basis.makeBasis(f, upV, sideV)); };
   /** On the poster it does as it likes in the open water behind the sub. During the dive it circles in the deep, never at an even pace. */
-  const whaleAt = (time: number, z: number, out: Vector3) => { const m = moves.at(time), a = time * 0.3 + 0.7 * Math.sin(time * 0.13); out.set(lerp(m.x, 1.55 + 0.85 * Math.cos(a), z), lerp(m.y, -2.85 + 0.25 * Math.sin(time * 0.3) * Math.sin(time * 0.11 + 1), z), lerp(m.z, 0.25 + 0.8 * Math.sin(a), z)); return m; };
+  const whaleAt = (time: number, z: number, out: Vector3) => { const m = moves.at(time), a = time * 0.3 + 0.7 * Math.sin(time * 0.13); out.set(lerp(m.x, 1.55 + 0.85 * Math.cos(a), z), lerp(m.y, -2.85 + 0.25 * Math.sin(time * 0.3) * Math.sin(time * 0.11 + 1), z), lerp(m.z, 0.25 + 0.8 * Math.sin(a), z)); const c = 0.65 * notice.k * z; out.x += (notice.x - out.x) * c; out.y += (notice.y - out.y) * c; out.z += (0.85 - out.z) * c; return m; };
   const sharkAt = (time: number, out: Vector3) => { const a = time * 0.36 + 0.8 * Math.sin(time * 0.17) + 0.4 * Math.sin(time * 0.37); return out.set(-1.5 + 0.95 * Math.cos(a), -2.55 + 0.15 * Math.sin(time * 0.5), 1.25 + 0.36 * Math.sin(a)); };
   /** Round and round the machine, close to the sand, now slower, now faster. */
   const hammerAt = (time: number, out: Vector3) => { const a = 2 - time * 0.3 - 0.7 * Math.sin(time * 0.19), G = S.GUARD, r = 1 + 0.06 * Math.sin(time * 0.23), x = G.x + G.rx * r * Math.cos(a), z = G.z + G.rz * r * Math.sin(a); return out.set(x, S.ground(x, z) + G.up + 0.05 * Math.sin(time * 0.6), z); };
@@ -470,10 +472,17 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     }); crateMesh.instanceMatrix.needsUpdate = jarMesh.instanceMatrix.needsUpdate = true;
     fish.forEach((f, i) => {
       const an = f.a + t * 0.32 * f.sp * (f.school ? -1 : 1), fx = (f.school ? 1.7 : -1.1) + Math.cos(an) * (0.6 + f.r), fz = (f.school ? 0.5 : 0.7) + Math.sin(an) * (0.35 + f.r * 0.5) + f.z * 0.4;
-      const dir = f.school ? -1 : 1;
-      let fy = (f.school ? -2.9 : -1.75) + f.h + 0.06 * Math.sin(t * 1.3 + f.a * 5);
-      fy = Math.max(fy, S.ground(fx, fz) + 0.2);
-      fishMesh.setMatrixAt(i, matrixFrom(M, fx, fy, fz, Math.atan2(-Math.cos(an) * dir * 0.6, -Math.sin(an) * dir) + 0.25 * Math.sin(t * 9 * f.sp + f.a * 9), 0, f.s));
+      const dir = f.school ? -1 : 1, fy = (f.school ? -2.9 : -1.75) + f.h + 0.06 * Math.sin(t * 1.3 + f.a * 5);
+      // A moving sub scares them; a parked one does not. They bolt, then drift back to the school.
+      // The sub's lane is in front of them, so closeness is judged by eye: across and up, not depth.
+      const ax = fx + f.ox - px, ay = fy + f.oy - py, far = Math.hypot(ax, ay), push = play ? 17 * smooth(0.95, 0.2, far) * smooth(0.15, 0.8, speed) : 0, fd = Math.min(dt, 0.05);
+      // Mostly sideways out of its path, so the school parts and closes behind it. Pushed straight away, they pile up ahead like snow in front of a plough.
+      const ux = s.vx / Math.max(speed, 0.01), uy = s.vy / Math.max(speed, 0.01), off = ay * ux - ax * uy, sd = Math.abs(off) > 0.08 ? Math.sign(off) : Math.sign(f.h), bx = -uy * sd * 0.9 + (0.3 * ax) / Math.max(far, 0.08), by = ux * sd * 0.9 + (0.3 * ay) / Math.max(far, 0.08);
+      f.vx += (bx * push - f.ox * 1.5 - f.vx * 2.4) * fd; f.vy += (by * push - f.oy * 1.5 - f.vy * 2.4) * fd; f.vz += (-push * 0.3 - f.oz * 1.5 - f.vz * 2.4) * fd;
+      f.ox += f.vx * fd; f.oy += f.vy * fd; f.oz += f.vz * fd;
+      const x = clamp(fx + f.ox, Math.min(fx, 0.12 - S.HALF), Math.max(fx, S.HALF - 0.12)), fz2 = fz + f.oz, y = Math.min(-0.2, Math.max(fy + f.oy, S.ground(x, fz2) + 0.2));
+      const hx = -Math.sin(an) * dir * 0.3 + f.vx, hz = Math.cos(an) * dir * 0.18 + f.vz, rush = Math.min(1, Math.hypot(f.vx, f.vy));
+      fishMesh.setMatrixAt(i, matrixFrom(M, x, y, fz2, Math.atan2(-hz, hx) + 0.25 * Math.sin(t * 9 * f.sp + f.a * 9) + 0.3 * rush * Math.sin(t * 31 + f.a * 9), Math.atan2(f.vy, 0.5 + Math.hypot(hx, hz)), f.s));
     });
     /* wells: with Juice on, whatever hid in there bolts as you pass */
     wellAt.forEach((o, i) => {
@@ -486,14 +495,19 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     jellies.forEach((j, i) => jellyMesh.setMatrixAt(i, matrixFrom(M, j.x, j.y + 0.22 * Math.sin(t * 0.5 + j.p), j.z, j.p, 0.12 * Math.sin(t * 0.8 + j.p), Math.max(1e-3, j.s * L.juice * (1 + 0.1 * Math.sin(t * 2.4 + j.p)))))); jellyMesh.instanceMatrix.needsUpdate = true;
     BOATS.forEach(([bx, bz, yw], i) => { const r = 0.2, fx = Math.cos(yw), fz = -Math.sin(yw); boatMesh.setMatrixAt(i, matrixFrom(M, bx, waveAt(bx, bz) + 0.005, bz, yw + 0.06 * Math.sin(t * 0.5 + i * 2) * L.physics, Math.atan2(waveAt(bx + fx * r, bz + fz * r) - waveAt(bx - fx * r, bz - fz * r), 2 * r) * 0.8, 0.66)); }); boatMesh.instanceMatrix.needsUpdate = true;
     {
-      const m = whaleAt(t, z, whale.g.position); whaleAt(t + 0.05, z, fwd); fwd.sub(whale.g.position).normalize();
+      // It slows, drifts nearer and rolls on its side to look, calls once, then goes back to its business.
+      notice.rest -= dt; notice.left -= dt;
+      if (play && z > 0.9 && notice.rest < 0 && shipT < 0 && Math.hypot(1.95 - px, whale.g.position.y - py) < 1.6) { notice.left = 5; notice.rest = 20; sound.whale(); }
+      notice.k += ((play && notice.left > 0 ? 1 : 0) - notice.k) * ease(notice.left > 0 ? 1.5 : 0.7, dt); if (notice.k < 0.02 || notice.left > 0) { notice.x = 1.95; notice.y = clamp(py + (px < 0.85 ? 0 : py > -2.75 ? -0.85 : 0.85), -3.5, -1.5); }   // beside the sub in open water, never behind it or in the rock
+      const wt = notice.time += dt * (1 - 0.55 * notice.k);
+      const m = whaleAt(wt, z, whale.g.position); whaleAt(wt + 0.05, z, fwd); fwd.sub(whale.g.position).normalize();
       // The box is narrow, so its path is steep. Except in the leap it glides up and down at a slant: tipping past vertical made it roll right over, tail everywhere.
       const wild = m.loop * (1 - z), steep = lerp(0.6, 1, wild), flat = Math.hypot(fwd.x, fwd.z);
       if (Math.abs(fwd.y) > steep) { const rise = Math.sign(fwd.y) * steep, from = flat > 0.15 ? fwd : heading, k = Math.sqrt(1 - rise * rise) / Math.max(1e-3, Math.hypot(from.x, from.z)); if (steep < 0.999) fwd.set(from.x * k, rise, from.z * k); }
       fwd.lerp(v3.set(0, 1, 0), m.nose * (1 - z));
       // In the leap its back points into the loop, so it goes over and lands on its back, as they do.
       // A whale is a mammal: its spine only bends up and down. To turn, it rolls its back toward the inside and arches.
-      const wp = whale.g.position, sped = curve((q, o) => whaleAt(q, z, o), t, wp); v3.set(m.nose * (1 - z), 1, 0).addScaledVector(bank.lerp(curl, ease(2, dt)), 0.18).lerp(sideV.set(m.lean, -1.2 - wp.y, -1.1 - wp.z), wild);
+      const wp = whale.g.position, sped = curve((q, o) => whaleAt(q, z, o), wt, wp); v3.set(m.nose * (1 - z), 1, 0).addScaledVector(bank.lerp(curl, ease(2, dt)), 0.18).lerp(sideV.set(m.lean, -1.2 - wp.y, -1.1 - wp.z), wild); v3.z -= 1.5 * notice.k * z;
       { const off = heading.angleTo(fwd), most = lerp(1.5, 3, wild) * dt; heading.lerp(fwd.normalize(), off > most ? most / off : 1).normalize(); }   // no whipping round when it nearly stops
       rollTo(spine, heading, v3, dt); aim(whale.g, fwd.copy(heading), spine); whale.g.scale.setScalar(lerp(1.02, 0.72, z)); flex(whale, 0.8 * (1 - m.nose * (1 - z)), lerp(0.3, 0.72, wild), 0, dt);
       whale.beat.value += dt * (1.5 + Math.min(sped, 2.4) * 1.5); whale.bend.z = 0.13 + 0.03 * Math.min(sped, 2);
@@ -619,7 +633,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     dash() { dash = true; },
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
-    debug: { gl, cam, scene, U, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
+    debug: { gl, cam, scene, U, notice, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); sound.dispose(); trash.forEach((d) => d.dispose()); gl.dispose();
       removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);

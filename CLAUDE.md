@@ -1471,3 +1471,12 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Art `public/arcade/*.webp` is made from the Unity sprites (`b` = second expression). The rhino is a web re-render with its eyes clear of the horn;
   the Unity project still has the old one.
 - A page in a hidden Browser pane runs its clock slowly: show the pane before judging the game's speed.
+
+## Session — The dive answers back (2026-12-28, branch `unfinished-game`)
+- **Claw** (`snapT` in engine.ts): shut in 0.05 s, one bounce, the arm punches forward. **`buzz()`** = phone vibration; Android only, off under reduced motion.
+- **Fish** keep an offset from their fixed circles (`ox..vz`), so an undisturbed school is exactly where it always was. They are pushed SIDEWAYS out of the
+  sub's path: pushed straight away they pile up ahead of it. A parked sub scares nobody.
+- **Whale** (`notice`): comes up beside the sub at x 1.95, never toward the sub itself (that put it behind the sub and inside the rock). It has its own clock,
+  `notice.time`, because it slows down to look; use that, not `t`, for anything about the whale's path.
+- To judge fast motion: step the engine with `dive.debug.step(1/60)` and draw frames into one contact sheet.
+- Fonts are files in `src/fonts` (next/font/local). Do not go back to next/font/google: it downloads at every build.

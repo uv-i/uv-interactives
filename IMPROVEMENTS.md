@@ -32,7 +32,7 @@ What could make this site much stronger, agreed 2026-12-28. Tick things off as t
 - [ ] Music that gains one instrument per light
 - [x] Phone vibration on pickups and bumps (Android only: iPhones do not allow it; 2026-12-28)
 - [x] Stronger claw snap: opens wider, shuts in 0.05 s, bounces, punches forward, has its own click (2026-12-28)
-- [ ] Fish scatter and the whale reacts when you come close
+- [x] Fish scatter and the whale reacts when you come close (2026-12-28)
 - [ ] A hidden thing or two that changes every dive
 
 ## By area
