@@ -74,16 +74,16 @@ export function createSound() {
   }
   return {
     unlock,
-    /** place: 'sub' under water, 'surface' at the pink ending, 'off' on the poster. */
-    update(layer: number, speed: number, time: number, place: 'sub' | 'surface' | 'off') {
+    /** alone: 0..1, how lonely the dark is: the sea closes in and the engine shrinks. place: 'sub' under water, 'surface' at the pink ending, 'off' on the poster. */
+    update(layer: number, speed: number, time: number, place: 'sub' | 'surface' | 'off', alone = 0) {
       if (!ctx) return;
       const now = ctx.currentTime, dive = place === 'sub';
       level = muted || document.hidden ? 0 : layer;
       master.gain.setTargetAtTime(level * 0.49, now, 0.12);
       // Under water the sea is a muffled rumble; at the surface it opens up into surf.
-      seaTone.frequency.setTargetAtTime(dive ? 420 : 1500, now, 0.8); sea.gain.setTargetAtTime(dive ? 0.5 : 0.42, now, 0.8);
+      seaTone.frequency.setTargetAtTime(dive ? 420 - 170 * alone : 1500, now, 0.8); sea.gain.setTargetAtTime(dive ? 0.5 + 0.25 * alone : 0.42, now, 0.8);
       engine.forEach((o, i) => o.frequency.setTargetAtTime((74 + speed * 34) * RATIO[i], now, 0.12)); chop.frequency.setTargetAtTime(8 + speed * 9, now, 0.12);
-      humGain.gain.setTargetAtTime(dive ? 0.2 + Math.min(speed, 2) * 0.13 : 0, now, 0.18);
+      humGain.gain.setTargetAtTime(dive ? (0.2 + Math.min(speed, 2) * 0.13) * (1 - 0.45 * alone) : 0, now, 0.18);
       if (level < 0.5) { nextWhale = nextGull = nextBell = -1; return; }
       if (dive) {
         if (time > nextPing) { nextPing = time + 8; tone(880, 1.3, 0.09, 'sine', 0.985, 0, true); }

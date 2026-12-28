@@ -14,6 +14,7 @@ export const U = {
   uT: { value: 0 },
   uArtPos: { value: new Vector3() }, uArtR: { value: 20 },   // the art flood: a sphere growing from the pickup
   uPhys: { value: 1 }, uLight: { value: 1 }, uJuice: { value: 1 }, uDawn: { value: 0 }, uDeep: { value: 0 },
+  uLonely: { value: 0 }, uTint: { value: new Vector3(1, 1, 1) },   // the mood where the sub is: alone in the dark before Light, and a colour for each depth
   uCity: { value: 0 }, uShip: { value: 0 },   // the drowned city: oil lamps burning, then the market and the kolam
   uCalm: { value: 1 },   // 1 = the whole block in view: reef and rock step back so the gold sub leads. 0 = down there with it.
   uLamp: { value: new Vector3() }, uLampDir: { value: new Vector3(1, 0, 0) }, uLampPow: { value: 1 },
@@ -32,8 +33,8 @@ export function waveAt(x: number, z: number) {
 }
 
 const COMMON = /* glsl */ `
-  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm, uCity, uShip;
-  uniform vec3 uArtPos, uLamp, uLampDir, uShal, uMid, uDeepC, uSun;
+  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm, uCity, uShip, uLonely;
+  uniform vec3 uArtPos, uLamp, uLampDir, uShal, uMid, uDeepC, uSun, uTint;
   float flood(vec3 p) { return smoothstep(0.0, 0.7, uArtR - distance(p, uArtPos)); }
   float wave(vec2 p) {
     // One family of swells rolling in to the island's corner. MUST match waveAt below.
@@ -45,11 +46,14 @@ const COMMON = /* glsl */ `
     float d = clamp(-y / 5.4, 0.0, 1.0);
     vec3 w = mix(uShal, uMid, smoothstep(0.0, 0.4, d));
     w = mix(w, uDeepC, smoothstep(0.35, 1.0, d));
-    return mix(w, w * vec3(1.12, 1.05, 1.08) + vec3(0.05, 0.03, 0.02), uDawn);
+    return mix(w * uTint, w * vec3(1.12, 1.05, 1.08) + vec3(0.05, 0.03, 0.02), uDawn);
   }
   uniform vec3 uSunPos;
-  // Before the light pickup the deep half of the sea is nearly black.
-  float gloom(float y) { return 1.0 - smoothstep(-1.4, -2.7, y) * (1.0 - uLight) * 0.93; }
+  // Before the light pickup the deep half of the sea is nearly black, but for a small pool round the sub.
+  float gloom(vec3 p) {
+    vec3 d = p - uLamp; float pool = 0.2 * exp(-1.5 * dot(d.xy, d.xy)) * uLonely;
+    return 1.0 - smoothstep(-1.4, -2.7, p.y) * (1.0 - uLight) * (0.93 + 0.045 * uLonely - pool);
+  }
 `;
 
 /** Distance the view ray travels inside the block, exactly: no volumetrics needed. */
@@ -144,7 +148,7 @@ const WORLD_FRAG = /* glsl */ `
     net = net * net; net = net * net; net = net * net;
     col += uShal * net * max(N.y, 0.0) * under * (1.0 - smoothstep(0.6, 4.8, -vP.y)) * 0.42 * uLight * f;
 
-    col *= gloom(vP.y);
+    col *= gloom(vP) * mix(vec3(1.0), uTint, 0.45 * under * (1.0 - uGloss) * (1.0 - uDawn));
 
     vec3 h = normalize(uSun + toCam);
     col += uGloss * pow(max(dot(N, h), 0.0), 38.0) * 0.55 * f * (0.4 + 0.6 * uLight);
@@ -160,10 +164,10 @@ const WORLD_FRAG = /* glsl */ `
     col = mix(col, vC * (1.0 + 0.12 * uJuice * sin(uT * 2.2 + vP.x * 3.0)), on);
 
     // From above, depth hides things faster: the reef's top shows, the floor is only a guess.
-    float w = 1.0 - exp(-0.155 * inWater(vP, toCam) - 0.62 * max(-vP.y, 0.0) * byTop(vP, toCam));
+    float w = 1.0 - exp(-0.155 * (1.0 + 0.9 * uLonely) * inWater(vP, toCam) - 0.62 * max(-vP.y, 0.0) * byTop(vP, toCam));
     float ff = flood(vP);
     vec3 water = waterAt(vP.y);
-    water = mix(vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4)), water, ff) * gloom(vP.y);
+    water = mix(vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4)), water, ff) * gloom(vP);
     col = mix(col, water, w * under * (1.0 - 0.55 * on));
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
@@ -182,7 +186,7 @@ export const backMaterial = () => new ShaderMaterial({
   fragmentShader: /* glsl */ `varying vec3 vP; ${COMMON}
     void main() {
       vec3 g = vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4));
-      gl_FragColor = vec4(mix(g, waterAt(vP.y), flood(vP)) * gloom(vP.y), 1.0);
+      gl_FragColor = vec4(mix(g, waterAt(vP.y), flood(vP)) * gloom(vP), 1.0);
       #include <colorspace_fragment>
     }`,
 });
@@ -329,6 +333,7 @@ export const skyMaterial = () => new ShaderMaterial({
       vec3 n = mix(vec3(0.022, 0.018, 0.150), vec3(0.008, 0.008, 0.065), y);
       vec3 p = mix(vec3(0.92, 0.42, 0.40), vec3(0.50, 0.19, 0.27), smoothstep(0.1, 1.0, y));
       p = mix(p, vec3(0.98, 0.52, 0.30), 0.75 * exp(-5.0 * pow(length((vUv - uSunUv) * vec2(1.3, 1.0)), 2.0)));
+      n *= 1.0 - 0.8 * uLonely;
       vec3 g = mix(vec3(0.155), vec3(0.09), y);
       vec3 col = mix(mix(g, mix(v, n, uDeep), uArtBg), p, uDawn);
       col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;   // hides banding

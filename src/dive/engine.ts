@@ -35,6 +35,10 @@ const SUNSET = new Vector3(-4.0, 0.95, -2.1), NOON = new Vector3(-0.5, 1.15, 0.7
 /** Clouds: start x, height, z, size, how far each drifts. */
 const CLOUDS = [[-0.9, 3.1, -2.9, 0.95, 4.4], [0.7, 2.5, -1.6, 1.05, 3.2], [-0.4, 3.75, -3.3, 0.7, 4.2], [-3.3, 2.75, 0.9, 0.6, 3.0]];
 const { lerp, smooth, clamp } = S;
+/** The sea's colour at each light, from the shallows down: turquoise, green reef, ink, cobalt, violet, rose. */
+const MOODS = [[1.04, 1.04, 1], [0.8, 1.14, 0.98], [0.62, 0.74, 0.95], [0.72, 1, 1.22], [1.25, 0.72, 1.3], [1.7, 0.72, 1.12]];
+/** Where a depth lies between those, blended. */
+const moodAt = (y: number) => { const p = S.PICKUPS; let i = 0; while (i < p.length - 2 && y < p[i + 1].y) i++; const u = smooth(p[i].y, p[i + 1].y, y); return MOODS[i].map((v, c) => lerp(v, MOODS[i + 1][c], u)); };
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NL = 18, NX = 7 + NG + NL;     // bubbles, plankton, sparks, pearls + city lamps + gold trail + halo
 
@@ -186,6 +190,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   // The last light, on its way from the claw into the machine. The dark glass goes when it lands.
   const parcel = new Mesh(keep(new SphereGeometry(0.05, 16, 12)), pale), offGlass = mesh(buildOffGlass(), world), offLamp = mesh(buildOffLamp(), world); scene.add(parcel);
+  let alone = 0;   // 0..1: under the reef with no light yet
   let lit = 0;   // the lighthouse: 0 dark, 1 shining. It is the reason to dive, so it only comes on at the very end.
   orb.add(new Mesh(keep(new SphereGeometry(0.085, 20, 14)), pale));
   const NT = NB + NP + NS + ND + NX, pp = new Float32Array(NT * 3), pa = new Float32Array(NT * 3), pt = new Float32Array(NT * 3).fill(1);
@@ -445,6 +450,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     for (const c of cones) c.scale.set(lerp(1, 2.1, z), lerp(1, 1.5, z), lerp(1, 1.5, z));
     sub.updateMatrixWorld(true); lampPos.set(...LAMP_AT); hull.localToWorld(lampPos); U.uLamp.value.copy(lampPos);
     subWorld.set(LAMP_AT[0] + 1, LAMP_AT[1] - 0.12, 0); hull.localToWorld(subWorld); U.uLampDir.value.copy(subWorld).sub(lampPos).normalize(); U.uLampPow.value = lerp(0.9, 1.25, z);
+    alone += ((play && !on('light') ? smooth(1.5, 2.5, -py) : 0) - alone) * ease(alone > 0.5 && on('light') ? 5 : 1.6, dt); U.uLonely.value = alone;
+    { const m = moodAt(py), k2 = ease(2, dt), v = U.uTint.value; v.set(lerp(v.x, lerp(1, m[0], z), k2), lerp(v.y, lerp(1, m[1], z), k2), lerp(v.z, lerp(1, m[2], z), k2)); }
     U.uDeep.value = smooth(1.3, 4.3, -py) * z; U.uCalm.value = (1 - z) * (1 - 0.8 * dawn);   // the ending gets its colour back
 
     /* camera */
@@ -492,7 +499,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       f.ox += f.vx * fd; f.oy += f.vy * fd; f.oz += f.vz * fd;
       const x = clamp(fx + f.ox, Math.min(fx, 0.12 - S.HALF), Math.max(fx, S.HALF - 0.12)), fz2 = fz + f.oz, y = Math.min(-0.2, Math.max(fy + f.oy, S.ground(x, fz2) + 0.2));
       const hx = -Math.sin(an) * dir * 0.3 + f.vx, hz = Math.cos(an) * dir * 0.18 + f.vz, rush = Math.min(1, Math.hypot(f.vx, f.vy));
-      fishMesh.setMatrixAt(i, matrixFrom(M, x, y, fz2, Math.atan2(-hz, hx) + 0.25 * Math.sin(t * 9 * f.sp + f.a * 9) + 0.3 * rush * Math.sin(t * 31 + f.a * 9), Math.atan2(f.vy, 0.5 + Math.hypot(hx, hz)), f.s));
+      fishMesh.setMatrixAt(i, matrixFrom(M, x, y, fz2, Math.atan2(-hz, hx) + 0.25 * Math.sin(t * 9 * f.sp + f.a * 9) + 0.3 * rush * Math.sin(t * 31 + f.a * 9), Math.atan2(f.vy, 0.5 + Math.hypot(hx, hz)), Math.max(1e-3, f.s * (1 - alone))));   // nobody else down here in the dark
     });
     /* wells: with Juice on, whatever hid in there bolts as you pass */
     wellAt.forEach((o, i) => {
@@ -635,7 +642,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     const deep = Math.max(0, -sub.position.y * S.METRES);
     els.needle.setAttribute('transform', `rotate(${lerp(-130, 130, Math.min(1, deep / 50)).toFixed(1)} 80 80)`);
     if (frames % 6 === 0) els.metres.textContent = `${Math.round(deep)} m`;
-    sound.update(L.sound, speed, t, play ? 'sub' : get().ended ? 'surface' : 'off');
+    sound.update(L.sound, speed, t, play ? 'sub' : get().ended ? 'surface' : 'off', alone);
     frames++;
   }
 
