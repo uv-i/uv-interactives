@@ -26,6 +26,8 @@ export function Sea({ children }: { children: ReactNode }) {
             <img src={`/sea/${kind}.webp`} alt="" width={w} loading="lazy" decoding="async" />
           </span>
         ))}
+        {/* Haze drifting in front of the animals, so some are further away than others. */}
+        <i className="sea-mist" /><i className="sea-mist" /><i className="sea-mist" />
         {[8, 23, 41, 58, 72, 90].map((x, i) => <b key={x} className="sea-bubble" style={{ left: `${x}%`, top: `${18 + ((i * 37) % 78)}%`, '--s': `${10 + (i % 3) * 7}px`, '--t': `${9 + (i % 4) * 2}s`, '--d': `-${i * 2.3}s` } as CSSProperties} />)}
         <i className="sea-floor" />
         {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -1,11 +1,12 @@
 /** Builds the block, island, reef, cabinet, sub and small life. Pure geometry. */
 import { Color, Matrix4, Vector3 } from 'three';
 import { city } from './city';
+import { shipwreck } from './shipwreck';
 import { CORALS } from './coral';
 import { fossils } from './fossils';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
-import { BOTTOM, CABINET, GUARD, HALF, HOUSE, KOLAM_AT, LIGHTHOUSE, PATH, PLANE_Z, RUINS, WELLS, toPath, ground, rng } from './sim';
+import { BOTTOM, CABINET, GUARD, HALF, HOUSE, KOLAM_AT, LIGHTHOUSE, PATH, PLANE_Z, RUINS, SHIP, WELLS, toPath, ground, rng } from './sim';
 
 const c1 = new Color(), c2 = new Color(), c3 = new Color();
 
@@ -136,7 +137,7 @@ const spot = (p: P3): [number, number] => [p[0], p[2]];
 
 function reef(k: Kit, rand: () => number) {
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)], range = (a: number, b: number) => a + rand() * (b - a);
-  const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.55], [CABINET.x, CABINET.z + 0.6, 0.45], [...KOLAM_AT, 0.62], ...WELLS.map(([x, z]): [number, number, number] => [x, z, 0.24]),
+  const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.55], [CABINET.x, CABINET.z + 0.6, 0.45], [...KOLAM_AT, 0.62], ...SHIP.clear, ...WELLS.map(([x, z]): [number, number, number] => [x, z, 0.24]),
     ...RUINS.map(([kind, x, z, , s]): [number, number, number] => [x, z, s * (kind === 'jars' || kind === 'stone' ? 0.26 : 0.46)])];
   const kelp = () => {
     for (let i = 0; i < 5; i++) {
@@ -215,7 +216,7 @@ export const SCREEN: P3 = [CABINET.x - 0.05, ground(CABINET.x, CABINET.z) - 0.07
 /** Built in slices: `step` lets the page draw between them, so the loader never freezes. */
 export async function buildWorld(seed: number, step: () => Promise<void>) {
   const k = new Kit();
-  for (const part of [terrain, footpath, island, cabinet, fossils, city, (kit: Kit) => reef(kit, rng(seed))]) { part(k); await step(); }
+  for (const part of [terrain, footpath, island, cabinet, fossils, city, shipwreck, (kit: Kit) => reef(kit, rng(seed))]) { part(k); await step(); }
   return k.build();
 }
 

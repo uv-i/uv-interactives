@@ -180,7 +180,10 @@ const WORLD_FRAG = /* glsl */ `
     col = mix(col, vC * (1.0 + 0.12 * uJuice * sin(uT * 2.2 + vP.x * 3.0)), on);
 
     // From above, depth hides things faster: the reef's top shows, the floor is only a guess.
-    float w = 1.0 - exp(-0.155 * (1.0 + 0.9 * uLonely) * inWater(vP, toCam) - 0.62 * max(-vP.y, 0.0) * byTop(vP, toCam));
+    // Haze: the first two units stay clear, then it thickens in slow drifting banks until far rock melts into the blue.
+    float away = inWater(vP, toCam), bank = 0.5 + 0.5 * sin(vP.x * 1.1 + uT * 0.12 + 1.3 * sin(vP.z * 0.9 - uT * 0.08) + vP.y * 1.9);
+    float haze = max(away - 1.9, 0.0) * (0.06 + 0.13 * bank) * (1.0 - 0.6 * uCalm) * flood(vP);
+    float w = 1.0 - exp(-0.155 * (1.0 + 0.9 * uLonely) * away - haze - 0.62 * max(-vP.y, 0.0) * byTop(vP, toCam));
     float ff = flood(vP);
     vec3 water = waterAt(vP.y);
     water = mix(vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4)), water, ff) * gloom(vP);

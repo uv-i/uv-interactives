@@ -78,6 +78,10 @@ h1, h2, h3, h4 { font-family: var(--font-ui), system-ui, sans-serif; font-weight
 .sea-swim img { height: auto; animation: sea-bob 4.6s ease-in-out infinite; }
 .sea-hang { position: absolute; left: var(--x); }
 .sea-hang img { height: auto; opacity: 0.8; animation: sea-bob var(--t) var(--d) ease-in-out infinite; }
+/* gradients, not filter: blur(), which is slow on phones */
+.sea-mist { position: absolute; left: -35%; top: 24%; width: 170%; height: max(420px, 24%); opacity: 0.9; background: radial-gradient(closest-side, #7fa4f038, #7fa4f01c 55%, transparent) 0 0 / 58% 100% no-repeat, radial-gradient(closest-side, #8f9cf030, transparent) 90% 40% / 64% 80% no-repeat; animation: sea-drift 46s ease-in-out infinite alternate; }
+.sea-mist:nth-of-type(7) { top: 50%; animation-duration: 61s; animation-direction: alternate-reverse; }
+.sea-mist:nth-of-type(8) { top: auto; bottom: 0; height: max(380px, 20%); animation-duration: 53s; }
 .sea-bubble { position: absolute; width: var(--s); aspect-ratio: 1; border: 2px solid #cfeefc99; border-radius: 50%; animation: sea-rise var(--t) var(--d) ease-in infinite; }
 .sea-floor { position: absolute; inset: auto 0 -1px; height: 90px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='90' viewBox='0 0 1440 90' preserveAspectRatio='none'%3E%3Cpath d='M0 60C190 20 330 74 560 52S960 18 1130 46 1350 66 1440 40V90H0Z' fill='%23453193'/%3E%3Cpath d='M0 78C240 50 420 86 700 72S1190 52 1440 74V90H0Z' fill='%232c1c70'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat; }
 /* coral standing on the sea floor, one patch to each side */
@@ -86,6 +90,7 @@ h1, h2, h3, h4 { font-family: var(--font-ui), system-ui, sans-serif; font-weight
 @media (max-width: 900px) { .reef2 { display: none; } }
 .sea-foot { background: #2c1c70; }
 @keyframes sea-roll { to { transform: translateX(-480px); } }
+@keyframes sea-drift { from { transform: translateX(-9%); } to { transform: translateX(9%); } }
 @keyframes sea-glow { 50% { opacity: 0.35; } }
 @keyframes sea-swim { from { transform: translateX(-460px); } to { transform: translateX(calc(100% + 40px)); } }
 @keyframes sea-bob { 50% { transform: translateY(16px) rotate(-3deg); } }

@@ -19,9 +19,17 @@ interface AddOpts { at?: P3; rot?: P3; scale?: P3 | number; flat?: boolean; glow
 
 const m4 = new Matrix4(), q = new Quaternion(), e = new Euler(), v = new Vector3(), sc = new Vector3(), col = new Color();
 
+/** three hands a rounded box over with every corner repeated (900 points). Its plain box knows which are the same: 216. */
+const BOX = [...new BoxGeometry(1, 1, 1, 5, 5, 5).index!.array], ONCE = Array.from({ length: Math.max(...BOX) + 1 }, (_, i) => BOX.indexOf(i));
+function shared(g: BufferGeometry) {
+  const out = new BufferGeometry();
+  for (const n of ['position', 'normal']) { const a = g.getAttribute(n).array; out.setAttribute(n, new BufferAttribute(new Float32Array(ONCE.flatMap((i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]])), 3)); }
+  g.dispose(); return out.setIndex(BOX);
+}
+
 export class Kit {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
-  private aux: number[] = []; private cen: number[] = [];
+  private aux: number[] = []; private cen: number[] = []; private idx: number[] = [];   // corners are shared: a third of the points to build and to draw
   private mode = 0; private c: P3 = [0, 0, 0]; private start = 0; private base = new Matrix4();
 
   /** Everything added inside fn is one prop, centred at `c`, with its own grey box. */
@@ -41,8 +49,11 @@ export class Kit {
     this.mode = 0; this.c = [0, 0, 0];
   }
 
+  /** Draw something at another spot and size inside the current prop. */
+  on(at: P3, scale: number, fn: () => void) { const was = this.base.clone(); this.base.multiply(new Matrix4().makeScale(scale, scale, scale).setPosition(...at)); fn(); this.base.copy(was); }
+
   add(geo: BufferGeometry, color: string, o: AddOpts = {}) {
-    let g = geo.index ? geo.toNonIndexed() : geo;
+    const g = o.flat && geo.index ? geo.toNonIndexed() : geo, first = this.pos.length / 3;   // flat faces cannot share a corner
     const s = o.scale ?? 1;
     m4.compose(v.set(...(o.at ?? [0, 0, 0])), q.setFromEuler(e.set(...(o.rot ?? [0, 0, 0]))), typeof s === 'number' ? sc.setScalar(s) : sc.set(...s));
     g.applyMatrix4(m4.premultiply(this.base));
@@ -51,6 +62,7 @@ export class Kit {
     const p = g.getAttribute('position').array, n = g.getAttribute('normal').array, count = p.length / 3;
     let y0 = Infinity, y1 = -Infinity;
     for (let i = 1; i < p.length; i += 3) { if (p[i] < y0) y0 = p[i]; if (p[i] > y1) y1 = p[i]; }
+    if (g.index) for (const i of g.index.array) this.idx.push(first + i); else for (let i = 0; i < count; i++) this.idx.push(first + i);
     const own = g.getAttribute('color');   // a shape can bring its own colours (the whale's skin)
     const h = Math.max(1e-3, y1 - y0), ao = o.ao ?? 0.25, glow = o.glow ?? 0, sway = o.sway ?? 0, [cx, cy, cz] = this.c, mode = this.mode;
     col.set('#' + color);
@@ -72,7 +84,7 @@ export class Kit {
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals();
     const n = g.getAttribute('normal');
     for (let i = 0; i < pos.length; i += 3) {
-      this.pos.push(pos[i], pos[i + 1], pos[i + 2]); this.nor.push(n.array[i], n.array[i + 1], n.array[i + 2]);
+      this.idx.push(this.pos.length / 3); this.pos.push(pos[i], pos[i + 1], pos[i + 2]); this.nor.push(n.array[i], n.array[i + 1], n.array[i + 2]);
       this.col.push(colors[i], colors[i + 1], colors[i + 2]); this.aux.push(0, 0, 0); this.cen.push(0, 0, 0);
     }
     g.dispose();
@@ -81,12 +93,13 @@ export class Kit {
   build() {
     const g = new BufferGeometry(), a = (d: number[]) => new BufferAttribute(new Float32Array(d), 3);
     g.setAttribute('position', a(this.pos)); g.setAttribute('normal', a(this.nor)); g.setAttribute('color', a(this.col));
+    g.setIndex(new BufferAttribute(this.pos.length > 196605 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1));
     g.setAttribute('aAux', a(this.aux)); g.setAttribute('aCenter', a(this.cen));
     return g;
   }
 
   /* shorthands */
-  box(size: P3, color: string, o: AddOpts & { r?: number } = {}) { return this.add(new RoundedBoxGeometry(...size, 2, o.r ?? Math.min(...size) * 0.2), color, { ao: 0.12, ...o }); }
+  box(size: P3, color: string, o: AddOpts & { r?: number } = {}) { return this.add(shared(new RoundedBoxGeometry(...size, 2, o.r ?? Math.min(...size) * 0.2)), color, { ao: 0.12, ...o }); }
   cyl(r0: number, r1: number, h: number, color: string, o: AddOpts & { seg?: number } = {}) { return this.add(new CylinderGeometry(r1, r0, h, o.seg ?? 20), color, { ao: 0.12, ...o }); }
   cone(r: number, h: number, color: string, o: AddOpts & { seg?: number } = {}) { return this.add(new ConeGeometry(r, h, o.seg ?? 9), color, { flat: true, ...o }); }
   ball(size: P3 | number, color: string, o: AddOpts & { seg?: number } = {}) { const s = o.seg ?? 16; return this.add(new SphereGeometry(1, s, Math.ceil(s * 0.6)), color, { ...o, scale: size }); }
@@ -122,14 +135,9 @@ export class Kit {
       }
       rings.push(r); norms.push(n);
     });
-    const pos: number[] = [], nor: number[] = [];
-    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < sides; k++) {
-      const l = (k + 1) % sides;
-      for (const [ri, kk] of [[i, k], [i + 1, l], [i, l], [i, k], [i + 1, k], [i + 1, l]]) {
-        pos.push(rings[ri][kk * 3], rings[ri][kk * 3 + 1], rings[ri][kk * 3 + 2]); nor.push(norms[ri][kk * 3], norms[ri][kk * 3 + 1], norms[ri][kk * 3 + 2]);
-      }
-    }
-    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+    const idx: number[] = [];
+    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < sides; k++) { const l = (k + 1) % sides, a = i * sides, b = a + sides; idx.push(a + k, b + l, a + l, a + k, b + k, b + l); }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(rings.flat()), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(norms.flat()), 3)); g.setIndex(idx);
     return this.add(g, color, o);
   }
 }

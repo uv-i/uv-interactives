@@ -52,6 +52,8 @@ export const RUINS: [string, number, number, number, number][] = [
 ];
 /** Clay wells. Once Juice is on, bubbles and fish burst out as you pass. */
 export const WELLS: [number, number][] = [[-0.5, 1.72], [-1.62, 1.18], [2.5, 1.35]];
+/** The wreck: middle, heading, and the circles nothing else may grow in. Out in the deep corner, under the whale, seen through the side glass and past the machine. */
+export const SHIP = { x: 2.22, z: -1.72, yaw: 1.32, clear: [[2.38, -2.5, 0.42], [2.25, -1.95, 0.5], [2.18, -1.4, 0.5], [2.08, -0.9, 0.36]] as [number, number, number][] };
 /** The tipped court with the kolam. */
 export const KOLAM_AT: [number, number] = [0.62, 2.53];
 
