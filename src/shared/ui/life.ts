@@ -1,94 +1,117 @@
 /**
- * How the animals behind the pages behave. Pure numbers, no drawing (that is Swim.tsx). Check: node src/shared/ui/life.check.mjs
- * Speeds are pixels a second and follow the real animals' order: a whale glides, a shark cruises, small fish dart and stop.
+ * How the animals behind the pages behave, in three dimensions. Pure numbers, no drawing (that is shoal.ts). Check: node src/shared/ui/life.check.mjs
+ * One unit is 100 px where the page itself is (z = 0). The surface is y = 0, down is negative, +z comes toward you.
+ * Nothing slides: an animal only goes where its nose points, and its tail beats as often as that speed needs (one beat carries it about 0.65 of its length).
  */
-export type Kind = 'golden' | 'banner' | 'sweetlips' | 'turtle' | 'whale' | 'shark' | 'hammerhead' | 'jelly' | 'spotjelly';
+export type Fish = 'golden' | 'sweetlips' | 'banner';
+export type Jelly = 'jelly' | 'spotjelly';
+export type Kind = Fish | Jelly | 'turtle' | 'whale' | 'shark' | 'hammerhead';
 interface Way {
-  cruise: number;             // usual speed
-  beat: number;               // tail beats at that speed, radians a second
-  turn: number;               // seconds between turning round by itself, on average. 0 = only once it has left the page
-  quick: number;              // how fast it can change direction
-  band: [number, number];     // where it lives: share of the page's depth
+  size: number;               // scale of the model
+  long: number;               // its length, in units
+  cruise: number;             // units a second
+  turn: number;               // tightest turn, radians a second
+  quick: number;              // how fast it changes its mind
+  climb: number;              // steepest it swims
+  z: [number, number];        // how far behind the page it goes, and how near it comes
+  band: [number, number];     // depth it keeps to, as a share of the page
 }
-export const WAYS: Record<Exclude<Kind, 'jelly' | 'spotjelly'>, Way> = {
-  golden: { cruise: 58, beat: 9, turn: 7, quick: 5, band: [0.03, 0.1] }, sweetlips: { cruise: 74, beat: 10, turn: 13, quick: 4.5, band: [0.4, 0.53] }, banner: { cruise: 30, beat: 6, turn: 6, quick: 4, band: [0.6, 0.71] },
-  turtle: { cruise: 40, beat: 2.1, turn: 38, quick: 0.9, band: [0.035, 0.24] }, whale: { cruise: 36, beat: 1.25, turn: 0, quick: 0.3, band: [0.27, 0.38] },
-  shark: { cruise: 92, beat: 3.8, turn: 26, quick: 1.6, band: [0.44, 0.64] }, hammerhead: { cruise: 66, beat: 3, turn: 17, quick: 1.3, band: [0.72, 0.83] },
+export const WAYS: Record<Exclude<Kind, Jelly>, Way> = {
+  golden: { size: 1.25, long: 0.58, cruise: 0.62, turn: 2.2, quick: 4, climb: 0.4, z: [-7, 2.5], band: [0, 1] },
+  sweetlips: { size: 1.4, long: 0.65, cruise: 0.95, turn: 1.8, quick: 4, climb: 0.35, z: [-8, 2.5], band: [0, 1] },
+  banner: { size: 1.25, long: 0.52, cruise: 0.38, turn: 1.6, quick: 3, climb: 0.35, z: [-5, 2.5], band: [0, 1] },
+  turtle: { size: 2.7, long: 1.7, cruise: 0.5, turn: 0.42, quick: 1, climb: 0.4, z: [-7, 2], band: [0, 0.55] },
+  whale: { size: 3.6, long: 6.4, cruise: 0.8, turn: 0.17, quick: 0.35, climb: 0.22, z: [-15, -7], band: [0.1, 0.85] },
+  shark: { size: 1.9, long: 3.3, cruise: 1.15, turn: 0.55, quick: 1.3, climb: 0.22, z: [-9, 1], band: [0.1, 0.95] },
+  hammerhead: { size: 1.7, long: 3, cruise: 0.85, turn: 0.6, quick: 1.2, climb: 0.2, z: [-9, 0.5], band: [0.45, 1] },
 };
-/** Each entry swims together; the first one leads. */
-export const LIFE: { kind: Kind; w: number[]; home?: number; band?: [number, number] }[] = [
-  { kind: 'golden', w: [62, 46, 54] }, { kind: 'turtle', w: [170] }, { kind: 'whale', w: [420] }, { kind: 'sweetlips', w: [74, 64, 72, 60, 66] }, { kind: 'shark', w: [300] },
-  { kind: 'banner', w: [60, 50, 56] }, { kind: 'hammerhead', w: [290] },
-  { kind: 'jelly', w: [74], home: 0.9, band: [0.66, 0.84] }, { kind: 'spotjelly', w: [62], home: 0.05, band: [0.68, 0.86] }, { kind: 'jelly', w: [58], home: 0.74, band: [0.74, 0.9] },
-];
+export const JELLY_SIZE = 2.4;
 export interface Animal {
-  kind: Kind; w: number; lead: Animal | null; x: number; y: number; vx: number; vy: number;
-  dir: number; face: number; tilt: number;       // face: 1 = right, -1 = left, passing through 0 as it turns round
-  beat: number; push: number;                    // push: how hard it is working, 0 gliding .. 1.6 flat out
-  goal: number; think: number; fear: number; seed: number; off: [number, number]; home: number; band: [number, number]; rest: boolean;
+  kind: Kind; school: number; size: number; long: number;
+  x: number; y: number; z: number; yaw: number; pitch: number; roll: number; rate: number; lift: number; speed: number;
+  beat: number; push: number;                   // where it is in its tail beat, and how hard it is working: 0 gliding .. 1.6 flat out
+  to: [number, number, number]; think: number; fear: number; seed: number;
+  vx: number; vy: number; vz: number; lean: [number, number]; rest: boolean;   // jellyfish
 }
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), hunter = (k: Kind) => k === 'shark' || k === 'hammerhead';
-const isJelly = (k: Kind): k is 'jelly' | 'spotjelly' => k === 'jelly' || k === 'spotjelly';
+/** What the camera sees: half the page's width at the page itself, the page's height, and the height being looked at. All in units. */
+export interface Sea { half: number; deep: number; eye: number }
+export const EYE = 12;   // how far in front of the page the camera is
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const isJelly = (k: Kind): k is Jelly => k === 'jelly' || k === 'spotjelly';
+export const isFish = (k: Kind): k is Fish => k === 'golden' || k === 'sweetlips' || k === 'banner';
+const wide = (s: Sea, z: number) => (s.half * (EYE - z)) / EYE, top = (z: number, long: number) => -(0.7 + long * 0.25 + 0.4 * Math.max(0, z));
 
-/** How far a jellyfish's bell is closed at a point in its beat (one beat = 1): a quick squeeze, a slow opening, a short rest. */
+/** How far a jellyfish's bell is closed at a point in its beat (one beat = 1): a quick squeeze, a slow opening, a short rest. shoal.ts has the same in GLSL. */
 export const closed = (beat: number) => { const u = beat - Math.floor(beat); return u < 0.24 ? Math.sin((u / 0.24) * Math.PI / 2) ** 2 : u < 0.8 ? Math.cos(((u - 0.24) / 0.56) * Math.PI / 2) ** 2 : 0; };
 
-export function spawn(W: number, H: number, rnd = Math.random): Animal[] {
-  return LIFE.flatMap(({ kind, w, home = 0.5, band }) => {
-    const b = band ?? WAYS[kind as keyof typeof WAYS].band, dir = rnd() < 0.5 ? -1 : 1, x = isJelly(kind) ? home * W : rnd() * W, y = (b[0] + rnd() * (b[1] - b[0])) * H; let lead: Animal | null = null;
-    return w.map((width, i): Animal => {
-      const off: [number, number] = i ? [-(0.7 + 0.55 * i) * w[0] * (0.8 + rnd() * 0.4), (i % 2 ? 1 : -1) * w[0] * (0.35 + 0.18 * i)] : [0, 0];   // behind the leader and to alternate sides
-      const a: Animal = { kind, w: width, lead, x: x + off[0] * dir, y: y + off[1], vx: 0, vy: 0, dir, face: dir, tilt: 0, beat: rnd() * 6, push: 1, goal: y, think: rnd() * 6, fear: 0, seed: rnd() * 100, off, home, band: b, rest: false };
-      lead ??= a; return a;
-    });
-  });
+/** Somewhere new to go. The big ones like to come past where you are reading. */
+function choose(a: Animal, s: Sea, rnd: () => number) {
+  const w = WAYS[a.kind as keyof typeof WAYS], z = mix(w.z[0], w.z[1], rnd()), hi = -w.band[0] * s.deep, lo = -w.band[1] * s.deep;
+  a.to = [(rnd() * 2 - 1) * (wide(s, z) + a.long * 0.8), Math.min(top(z, a.long), clamp(!isFish(a.kind) && rnd() < 0.7 ? s.eye + (rnd() - 0.5) * 6 : mix(lo, hi, rnd()), lo + 1.2, hi)), z];
+  if (isFish(a.kind)) a.to[1] = clamp(a.y + (rnd() - 0.5) * 5, -s.deep + 1.2, top(z, 1.5));   // a school keeps to its own stretch of water
+  a.think = isFish(a.kind) ? 5 + rnd() * 8 : 14 + rnd() * 14;
 }
 
-function drift(a: Animal, W: number, H: number, dt: number, t: number) {   // a jellyfish: it only goes anywhere because the bell pushes water out
-  const top = a.band[0] * H, low = a.band[1] * H;
-  if (a.y < top) a.rest = true; else if (a.y > low) a.rest = false;        // high enough: stops working, opens and sinks
-  const was = closed(a.beat); a.beat += dt / ((a.kind === 'jelly' ? 2.7 : 2) * (a.rest ? 2.4 : 1)); const now = closed(a.beat);
-  a.push += ((a.rest ? 0.35 : 1) - a.push) * Math.min(1, dt);
-  const kick = Math.max(0, now - was) * 88 * a.push, lean = clamp((a.home * W - a.x) / (0.16 * W + 60), -1, 1) * 0.35 + 0.22 * Math.sin(t * 0.13 + a.seed);
-  a.tilt += (lean - a.tilt) * Math.min(1, dt * 0.5);
-  a.vx += kick * Math.sin(a.tilt); a.vy -= kick * Math.cos(a.tilt);
-  const drag = Math.exp(-dt * 1.15); a.vx *= drag; a.vy = a.vy * drag + 9 * dt;   // sinks slowly between squeezes
-  a.x += a.vx * dt; a.y += a.vy * dt;
+export function spawn(s: Sea, rnd = Math.random): Animal[] {
+  const all: Animal[] = []; let school = 0;
+  const put = (kind: Kind, x: number, y: number, z: number, size: number, long: number, yaw = rnd() * 6.28): Animal => { const a: Animal = { kind, school, size, long, x, y, z, yaw, pitch: 0, roll: 0, rate: 0, lift: 0, speed: 0.4, beat: rnd() * 6, push: 1, to: [x, y, z], think: 0, fear: 0, seed: rnd() * 100, vx: 0, vy: 0, vz: 0, lean: [0, 0], rest: false }; all.push(a); return a; };
+  const n = clamp(Math.round(s.deep / 8), 2, 7);   // a longer page is a deeper sea, with more schools in it
+  for (let i = 0; i < n; i++) {
+    const kind = (['golden', 'sweetlips', 'banner'] as const)[i % 3], w = WAYS[kind], y = Math.min(-1.8, -s.deep * ((i + 0.35 + 0.3 * rnd()) / n)), x = (rnd() * 2 - 1) * s.half, yaw = rnd() < 0.5 ? 0 : Math.PI;
+    for (let j = 0, m = kind === 'sweetlips' ? 13 : kind === 'golden' ? 8 : 7; j < m; j++) { const k = 0.8 + 0.4 * rnd(); put(kind, x + (rnd() - 0.5) * 3, y + (rnd() - 0.5) * 1.2, -2 + (rnd() - 0.5) * 3, w.size * k, w.long * k, yaw); }
+    school++;
+  }
+  for (const kind of ['turtle', 'whale', 'shark', 'hammerhead'] as const) { const w = WAYS[kind], z = mix(w.z[0], w.z[1], 0.4 + 0.4 * rnd()); put(kind, (rnd() * 2 - 1) * wide(s, z), Math.min(top(z, w.long), -s.deep * mix(w.band[0], w.band[1], rnd())), z, w.size, w.long, rnd() < 0.5 ? 0.3 : Math.PI - 0.3); school++; }
+  for (let i = 0; i < clamp(Math.round(s.deep / 6), 3, 7); i++) { const z = [-1.5, -5, 0.8, -8][i % 4], k = 0.7 + 0.5 * rnd(), side = i % 2 ? 1 : -1; const a = put(i % 2 ? 'spotjelly' : 'jelly', side * wide(s, z) * (0.45 + 0.5 * rnd()), Math.max(-s.deep + 3, -s.deep * (0.45 + 0.5 * rnd())), z, JELLY_SIZE * k, 0.9 * k); a.to = [a.x, a.y, z]; school++; }
+  return all;
 }
 
-export function step(all: Animal[], W: number, H: number, dt: number, t: number, rnd = Math.random) {
+/** A jellyfish goes nowhere but by squeezing: the bell throws water out behind, it shoots forward, then slows, opens and sinks. */
+function drift(a: Animal, s: Sea, dt: number, t: number) {
+  if (a.y > Math.min(top(a.z, 1), a.to[1] + 1.6)) a.rest = true; else if (a.y < Math.max(-s.deep + 2.4, a.to[1] - 1.2)) a.rest = false;   // high enough: stops working and sinks
+  const was = closed(a.beat); a.beat += dt / ((a.kind === 'jelly' ? 2.6 : 1.9) * (a.rest ? 1.6 : 1)); const now = closed(a.beat); a.push += ((a.rest ? 0.4 : 1) - a.push) * Math.min(1, dt);
+  const kick = Math.max(0, now - was) * 1.35 * a.push, home = clamp((a.to[0] - a.x) / 2.5, -1, 1), k = Math.min(1, dt * 0.6);
+  a.lean[0] += (home * 0.4 + 0.42 * Math.sin(t * 0.17 + a.seed) - a.lean[0]) * k; a.lean[1] += (clamp((a.to[2] - a.z) / 2.5, -1, 1) * 0.4 + 0.42 * Math.cos(t * 0.13 + a.seed * 2) - a.lean[1]) * k;
+  const l = Math.hypot(a.lean[0], 1, a.lean[1]); a.vx += (kick * a.lean[0]) / l; a.vy += kick / l; a.vz += (kick * a.lean[1]) / l;
+  const drag = Math.exp(-dt * 1.2); a.vx *= drag; a.vy = a.vy * drag - 0.2 * dt; a.vz *= drag; a.x += a.vx * dt; a.y += a.vy * dt; a.z += a.vz * dt;
+}
+
+export function step(all: Animal[], s: Sea, dt: number, t: number, rnd = Math.random) {
+  const mid = new Map<number, number[]>();   // the middle of each school and which way it is going
+  for (const a of all) if (isFish(a.kind)) { const m = mid.get(a.school) ?? [0, 0, 0, 0, 0, 0, 0]; m[0] += a.x; m[1] += a.y; m[2] += a.z; m[3] += Math.cos(a.yaw); m[4] += Math.sin(a.yaw); m[5]++; m[6] = Math.max(m[6], a.fear); mid.set(a.school, m); }
+  const goal = new Map<number, Animal>();
   for (const a of all) {
-    if (isJelly(a.kind)) { drift(a, W, H, dt, t); continue; }
-    const way = WAYS[a.kind], fish = a.w < 100; let vx: number, vy: number;
-    if (a.lead) {   // stays with the leader, each a little late and a little off its place, so a school bends as it turns
-      const l = a.lead, px = l.x + a.off[0] * l.dir + 10 * Math.sin(t * 0.7 + a.seed), py = l.y + a.off[1] + 7 * Math.sin(t * 0.9 + a.seed * 2);
-      a.fear = l.fear; vx = clamp(l.vx * 0.75 + (px - a.x) * 1.1, -way.cruise * 3.2, way.cruise * 3.2); vy = clamp((py - a.y) * 1.2, -45, 45);
-      if (Math.abs(px - a.x) > W && (a.x < -a.w || a.x > W + a.w)) { a.x = px; a.y = py; }   // the leader came back in from the other side
-    } else {
-      a.think -= dt; a.fear = Math.max(0, a.fear - dt * 0.55);
-      const edge = fish ? a.w * 6 : a.w * 1.1 + 40;   // room for the whole school
-      if ((a.dir > 0 && a.x > W + edge) || (a.dir < 0 && a.x < -edge)) {   // gone: comes back later, from either side, at another depth
-        if (rnd() < 0.5) a.x = a.dir > 0 ? -edge : W + edge; else a.dir *= -1;
-        a.x += -a.dir * rnd() * a.w * 1.2; a.face = a.dir; a.vx = a.dir * way.cruise; a.goal = (way.band[0] + rnd() * (way.band[1] - way.band[0])) * H; a.y = a.goal;
-      } else if (a.think < 0) {
-        a.goal = (way.band[0] + rnd() * (way.band[1] - way.band[0])) * H; a.think = (way.turn || 14) * (0.5 + rnd());
-        if (way.turn && a.x > W * 0.12 && a.x < W * 0.88) a.dir *= -1;
+    if (isJelly(a.kind)) { drift(a, s, dt, t); continue; }
+    const w = WAYS[a.kind], fish = isFish(a.kind), lead = goal.get(a.school) ?? a; goal.set(a.school, lead);
+    if (lead === a && ((a.think -= dt) < 0 || Math.hypot(a.to[0] - a.x, a.to[1] - a.y, a.to[2] - a.z) < Math.max(1, w.long * 0.6))) choose(a, s, rnd);
+    let dx = lead.to[0] - a.x, dy = lead.to[1] - a.y, dz = lead.to[2] - a.z, l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+    a.fear = Math.max(0, a.fear - dt * 0.6); let go: number;
+    if (fish) {
+      // A school has no conductor: each fish keeps off its neighbours, points the way they point and stays near the middle.
+      const m = mid.get(a.school)!, n = m[5], cx = m[0] / n - a.x, cy = m[1] / n - a.y, cz = m[2] / n - a.z, far = Math.hypot(cx, cy, cz) || 1, pull = Math.max(0, far - 0.55) * 1.1;
+      dx = dx * 0.75 + (m[3] / n) * 0.7 + (cx / far) * pull; dy = dy * 0.5 + (cy / far) * pull; dz = dz * 0.6 + (m[4] / n) * 0.7 + (cz / far) * pull;
+      for (const o of all) {
+        if (o === a) continue; const ex = a.x - o.x, ey = a.y - o.y, ez = a.z - o.z, d = Math.hypot(ex, ey, ez) || 1e-3;
+        if (o.school === a.school) { const room = a.long * 1.05; if (d < room) { const k = (1.8 * (room - d)) / room / d; dx += ex * k; dy += ey * k * 1.4; dz += ez * k; } if (d < 1.2 && o.fear > 0.75 && a.fear < 0.5) a.fear = 0.9; }   // panic passes from one to the next
+        else if ((o.kind === 'shark' || o.kind === 'hammerhead') && d < 2.9) { a.fear = 1; dx += (ex / d) * 4; dy += (ey / d) * 2.5; dz += (ez / d) * 4; }
+        else if (o.long > 1.2 && d < o.long * 0.6) { dx += ex / d; dy += ey / d; dz += ez / d; }
       }
-      let go = 1;
-      if (fish) {
-        go = 0.35 + 1.15 * Math.max(0, Math.sin(t * 1.25 + a.seed)) ** 1.5;   // darts, then glides
-        for (const h of all) if (hunter(h.kind) && Math.abs(h.y - a.y) < 190 && Math.abs(h.x - a.x) < 330) { if (a.fear < 0.3) a.dir = Math.sign(a.x - h.x) || 1; a.fear = 1; a.goal = a.y + Math.sign(a.y - h.y || 1) * 90; a.think = 3; }
-        go += 2 * a.fear;
-      } else if (a.kind === 'turtle') go = 0.45 + 1.2 * Math.max(0, Math.cos(a.beat));               // surges on each down stroke
-      else if (a.kind === 'whale') go = 0.75 + 0.45 * Math.max(0, Math.sin(t * 0.35 + a.seed));       // a few strokes, then a long glide
-      else { go = 0.85 + 0.25 * Math.sin(t * 0.4 + a.seed); if (a.kind === 'shark') for (const f of all) if (f.w < 100 && !f.lead && f.fear > 0.5 && Math.abs(f.y - a.y) < 220) go = 1.7; }   // a rush at the school
-      vx = a.dir * way.cruise * go; vy = clamp((a.goal - a.y) / 120, -1, 1) * Math.abs(a.vx) * (fish ? 0.4 : 0.24);   // it can only climb by swimming
+      const kick = Math.max(0, Math.sin(t * (a.kind === 'banner' ? 1.5 : 2.4) + a.seed)); a.push += (0.25 + 0.85 * kick + 0.5 * a.fear - a.push) * Math.min(1, dt * 6);   // a few beats, then a glide
+      go = 0.45 + 0.8 * a.push + 1.3 * a.fear + clamp(far - 1.4, 0, 0.6);
+    } else {
+      for (const o of all) if (o !== a && !isFish(o.kind)) { const ex = a.x - o.x, ey = a.y - o.y, ez = a.z - o.z, d = Math.hypot(ex, ey, ez) || 1e-3, room = (a.long + o.long) * 0.62; if (d < room) { const k = (2 * (room - d)) / room / d; dx += ex * k; dy += ey * k; dz += ez * k; } }   // big bodies give way
+      if (a.kind === 'turtle') { const down = Math.cos(a.beat); a.push = 0.6 + 0.4 * Math.max(0, down); go = 0.55 + 1.1 * Math.max(0, down); }                                    // surges on each down stroke
+      else if (a.kind === 'whale') { a.push = 0.25 + 0.75 * clamp(0.5 + 1.6 * Math.sin(t * 0.3 + a.seed), 0, 1); go = 0.7 + 0.45 * a.push; }                                      // some strokes, then a long glide
+      else { let hunt = 0; if (a.kind === 'shark') for (const o of all) if (isFish(o.kind) && o.fear > 0.8 && Math.hypot(o.x - a.x, o.y - a.y, o.z - a.z) < 3.4) hunt = 1; a.fear = Math.max(a.fear, hunt); a.push = 0.75 + 0.2 * Math.sin(t * 0.4 + a.seed) + 0.6 * a.fear; go = 0.8 + 0.2 * a.push + 0.7 * a.fear; }
     }
-    const ease = Math.min(1, dt * way.quick * (1 + 2 * a.fear)); a.vx += (vx - a.vx) * ease; a.vy += (vy - a.vy) * Math.min(1, dt * 3);
-    a.x += a.vx * dt; a.y = Math.max(28 + a.w * 0.3, a.y + a.vy * dt);   // never above the waterline
-    const speed = Math.hypot(a.vx, a.vy) / way.cruise; if (Math.abs(a.vx) > 5) a.face += (Math.sign(a.vx) - a.face) * Math.min(1, dt * way.quick * 1.7);
-    a.push = clamp(0.25 + 0.75 * speed, 0.3, 1.6);
-    a.beat += dt * way.beat * (a.kind === 'turtle' ? (Math.cos(a.beat) > 0 ? 1.25 : 0.7) : 0.3 + 0.7 * Math.min(2.2, speed));   // the tail works as hard as the animal moves
-    a.tilt += (clamp(Math.atan2(a.vy, Math.abs(a.vx) + 12), -0.45, 0.45) - a.tilt) * Math.min(1, dt * 3);
+    const roof = top(a.z, a.long); if (a.y > roof - 0.6) dy = Math.min(dy, (roof - a.y) * 0.8 - 0.1); if (a.y < -s.deep + 1) dy = Math.max(dy, 0.3);   // the surface and the sea floor
+    if (a.z > w.z[1]) dz -= 2 * (a.z - w.z[1]); if (a.z < w.z[0]) dz += 2 * (w.z[0] - a.z);
+    a.speed += (w.cruise * go - a.speed) * Math.min(1, dt * (fish ? 3.5 : a.kind === 'turtle' ? 2 : 0.8));
+    const flat = Math.hypot(dx, dz) || 1e-3, nerve = 1 + 2.2 * a.fear * (fish ? 1 : 0.2); let off = Math.atan2(dz, dx) - a.yaw; off -= Math.round(off / (Math.PI * 2)) * Math.PI * 2;
+    a.rate += (clamp(off * 1.6, -w.turn * nerve, w.turn * nerve) - a.rate) * Math.min(1, dt * w.quick * nerve); a.yaw += a.rate * dt;
+    a.lift += (clamp((clamp(Math.atan2(dy, flat), -w.climb, w.climb) - a.pitch) * 1.5, -w.turn, w.turn) - a.lift) * Math.min(1, dt * w.quick * 1.5); a.pitch += a.lift * dt;
+    a.roll += (clamp(a.rate * (a.kind === 'whale' ? 2.6 : a.kind === 'turtle' ? 1.3 : fish ? 0.12 : 0.55), -0.6, 0.6) - a.roll) * Math.min(1, dt * 1.5);   // leans into the turn
+    const c = Math.cos(a.pitch); a.x += Math.cos(a.yaw) * c * a.speed * dt; a.y += Math.sin(a.pitch) * a.speed * dt; a.z += Math.sin(a.yaw) * c * a.speed * dt;
+    a.beat += a.kind === 'turtle' ? dt * (Math.cos(a.beat) > 0 ? 2.6 : 1.5) : dt * ((6.28 * a.speed) / (0.65 * a.long)) * (0.45 + 0.55 * Math.min(1, a.push));
   }
 }

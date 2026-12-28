@@ -1523,7 +1523,7 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - Measured side by side (Intel UHD, 1920x1080, production): before the new animals 50-56 fps in the dive, now 56-65. Load on a throttled phone profile about 3.6 s, same as before.
 - **Sand is never one colour (owner):** `sandAt` in world.ts grades it by depth (`SAND`), distance from land (rubble at a cliff's foot, blue silt far out) and drifts, baked into the vertex colours. On the pages it is one long
   `.sea-floor` twice the page's width; `<Sea out="near" | "deep">` picks the stretch, and `.sea-foot` (the footer) uses the same colours: change both together.
-- **Page animals (owner: mimic a real ecosystem, never the same speed or one direction):** `shared/ui/life.ts` = behaviour (speeds, depth, turning round, schools that flee sharks, jellyfish that move only by squeezing the bell); check:
-  `node src/shared/ui/life.check.mjs`. `Swim.tsx` = drawing: one flat picture each, cut out with a STRAIGHT body and bent in strips. Fish and sharks beat toward and away from the viewer, never up and down; only the whale goes up and down.
-  Turtle and coral sheets carry a table of pieces in Swim.tsx: re-cut a sheet and its table must change too. In the cube, corals sway through `sway` in coral.ts.
+- **Page animals are the dive's real 3D models** (`shared/ui/shoal.ts`, one see-through canvas that stays in the window, fetched after the page is ready). Flat pictures were tried three times and the owner rejected each: no depth. Do not go back.
+  `shared/ui/life.ts` = behaviour in 3D: own speeds, tail beats matched to speed, schools that flee sharks, jellyfish moved only by the bell. Check: `node src/shared/ui/life.check.mjs`. Haze is the canvas's own see-through edge, so it always matches the page.
+  The shader caps brightness so cream text over an animal stays readable: keep that line. Corals are still flat sheets with a table of pieces in Swim.tsx. In the cube, corals sway through `sway` in coral.ts.
 - **Sound:** two switches, music and effects (`uvi-music`, `uvi-sound`), music fades between pages, `MUSIC` 0.96.

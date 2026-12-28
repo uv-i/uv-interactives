@@ -1,18 +1,23 @@
-// node src/shared/ui/life.check.mjs - ten minutes behind a page: every kind goes both ways, at its own speed, and stays in its water.
+// node src/shared/ui/life.check.mjs - five minutes behind a page: every kind swims both ways and to and fro in depth, at its own speed, nose first, under water.
 import assert from 'node:assert';
-import { closed, spawn, step } from './life.ts';
+import { closed, isFish, isJelly, spawn, step, WAYS } from './life.ts';
 let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-for (const [W, H] of [[1440, 1460], [1440, 3600], [390, 6000]]) {
-  const all = spawn(W, H, rnd), log = all.map(() => ({ right: 0, left: 0, sum: 0, n: 0, top: 0, seen: 0 })); let scares = 0;
-  for (let t = 0; t < 600; t += 1 / 60) {
-    const old = all.map((a) => a.x), was = all.map((a) => a.fear); step(all, W, H, 1 / 60, t, rnd);
+for (const [name, sea] of [['contact', { half: 7.2, deep: 14.6, eye: -4.5 }], ['games', { half: 7.2, deep: 40, eye: -20 }], ['phone', { half: 2.8, deep: 85, eye: -30 }]]) {
+  const all = spawn(sea, rnd), log = {}; let scares = 0, t = 0; for (; t < 30; t += 1 / 30) step(all, sea, 1 / 30, t, rnd);
+  for (; t < 330; t += 1 / 30) {
+    const was = all.map((a) => [a.x, a.y, a.z, a.fear]); step(all, sea, 1 / 30, t, rnd);
     all.forEach((a, i) => {
-      const l = log[i], v = Math.hypot(a.vx, a.vy), on = a.x > -a.w / 2 && a.x < W + a.w / 2; assert(Number.isFinite(a.x + a.y + a.beat + a.tilt), a.kind + ' lost');
-      if (!on) return; l.seen++; l.sum += v; l.n++; l.top = Math.max(l.top, v); a.vx > 0 ? l.right++ : l.left++;
-      assert(Math.abs(a.x - old[i]) < 8 || old[i] < 0 || old[i] > W, a.kind + ' jumped'); assert(a.y > 25 && a.y < H - 60, a.kind + ' left the water ' + a.y); if (!a.lead && was[i] < 0.5 && a.fear === 1) scares++;
+      const [x, y, z, f] = was[i], go = Math.hypot(a.x - x, a.y - y, a.z - z) * 30, l = (log[a.kind] ??= { n: 0, right: 0, near: 0, sum: 0, top: 0, seen: 0, zs: [9, -99] });
+      assert(Number.isFinite(a.x + a.y + a.z + a.beat + a.roll), a.kind + ' lost'); assert(go < 4, `${a.kind} jumped ${go}`); assert(a.y < -0.3 && a.y > -sea.deep - 0.3, `${a.kind} left the water at ${a.y}`);
+      if (isFish(a.kind) && f < 0.5 && a.fear > 0.85) scares++;
+      l.n++; l.sum += go; l.top = Math.max(l.top, go); l.right += a.x > x; l.near += a.z > z; l.zs = [Math.min(l.zs[0], a.z), Math.max(l.zs[1], a.z)]; l.seen += Math.abs(a.x) < (sea.half * (12 - a.z)) / 12 + a.long / 2;
     });
   }
-  console.log(`${W}x${H}  scares ${scares}`); const seen = new Set();
-  all.forEach((a, i) => { const l = log[i]; if (a.lead || seen.has(a.kind)) return; seen.add(a.kind); const r = l.right / l.n; console.log(' ', a.kind.padEnd(11), 'speed', (l.sum / l.n).toFixed(0).padStart(3), 'top', l.top.toFixed(0).padStart(3), ' to the right', (100 * r).toFixed(0) + '%', ' on screen', (100 * l.seen / 36000).toFixed(0) + '%'); assert(r > 0.15 && r < 0.85, a.kind + ' goes one way'); });
+  console.log(name, all.length, 'animals, scares', scares);
+  for (const [k, l] of Object.entries(log)) {
+    const pc = (v) => (100 * v / l.n).toFixed(0).padStart(3) + '%'; console.log(' ', k.padEnd(11), 'speed', (l.sum / l.n).toFixed(2), 'top', l.top.toFixed(2), ' right', pc(l.right), ' toward you', pc(l.near), ' depth', l.zs.map((v) => v.toFixed(1)).join(' to '), ' in view', pc(l.seen));
+    assert(l.right / l.n > 0.15 && l.right / l.n < 0.85, k + ' goes one way'); assert(l.seen / l.n > 0.45, k + ' is hardly ever there'); if (!isJelly(k)) assert(l.zs[1] - l.zs[0] > 3, k + ' stays at one depth');
+  }
 }
+const order = ['banner', 'turtle', 'golden', 'hammerhead', 'shark'].map((k) => WAYS[k].cruise); assert(order.every((v, i) => !i || v > order[i - 1]));
 assert(closed(0) === 0 && closed(0.24) > 0.99 && closed(0.9) === 0); console.log('ok');

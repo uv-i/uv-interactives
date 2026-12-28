@@ -72,6 +72,19 @@ const FOG = /* glsl */ `
   }
 `;
 
+/** The living spine. Also used by the animals behind the pages (shared/ui/shoal.ts). */
+export const FLEX = /* glsl */ `
+    // A swimmer facing +x, about 1.6 long, with a living spine. bend: arch up, turn to +z, tail beat up-down, tail beat side-side.
+    vec2 arc(float k, float x) { return abs(k) < 1e-3 ? vec2(x, 0.0) : vec2(sin(k * x), 1.0 - cos(k * x)) / k; }
+    void flex(inout vec3 p, inout vec3 n, vec4 bend, float beat) {
+      float t = smoothstep(0.45, -1.0, p.x), amp = t * t, ph = beat + p.x * 1.7;   // the wave runs head to tail and grows
+      p.y -= step(0.001, bend.z) * 0.3 * smoothstep(-0.6, -0.35, p.x) * max(0.0, abs(p.z) - 0.22) * sin(beat * 0.5);   // flippers only: the flukes keep one clean beat
+      float a = bend.x * p.x + bend.z * amp * 1.7 * cos(ph), ca = cos(a), sa = sin(a); vec2 c = arc(bend.x, p.x);
+      p = vec3(c.x - p.y * sa, c.y + p.y * ca + bend.z * amp * sin(ph), p.z); n = vec3(n.x * ca - n.y * sa, n.x * sa + n.y * ca, n.z);
+      float b = bend.y * p.x + bend.w * amp * 1.7 * cos(ph), cb = cos(b), sb = sin(b); c = arc(bend.y, p.x);
+      p = vec3(c.x - p.z * sb, p.y, c.y + p.z * cb + bend.w * amp * sin(ph)); n = vec3(n.x * cb - n.z * sb, n.y, n.x * sb + n.z * cb);
+    }
+`;
 const WORLD_VERT = /* glsl */ `
   attribute vec3 aAux, aCenter;
   #ifdef USE_INSTANCING_COLOR
@@ -86,16 +99,7 @@ const WORLD_VERT = /* glsl */ `
     attribute vec2 aSwim;   // one of many: how hard it is turning, and where it is in its beat
   #endif
   #if defined(BEND) || defined(SHOAL)
-    // A swimmer facing +x, about 1.6 long, with a living spine. bend: arch up, turn to +z, tail beat up-down, tail beat side-side.
-    vec2 arc(float k, float x) { return abs(k) < 1e-3 ? vec2(x, 0.0) : vec2(sin(k * x), 1.0 - cos(k * x)) / k; }
-    void flex(inout vec3 p, inout vec3 n, vec4 bend, float beat) {
-      float t = smoothstep(0.45, -1.0, p.x), amp = t * t, ph = beat + p.x * 1.7;   // the wave runs head to tail and grows
-      p.y -= step(0.001, bend.z) * 0.3 * smoothstep(-0.6, -0.35, p.x) * max(0.0, abs(p.z) - 0.22) * sin(beat * 0.5);   // flippers only: the flukes keep one clean beat
-      float a = bend.x * p.x + bend.z * amp * 1.7 * cos(ph), ca = cos(a), sa = sin(a); vec2 c = arc(bend.x, p.x);
-      p = vec3(c.x - p.y * sa, c.y + p.y * ca + bend.z * amp * sin(ph), p.z); n = vec3(n.x * ca - n.y * sa, n.x * sa + n.y * ca, n.z);
-      float b = bend.y * p.x + bend.w * amp * 1.7 * cos(ph), cb = cos(b), sb = sin(b); c = arc(bend.y, p.x);
-      p = vec3(c.x - p.z * sb, p.y, c.y + p.z * cb + bend.w * amp * sin(ph)); n = vec3(n.x * cb - n.z * sb, n.y, n.x * sb + n.z * cb);
-    }
+    ${FLEX}
   #endif
   // How awake a part of the city is, from its glow number (city.ts). 1 for everything else.
   float awake(float g) { return g > 2.95 ? smoothstep(0.0, 0.06, uShip - (g - 3.0)) : g > 2.25 ? smoothstep(0.0, 0.3, uShip) : g > 1.5 ? uCity : 1.0; }

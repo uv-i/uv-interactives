@@ -73,9 +73,11 @@ h1, h2, h3, h4 { font-family: var(--font-ui), system-ui, sans-serif; font-weight
 .sea-ray { position: absolute; top: 0; left: 12%; width: 130px; height: 620px; transform-origin: top; rotate: 16deg; background: linear-gradient(#9fe9ef3d, transparent); clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%); animation: sea-glow 7s ease-in-out infinite; }
 .sea-ray:nth-of-type(4) { left: 46%; width: 190px; height: 760px; animation-delay: -3s; }
 .sea-ray:nth-of-type(5) { left: 80%; height: 540px; animation-delay: -5s; }
-.sea-one { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; } .sea-one[data-swim$='jelly'] { opacity: 0.85; }
+/* the 3D animals: stays in the window while the page scrolls past */
+.sea-shoal { position: sticky; top: 0; z-index: -1; display: block; width: 100%; animation: sea-arrive 1.6s ease-out; }
+@keyframes sea-arrive { from { opacity: 0; } }
 /* gradients, not filter: blur(), which is slow on phones */
-.sea-mist { position: absolute; left: -35%; top: 24%; width: 170%; height: max(420px, 24%); opacity: 0.9; background: radial-gradient(closest-side, #7fa4f038, #7fa4f01c 55%, transparent) 0 0 / 58% 100% no-repeat, radial-gradient(closest-side, #8f9cf030, transparent) 90% 40% / 64% 80% no-repeat; animation: sea-drift 46s ease-in-out infinite alternate; }
+.sea-mist { position: absolute; left: -35%; top: 24%; width: 170%; height: max(420px, 24%); opacity: 0.55; background: radial-gradient(closest-side, #7fa4f038, #7fa4f01c 55%, transparent) 0 0 / 58% 100% no-repeat, radial-gradient(closest-side, #8f9cf030, transparent) 90% 40% / 64% 80% no-repeat; animation: sea-drift 46s ease-in-out infinite alternate; }
 .sea-mist:nth-of-type(7) { top: 50%; animation-duration: 61s; animation-direction: alternate-reverse; }
 .sea-mist:nth-of-type(8) { top: auto; bottom: 0; height: max(380px, 20%); animation-duration: 53s; }
 .sea-bubble { position: absolute; width: var(--s); aspect-ratio: 1; border: 2px solid #cfeefc99; border-radius: 50%; animation: sea-rise var(--t) var(--d) ease-in infinite; }
@@ -92,7 +94,7 @@ h1, h2, h3, h4 { font-family: var(--font-ui), system-ui, sans-serif; font-weight
 @keyframes sea-drift { from { transform: translateX(-9%); } to { transform: translateX(9%); } }
 @keyframes sea-glow { 50% { opacity: 0.35; } }
 @keyframes sea-rise { from { transform: translateY(0) scale(0.5); opacity: 0; } 15% { opacity: 1; } to { transform: translate(18px, -420px); opacity: 0; } }
-@media (max-width: 700px) { .sea { padding-top: 4rem; } .sea-life { --small: 0.7; } }
+@media (max-width: 700px) { .sea { padding-top: 4rem; } }
 
 :where(a, button, input, textarea, summary):focus-visible { outline: 3px solid rgb(var(--c-pearl)); outline-offset: 3px; border-radius: 6px; }
 
