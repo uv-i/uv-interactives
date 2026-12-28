@@ -82,7 +82,7 @@ export function EventFanout({ source, hub, listeners, note }: {
   const totalW = Math.max(560, listenerX + maxListenerW + 12);
 
   return (
-    <figure className="learn-diagram">
+    <figure className="learn-diagram" tabIndex={0}>
       <svg style={{ minWidth: totalW * MIN_SCALE }} viewBox={`0 0 ${totalW} ${h + (note ? 26 : 0)}`} role="img" aria-label={`${source} broadcasts through ${hub} to ${ls.length} listeners`}>
         <rect x={sourceX} y={midY - 16} width={sourceW} height={32} rx={6} fill="rgba(245,166,35,0.12)" stroke={GOLD} strokeWidth={1} />
         <text x={sourceX + sourceW / 2} y={midY + 4} textAnchor="middle" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: sourceFS, fill: GOLD }}>{source}</text>
@@ -211,7 +211,7 @@ export function StateDiagram({ states, transitions, note }: {
   const h = bottom + below + (note ? 24 : 0);
 
   return (
-    <figure className="learn-diagram">
+    <figure className="learn-diagram" tabIndex={0}>
       <svg style={{ minWidth: w * MIN_SCALE }} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`State machine: ${ss.map((s) => s.label).join(', ')}`}>
         {ss.map((s, i) => (
           <g key={`${s.label}-${i}`}>
@@ -270,7 +270,7 @@ export function CycleDiagram({ steps, note }: { steps: string; note?: string }) 
   const label = note ?? 'repeats every frame, forever';
 
   return (
-    <figure className="learn-diagram">
+    <figure className="learn-diagram" tabIndex={0}>
       <svg style={{ minWidth: w * MIN_SCALE }} viewBox={`0 0 ${w} ${noteY + 10}`} role="img" aria-label={`Loop: ${ss.map((s) => s.label).join(' then ')}, repeating`}>
         {ss.map((s, i) => {
           const p = at(i);
@@ -331,7 +331,7 @@ export function TreeDiagram({ root, leaves, note }: { root: string; leaves: stri
   const leafH = ls.some((l) => l.sub) ? 42 : 32;
   const h = 88 + leafH + (note ? 32 : 10);
   return (
-    <figure className="learn-diagram">
+    <figure className="learn-diagram" tabIndex={0}>
       <svg style={{ minWidth: w * MIN_SCALE }} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${r.label} is the base of ${ls.map((l) => l.label).join(', ')}`}>
         <rect x={w / 2 - rootW / 2} y={8} width={rootW} height={36} rx={7} fill="rgba(245,166,35,0.12)" stroke={GOLD} strokeWidth={1} />
         <text x={w / 2} y={r.sub ? 24 : 30} textAnchor="middle" style={{ fontFamily: 'var(--font-mono, monospace)', fontSize: 12, fill: GOLD }}>{r.label}</text>
@@ -404,6 +404,8 @@ export function Figure({ src, alt, caption, mark }: {
 }
 
 export const learnMdxComponents = {
+  // Wide code scrolls sideways, so the keyboard must reach it. Highlighted code is already reachable; plain blocks are not.
+  pre: (p: React.HTMLAttributes<HTMLPreElement> & { 'data-language'?: string }) => <pre {...p} tabIndex={p['data-language'] ? undefined : 0} />,
   // The checklists are drawings, not controls: a screen reader reads the text and skips the box.
   input: (p: React.InputHTMLAttributes<HTMLInputElement>) => <input {...p} aria-hidden="true" />,
   Callout,

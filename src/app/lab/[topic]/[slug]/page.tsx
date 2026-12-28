@@ -67,8 +67,7 @@ const mdxOptions = {
 function slugify(text: string): string {
   return text
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .trim()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')   // no trim: an emoji at the start leaves its space, and so a leading hyphen
     .replace(/ /g, '-');
 }
 
