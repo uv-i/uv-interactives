@@ -6,7 +6,6 @@ import { useRouter, usePathname } from 'next/navigation';
 import { QualityProvider } from '@/shared/providers/QualityProvider';
 import { SmoothScroll } from '@/animation/SmoothScroll';
 import { CustomCursor } from '@/shared/cursor/CustomCursor';
-import { Leo } from '@/features/leo/Leo';
 import { ParticleField } from '@/shared/ui/ParticleField';
 import { useRouterStore } from '@/animation/routerStore';
 import { useReveal } from '@/scene/reveal/revealStore';
@@ -65,7 +64,6 @@ export function Providers({ children }: { children: ReactNode }) {
         {children}
       </SmoothScroll>
       <LandmarkOverlay />
-      <Leo />
       <ParticleField />
     </QualityProvider>
   );

@@ -3,7 +3,7 @@
 import { useRef, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3, ShaderMaterial, Color } from 'three';
-import type { Mesh, MeshStandardMaterial } from 'three';
+import type { Mesh } from 'three';
 import { useLandmarkStore } from '@/scene/landmarkStore';
 
 const sonarVert = /* glsl */`
@@ -73,26 +73,6 @@ const NAV_PINS = [
   },
 ];
 
-const LEO_PIN = {
-  id: 'leo',
-  label: 'Leo',
-  icon: '🦁',
-  sub: 'Your Guide',
-  desc: 'Ask me anything about UV Interactives.',
-  tags: ['AI', 'Chat'],
-  color: '#f5a623',
-  route: 'leo',
-};
-
-// Label projection point (mid-air above orb)
-const LEO_POS: [number, number, number] = [-21, 6, 2.5];
-const LEO_WORLD = new Vector3(...LEO_POS);
-
-// Orb sits at ground level — adjust Y to match terrain surface
-const LEO_GROUND_Y = 2;
-const LEO_ORB_BASE: [number, number, number] = [LEO_POS[0], LEO_GROUND_Y, LEO_POS[2]];
-const LEO_GROUND_POS = new Vector3(LEO_POS[0], LEO_GROUND_Y, LEO_POS[2]);
-
 const _v = new Vector3();
 
 type PinData = typeof NAV_PINS[0] | { id: string; color: string; groundPos: Vector3 };
@@ -144,20 +124,9 @@ function SonarDisc({ id, color, groundPos }: { id: string; color: string; ground
 
 export function Landmarks() {
   const { camera, size } = useThree();
-  const meshRef = useRef<Mesh>(null);
-
-  useFrame(({ clock }) => {
-    // Leo orb bobs gently above ground level
-    if (meshRef.current) {
-      const t = clock.getElapsedTime();
-      meshRef.current.position.y = LEO_ORB_BASE[1] + Math.sin(t * 0.9) * 0.18;
-      (meshRef.current.material as MeshStandardMaterial).emissiveIntensity =
-        0.7 + Math.sin(t * 2.2) * 0.35;
-    }
-
+  useFrame(() => {
     const allPins = [
       ...NAV_PINS.map((p) => ({ meta: p, pos: p.pos })),
-      { meta: LEO_PIN, pos: LEO_WORLD },
     ];
 
     const pins = allPins.map(({ meta, pos }) => {
@@ -179,21 +148,6 @@ export function Landmarks() {
       {NAV_PINS.map((pin) => (
         <SonarDisc key={pin.id} id={pin.id} color={pin.color} groundPos={pin.groundPos} />
       ))}
-
-      {/* Leo sonar disc */}
-      <SonarDisc id="leo" color={LEO_PIN.color} groundPos={LEO_GROUND_POS} />
-
-      {/* Leo orb — floats just above ground */}
-      <mesh ref={meshRef} position={LEO_ORB_BASE}>
-        <sphereGeometry args={[0.32, 20, 20]} />
-        <meshStandardMaterial
-          color="#f5a623"
-          emissive="#f5a623"
-          emissiveIntensity={0.7}
-          roughness={0.25}
-          metalness={0.05}
-        />
-      </mesh>
     </>
   );
 }

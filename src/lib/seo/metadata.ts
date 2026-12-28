@@ -39,7 +39,7 @@ export const baseMetadata: Metadata = {
     title: `${studio} — Game Studio & Free Learning`,
     description: tagline,
   },
-  robots: { index: true, follow: true },
+  robots: { index: false, follow: false },
 };
 
 /** Convenience for per-page metadata. */

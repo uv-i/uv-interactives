@@ -4,7 +4,6 @@ import { Container } from '@/shared/ui/Container';
 import { JsonLd } from '@/shared/seo/JsonLd';
 import { Reveal } from '@/animation/Reveal';
 import { courseLd } from '@/lib/seo/jsonld';
-import { IdeaForge } from '@/features/devlab/IdeaForge';
 import { DevLabTabs } from '@/features/devlab/DevLabTabs';
 
 /** Tutorial series data attached to a package card (progress-aware CTA). */
@@ -64,7 +63,6 @@ export function DevLabView({ teaching, config, tutorials = {} }: {
         <DevLabTabs grouped={grouped} categories={categories} tutorials={tutorials} />
 
         {/* Idea Forge — playground, after the learning content */}
-        <IdeaForge />
       </Container>
     </section>
   );

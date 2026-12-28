@@ -4,17 +4,16 @@ import { studioConfig } from '@/content/data/config';
 
 /** Slim fixed status-bar footer — mirrors the frosted NavBar. */
 export function Footer() {
-  const year = new Date().getFullYear();
-  const { studio, motto, contactEmail, socials } = studioConfig;
+  const year = 2026;   // archive: the year it was the live site
+  const { studio, siteUrl, contactEmail, socials } = studioConfig;
 
   return (
     <footer className="frost-panel !fixed inset-x-0 bottom-0 z-[60] h-12 border-t border-white/5 text-xs text-pearl/60">
       <Container className="flex h-full items-center justify-between gap-3">
         <p className="min-w-0 truncate">
           <span className="font-semibold text-pearl/90">{studio}</span>
-          <span className="mx-2 hidden md:inline">·</span>
-          <span className="hidden italic md:inline">{motto}</span>
-          <span className="mx-2">·</span>© {year}
+          <span className="mx-2">·</span>v0.1, {year}
+          <a className="ml-3 font-semibold text-gold hover:underline" href={siteUrl}>See the current site</a>
         </p>
         <nav aria-label="Footer" className="shrink-0">
           <ul className="flex items-center gap-3 sm:gap-4">

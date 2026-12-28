@@ -1,9 +1,6 @@
 import type { MetadataRoute } from 'next';
-import { studioConfig } from '@/content/data/config';
 
+/** Crawling stays allowed on purpose: a crawler has to open a page to see its noindex header. */
 export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: { userAgent: '*', allow: '/' },   // /i/ invitations stay crawlable: link-preview bots obey robots.txt; X-Robots-Tag noindex keeps them out of search
-    sitemap: `${studioConfig.siteUrl}/sitemap.xml`,
-  };
+  return { rules: { userAgent: '*', allow: '/' } };
 }

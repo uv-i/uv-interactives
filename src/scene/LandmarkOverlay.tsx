@@ -151,7 +151,6 @@ export function LandmarkOverlay() {
   if (vw < 768) return null;
 
   const handleNavigate = (id: string, route: string) => {
-    if (id === 'leo') { window.dispatchEvent(new CustomEvent('leo:open')); return; }
     setRouteTarget(route);
     startZoomIn();
     if (timerRef.current) clearTimeout(timerRef.current);
