@@ -434,7 +434,7 @@ export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'
       const wy = whale.g.position.y; if (z < 0.5 && (wy > 0) !== (whaleY > 0)) { const down = wy <= 0; splash(whale.g.position.x, whale.g.position.z, down ? 64 : 26, down ? 2.9 : 1.8); if (down) sound.splash(1); } whaleY = wy;
       if (m.spout && z < 0.5) { if (spoutT <= 0) sound.splash(0.3); spoutT = 0.2; sideV.set(0.42, 0.2, 0).applyQuaternion(whale.g.quaternion).add(wp); for (let k = 0; k < 2; k++) { const i = NB + NP + NS + (nd = (nd + 1) % ND); pp.set([sideV.x, Math.max(0.05, sideV.y), sideV.z], i * 3); vel.set([(Math.random() - 0.5) * 0.45, 1.5 + Math.random() * 0.8, (Math.random() - 0.5) * 0.45], i * 3); life[i] = 0.8; } } else spoutT -= dt;
       sharkAt(t, shark.g.position); sharkAt(t + 0.05, fwd).sub(shark.g.position); const dash = curve(sharkAt, t, shark.g.position); aim(shark.g, fwd, v3.set(0, 1, 0).addScaledVector(curl, 0.12));
-      shark.g.scale.setScalar(0.8); flex(shark, 1, 1.3, dt); shark.beat.value += dt * (2.2 + dash * 3.5); shark.bend.w = 0.1;
+      shark.g.scale.setScalar(0.8); flex(shark, 1.5, 1.3, dt); shark.beat.value += dt * (2.8 + dash * 4); shark.bend.w = 0.17;
     }
     if (z < 1) {
       gulls.forEach((b, i) => {
