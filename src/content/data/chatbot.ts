@@ -24,7 +24,7 @@ export const chatbot: ChatbotPersona = {
       routeLabel: 'Dev Lab',
     },
     {
-      text: "The studio's first original game is still grey boxes. You can already play the dive on the home page.",
+      text: "The studio's next original game is still grey boxes. You can already play the dive on the home page.",
       route: '/games',
       routeLabel: 'See Games',
     },
