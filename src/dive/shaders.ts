@@ -1,0 +1,287 @@
+/**
+ * One lit shader for the whole world plus a few translucent ones.
+ * why one: every prop shares the same water, the same art flood and the same
+ * headlamp, so one material means a handful of draw calls and no extra passes.
+ *
+ * The layers are plain uniforms (0..1). Turning a layer on is animating a number.
+ * RULE: anything drawn to the screen ends with <colorspace_fragment>.
+ * RULE: no backticks in GLSL comments.
+ */
+import { AdditiveBlending, Color, DoubleSide, ShaderMaterial, Vector2, Vector3 } from 'three';
+
+const c = (h: string) => new Color('#' + h);
+export const U = {
+  uT: { value: 0 },
+  uArtPos: { value: new Vector3() }, uArtR: { value: 20 },   // the art flood: a sphere growing from the pickup
+  uPhys: { value: 1 }, uLight: { value: 1 }, uJuice: { value: 1 }, uDawn: { value: 0 }, uDeep: { value: 0 },
+  uLamp: { value: new Vector3() }, uLampDir: { value: new Vector3(1, 0, 0) }, uLampPow: { value: 1 },
+  uShal: { value: c('56d6d9') }, uMid: { value: c('3a6fd0') }, uDeepC: { value: c('2a1466') },
+  uSun: { value: new Vector3(-0.5, 1.15, 0.72).normalize() },
+  uSunPos: { value: new Vector3() },   // the sun you can see: only at the ending, going down behind the mountain
+  uSunUv: { value: new Vector2(0.3, 0.8) },                                            // where it is on screen, for the glow behind
+};
+
+/** The same wave on the CPU, so boats sit on it. */
+export function waveAt(x: number, z: number) {
+  const t = U.uT.value, r = Math.hypot(x + 3, z + 3), s = x - z, c = 0.5 + 0.5 * Math.sin(r * 3.3 + t * 1.2 + 0.8 * Math.sin(s * 0.8));
+  return (0.14 * c * c * c * (0.6 + 0.4 * Math.sin(s * 1.1 - r * 0.7 + 1)) + 0.012 * Math.sin(x * 2.6 + z * 1.7 + t)) * U.uPhys.value - 0.05;
+}
+
+const COMMON = /* glsl */ `
+  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow;
+  uniform vec3 uArtPos, uLamp, uLampDir, uShal, uMid, uDeepC, uSun;
+  float flood(vec3 p) { return smoothstep(0.0, 0.7, uArtR - distance(p, uArtPos)); }
+  float wave(vec2 p) {
+    // One family of swells rolling in to the island's corner. MUST match waveAt below.
+    float r = length(p + 3.0), s = p.x - p.y;
+    float c = 0.5 + 0.5 * sin(r * 3.3 + uT * 1.2 + 0.8 * sin(s * 0.8));
+    return (0.14 * c * c * c * (0.6 + 0.4 * sin(s * 1.1 - r * 0.7 + 1.0)) + 0.012 * sin(p.x * 2.6 + p.y * 1.7 + uT)) * uPhys - 0.05;
+  }
+  vec3 waterAt(float y) {
+    float d = clamp(-y / 5.4, 0.0, 1.0);
+    vec3 w = mix(uShal, uMid, smoothstep(0.0, 0.4, d));
+    w = mix(w, uDeepC, smoothstep(0.35, 1.0, d));
+    return mix(w, w * vec3(1.12, 1.05, 1.08) + vec3(0.05, 0.03, 0.02), uDawn);
+  }
+  uniform vec3 uSunPos;
+  // Before the light pickup the deep half of the sea is nearly black.
+  float gloom(float y) { return 1.0 - smoothstep(-1.4, -2.7, y) * (1.0 - uLight) * 0.93; }
+`;
+
+/** Distance the view ray travels inside the block, exactly: no volumetrics needed. */
+const FOG = /* glsl */ `
+  float inWater(vec3 p, vec3 toCam) {
+    vec2 d = vec2(toCam.x < 0.0 ? min(toCam.x, -1e-3) : max(toCam.x, 1e-3), toCam.z < 0.0 ? min(toCam.z, -1e-3) : max(toCam.z, 1e-3));
+    float tx = (sign(d.x) * 3.0 - p.x) / d.x, tz = (sign(d.y) * 3.0 - p.z) / d.y;
+    float ty = (0.05 - p.y) / max(toCam.y, 1e-3);
+    return max(min(min(tx, tz), ty), 0.0);
+  }
+`;
+
+const WORLD_VERT = /* glsl */ `
+  attribute vec3 aAux, aCenter;
+  #ifdef USE_INSTANCING_COLOR
+    // instanceColor is declared by three
+  #endif
+  varying vec3 vP, vN, vC; varying float vGlow, vF, vMode;
+  ${COMMON}
+  void main() {
+    mat4 M = modelMatrix;
+    #ifdef USE_INSTANCING
+      M = modelMatrix * instanceMatrix;
+    #endif
+    float f = flood((M * vec4(aCenter, 1.0)).xyz);
+    float pop = f * (1.0 + 0.32 * sin(f * 3.14159));          // overshoot, then settle
+    float s = aAux.x > 0.5 ? pop : aAux.x < -0.5 ? 1.0 - f : 1.0;
+    vec4 w = M * vec4(aCenter + (position - aCenter) * s, 1.0);
+    float sway = aAux.z * (0.35 + 0.65 * uPhys);
+    w.x += sway * sin(uT * 1.1 + w.x * 1.3 + w.y * 0.9) * 0.55;
+    w.z += sway * cos(uT * 0.9 + w.x) * 0.3;
+    vP = w.xyz; vN = mat3(M) * normal; vC = color; vGlow = aAux.y; vF = f; vMode = aAux.x;
+    #ifdef USE_INSTANCING_COLOR
+      vC *= instanceColor;
+    #endif
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }
+`;
+const WORLD_FRAG = /* glsl */ `
+  uniform float uGloss;
+  varying vec3 vP, vN, vC; varying float vGlow, vF, vMode;
+  ${COMMON}${FOG}
+  void main() {
+    vec3 N = normalize(vN), toCam = normalize(cameraPosition - vP);
+    float f = abs(vMode) > 0.5 ? vF : flood(vP);
+    if (vMode < -0.5) f = 0.0;
+    float lum = dot(vC, vec3(0.3, 0.59, 0.11));
+    vec3 alb = mix(vec3(0.30 + 0.16 * lum), vC, vMode < -0.5 ? uGloss : f);   // the player's box keeps its colour
+    float under = smoothstep(0.02, -0.12, vP.y);
+
+    vec3 sun = mix(vec3(0.98), mix(vec3(0.98, 0.90, 1.0), vec3(1.12, 0.92, 0.80), uDawn), f) * 0.92;
+    vec3 sky = mix(vec3(0.42), mix(vec3(0.40, 0.38, 0.66), vec3(0.58, 0.44, 0.52), uDawn), f);
+    vec3 gnd = mix(vec3(0.24), vec3(0.27, 0.20, 0.42), f);
+    float d = dot(N, uSun);
+    vec3 col = alb * (mix(gnd, sky, N.y * 0.5 + 0.5) + sun * max(d * 0.72 + 0.28, 0.0) * (1.0 - 0.28 * under * clamp(-vP.y / 5.0, 0.0, 1.0)));
+
+    // caustics: two crossing ripple nets, on upward faces, fading with depth
+    vec2 q = vP.xz * 3.1 + 0.6 * sin(vP.zx * 1.9 + uT * 0.5);
+    float net = 1.0 - abs(sin(q.x + sin(q.y + uT * 0.8)) * 0.5 + sin(q.y * 1.13 - uT * 0.6 + sin(q.x * 0.9)) * 0.5);
+    net = net * net; net = net * net; net = net * net;
+    col += uShal * net * max(N.y, 0.0) * under * (1.0 - smoothstep(0.6, 4.8, -vP.y)) * 0.42 * uLight * f;
+
+    col *= gloom(vP.y);
+
+    vec3 h = normalize(uSun + toCam);
+    col += uGloss * pow(max(dot(N, h), 0.0), 38.0) * 0.55 * f * (0.4 + 0.6 * uLight);
+    float rim = pow(1.0 - max(dot(N, toCam), 0.0), 3.0);
+    col += uGloss * rim * waterAt(vP.y) * 0.35;
+
+    // the sub's headlamp: a cone of warm light with no shadow map
+    vec3 L = vP - uLamp; float dist = length(L); L /= max(dist, 1e-3);
+    float spot = smoothstep(0.80, 0.97, dot(L, uLampDir)) / (1.0 + dist * dist * 0.45);
+    col += alb * vec3(1.0, 0.76, 0.42) * spot * max(dot(N, -L) * 0.6 + 0.4, 0.0) * uLampPow * uLight * 2.1;
+
+    float on = vGlow * f * mix(0.35, 1.0, uLight);
+    col = mix(col, vC * (1.0 + 0.12 * uJuice * sin(uT * 2.2 + vP.x * 3.0)), on);
+
+    float w = 1.0 - exp(-0.155 * inWater(vP, toCam));
+    float ff = flood(vP);
+    vec3 water = waterAt(vP.y);
+    water = mix(vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4)), water, ff) * gloom(vP.y);
+    col = mix(col, water, w * under * (1.0 - 0.55 * on));
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+export const worldMaterial = (gloss = 0) => new ShaderMaterial({ vertexShader: WORLD_VERT, fragmentShader: WORLD_FRAG, vertexColors: true, uniforms: { ...U, uGloss: { value: gloss } } });
+
+/** Walls of water seen from inside only, so whichever sides are far away give the volume a body.
+ *  aK: 0 bottom, 1 surface. */
+export const backMaterial = () => new ShaderMaterial({
+  uniforms: U,
+  vertexShader: /* glsl */ `attribute float aK; varying vec3 vP; ${COMMON}
+    void main() { vec3 p = position; p.y = mix(p.y, wave(p.xz), aK); vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+  fragmentShader: /* glsl */ `varying vec3 vP; ${COMMON}
+    void main() {
+      vec3 g = vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4));
+      gl_FragColor = vec4(mix(g, waterAt(vP.y), flood(vP)) * gloom(vP.y), 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** The cut glass faces, seen from outside only: a faint sheet and a bright line along the waterline. */
+export const faceMaterial = () => new ShaderMaterial({
+  uniforms: U, transparent: true, depthWrite: false,
+  vertexShader: /* glsl */ `attribute float aK; varying vec3 vP; varying float vTop; ${COMMON}
+    void main() { vec3 p = position; float t = wave(p.xz); p.y = mix(min(p.y, t), t, aK); vTop = t - p.y; vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+  fragmentShader: /* glsl */ `varying vec3 vP; varying float vTop; ${COMMON}
+    void main() {
+      float line = smoothstep(0.075, 0.0, vTop);
+      float a = 0.05 + 0.08 * exp(-vTop) + 0.55 * line;
+      gl_FragColor = vec4(mix(vec3(0.75), mix(vec3(0.62, 0.86, 1.0), vec3(1.0, 0.9, 0.88), uDawn), flood(vP)), a);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** The sea surface. aShore: 0 open water .. 1 at the beach. */
+export const topMaterial = () => new ShaderMaterial({
+  uniforms: U, side: DoubleSide,
+  vertexShader: /* glsl */ `attribute float aShore; varying vec3 vP, vN; varying float vS, vH; ${COMMON}
+    float h(vec2 p) { return wave(p) * (1.0 - 0.6 * aShore); }
+    void main() {
+      vec3 p = position; p.y = h(p.xz);
+      vN = normalize(vec3(h(p.xz - vec2(0.06, 0.0)) - h(p.xz + vec2(0.06, 0.0)), 0.12, h(p.xz - vec2(0.0, 0.06)) - h(p.xz + vec2(0.0, 0.06))));
+      vP = p; vS = aShore; vH = p.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `varying vec3 vP, vN; varying float vS, vH; ${COMMON}
+    void main() {
+      vec3 N = normalize(vN), toCam = normalize(cameraPosition - vP);
+      vec3 mid = mix(uMid, uShal, 0.38);
+      float r = length(vP.xz + 3.0), s = vP.x - vP.z;
+      // the foam line runs up the beach and slides back with each swell
+      float wob = 0.03 * sin(s * 6.0 + uT * 0.6) + 0.10 * sin(r * 3.3 + uT * 1.2 + 0.8 * sin(s * 0.8)) * uPhys;
+      vec3 col = mix(mid, uShal, smoothstep(0.35, 0.9, vS + wob));
+      col = mix(col, mix(uShal, vec3(1.0), 0.6), smoothstep(0.03, 0.13, vH) * 0.7);
+      col *= 0.72 + 0.42 * max(dot(N, uSun), 0.0);
+      col += pow(max(dot(N, normalize(uSun + toCam)), 0.0), 60.0) * 0.5;
+      col = mix(col, mix(vec3(0.40, 0.42, 0.95), vec3(1.0, 0.62, 0.60), uDawn), 0.30 * pow(1.0 - abs(dot(N, toCam)), 3.0) + 0.10 * uDawn);
+      col = mix(col, vec3(1.0), smoothstep(0.84, 0.92, vS + wob) * 0.9);
+      if (!gl_FrontFacing) col = uShal * 0.95;
+      gl_FragColor = vec4(mix(vec3(0.40 + 0.06 * N.x), col, flood(vP)), 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** Evening rays, each one unbroken line of light: it leaves the sun, skims past the mountain, meets
+ *  the sea and carries on below in the same heading, bent steeper as water does. Ending only.
+ *  aT: 0 sun .. 1 surface .. 2 deep. aU: -1..1 across. aE: where it enters the sea. */
+export const rayMaterial = () => new ShaderMaterial({
+  uniforms: U, transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+  vertexShader: /* glsl */ `attribute float aT, aU, aW; attribute vec3 aE; varying vec3 vP; varying float vT, vU, vS; ${COMMON}
+    void main() {
+      vec3 d = aE - uSunPos, deep = normalize(vec3(normalize(d.xz) * 0.62, -1.0).xzy);
+      vec3 p = aT < 1.0 ? mix(uSunPos, aE, aT) : aE + deep * (aT - 1.0) * 4.6;
+      vec3 side = normalize(cross(mix(normalize(d), deep, smoothstep(0.9, 1.1, aT)), cameraPosition - p));
+      p += side * aU * aW * (0.25 + 0.75 * min(aT, 1.0) + 0.5 * max(aT - 1.0, 0.0));
+      vP = p; vT = aT; vU = aU; vS = 0.7 + 0.3 * sin(uT * 0.3 + aE.x * 5.0 + aE.z * 3.0);
+      // Under water it is pulled toward the eye, so the sea's own surface does not cut the ray in two.
+      vec4 v = viewMatrix * vec4(p, 1.0); v.xyz *= 1.0 + 1.5 * smoothstep(0.97, 1.0, aT) * smoothstep(1.5, 1.2, aT) / v.z;
+      gl_Position = projectionMatrix * v;
+    }`,
+  fragmentShader: /* glsl */ `varying vec3 vP; varying float vT, vU, vS; ${COMMON}
+    void main() {
+      float wall = max(abs(vP.x), abs(vP.z)), across = (1.0 - vU * vU) * (1.0 - vU * vU);
+      float air = 0.05 + 0.06 * smoothstep(0.05, 0.5, vT), water = 0.13 * pow(max(2.0 - vT, 0.0), 1.5) * smoothstep(3.0, 2.7, wall);
+      float a = across * vS * mix(air, water, smoothstep(0.98, 1.02, vT)) * uLight * uDawn;
+      gl_FragColor = vec4(mix(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.84, 0.66), smoothstep(0.9, 1.2, vT)) * a, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** The evening glow: one quad facing you, just in front of the sun so the disc melts into it. */
+export const haloMaterial = () => new ShaderMaterial({
+  uniforms: U, transparent: true, depthWrite: false, blending: AdditiveBlending,
+  vertexShader: /* glsl */ `varying vec2 vU; ${COMMON}
+    void main() { vU = position.xy * 2.0; vec4 v = viewMatrix * vec4(uSunPos, 1.0); v.z += 0.45; v.xy += position.xy * 6.0; gl_Position = projectionMatrix * v; }`,
+  fragmentShader: /* glsl */ `varying vec2 vU; ${COMMON}
+    void main() {
+      float r = length(vU), out_ = max(1.0 - r, 0.0);
+      float a = (0.12 * exp(-pow(r / 0.24, 2.0)) + 0.1 * pow(out_, 3.0)) * uLight * uDawn;
+      gl_FragColor = vec4(vec3(1.0, 0.60, 0.18) * a, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** The headlamp's and lighthouse's visible cones. aK is the baked fade. */
+export const beamMaterial = (color: string, power: number, clip = true) => new ShaderMaterial({
+  uniforms: { ...U, uC: { value: c(color) }, uP: { value: power } },
+  transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
+  vertexShader: /* glsl */ `attribute float aK; varying float vK; varying vec3 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); float f = abs(dot(normalize(mat3(modelMatrix) * normal), normalize(cameraPosition - w.xyz))); vK = aK * f * f; vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: /* glsl */ `uniform vec3 uC; uniform float uP; varying float vK; varying vec3 vP; ${COMMON}
+    void main() {
+      float a = vK * uP * uLight * ${clip ? 'uLampPow' : '(1.0 - 0.6 * uDawn)'};   // the lighthouse pales by day
+      ${clip ? 'if (max(abs(vP.x), abs(vP.z)) > 3.0) discard;' : ''}
+      gl_FragColor = vec4(uC * a, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** Bubbles, plankton, sparks. aP: size, alpha, kind (0 ring, 1 soft dot). */
+export const pointMaterial = () => new ShaderMaterial({
+  uniforms: { ...U, uPx: { value: 800 } }, transparent: true, depthWrite: false,
+  vertexShader: /* glsl */ `attribute vec3 aP, aTint; uniform float uPx; varying vec2 vA; varying vec3 vT;
+    void main() { vA = aP.yz; vT = aTint; vec4 v = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * v; gl_PointSize = aP.x * uPx / -v.z; }`,
+  fragmentShader: /* glsl */ `varying vec2 vA; varying vec3 vT;
+    void main() {
+      float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0 || vA.x < 0.01) discard;
+      float ring = smoothstep(1.0, 0.85, r) * (0.22 + 0.78 * smoothstep(0.45, 0.85, r)) + smoothstep(0.24, 0.1, distance(gl_PointCoord, vec2(0.34, 0.32)));
+      float dot_ = (1.0 - r) * (1.0 - r) + smoothstep(0.35, 0.2, r);
+      gl_FragColor = vec4(vT, min(mix(ring, dot_, vA.y), 1.0) * vA.x);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** Studio backdrop: grey, violet, navy with depth, pink at the end. Full-screen, drawn first. */
+export const skyMaterial = () => new ShaderMaterial({
+  uniforms: { ...U, uArtBg: { value: 1 } }, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+  fragmentShader: /* glsl */ `uniform float uArtBg; uniform vec2 uSunUv; varying vec2 vUv; ${COMMON}
+    void main() {
+      float y = vUv.y;
+      vec3 v = mix(vec3(0.150, 0.082, 0.690), vec3(0.070, 0.038, 0.445), smoothstep(0.15, 1.0, y));
+      vec3 n = mix(vec3(0.022, 0.018, 0.150), vec3(0.008, 0.008, 0.065), y);
+      vec3 p = mix(vec3(0.92, 0.42, 0.40), vec3(0.50, 0.19, 0.27), smoothstep(0.1, 1.0, y));
+      p = mix(p, vec3(0.98, 0.52, 0.30), 0.75 * exp(-5.0 * pow(length((vUv - uSunUv) * vec2(1.3, 1.0)), 2.0)));
+      vec3 g = mix(vec3(0.155), vec3(0.09), y);
+      vec3 col = mix(mix(g, mix(v, n, uDeep), uArtBg), p, uDawn);
+      col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;   // hides banding
+      gl_FragColor = vec4(col, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+
+/** Soft shadow under the block, so it stands somewhere. */
+export const shadowMaterial = () => new ShaderMaterial({
+  uniforms: U, transparent: true, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `varying vec2 vUv; void main() { vec2 q = abs(vUv - 0.5) * 2.0; float d = length(max(q - 0.42, 0.0)) / 0.58; float a = 1.0 - smoothstep(0.0, 1.0, d); gl_FragColor = vec4(0.03, 0.0, 0.10, a * a * 0.45); }`,
+});

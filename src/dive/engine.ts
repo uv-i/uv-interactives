@@ -1,0 +1,508 @@
+/**
+ * The dive's engine: scene, camera, input and the frame loop.
+ * why plain three and not react-three-fiber: everything here changes every
+ * frame, so React would only sit in between, and it is code a phone need not download.
+ * React talks to it through the small api returned by createDive.
+ */
+import {
+  BufferAttribute, BufferGeometry, Color, CylinderGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  PerspectiveCamera, PlaneGeometry, Points, Scene, SphereGeometry, TorusGeometry, Vector3, WebGLRenderer, type Material,
+} from 'three';
+import * as S from './sim';
+import { createSound } from './sound';
+import { ALL_ON, useDive } from './store';
+import { U, waveAt, backMaterial, beamMaterial, faceMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
+import { PAL } from './palette';
+import { EYE, LAMP_AT, SCREW_AT, SHOULDER, WRIST, buildArm, buildDrill, buildJaw, buildSub } from './submarine';
+import { LAMP, SCREEN, buildBoat, buildCloud, buildCrate, buildFish, buildGull, buildJelly, buildOffGlass, buildScrew, buildSun, buildWorld, matrixFrom } from './world';
+
+export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
+export type DiveApi = ReturnType<typeof createDive>;
+
+// Pixels the canvas may draw. Fill rate, not triangles, is what weak GPUs run out of.
+const BUDGET = { low: 0.9e6, medium: 1.3e6, high: 3.2e6 }, MAX_DPR = { low: 1.5, medium: 1.25, high: 1.75 };
+const FOV = 22, TAN = 2 * Math.tan((FOV * Math.PI) / 360);
+const HERO = { x: 1.12, y: -1.95, z: 2.0, yaw: -Math.PI + 0.52, scale: 0.86 };
+// The sub shrinks as the camera moves in: big enough to love on the poster,
+// small enough that the same block becomes a deep sea.
+const PLAY_SCALE = 0.3;
+// At the mountain's shoulder as the ending camera sees it, with open air between it and the sea.
+// RAYS: where each ray meets the water (x, z, width). Every one must clear the land on its way.
+const RAYS = [[-2.3, 1.5, 0.2], [-1.6, 2.1, 0.13], [-0.95, 1.7, 0.24], [-0.3, 2.3, 0.17]];
+const SUNSET = new Vector3(-4.0, 1.75, -2.1), NOON = new Vector3(-0.5, 1.15, 0.72).normalize(), EVENING = new Vector3(-0.95, 0.72, 0.14).normalize();
+/** Clouds: start x, height, z, size, how far each drifts. */
+const CLOUDS = [[-0.9, 3.1, -2.9, 0.95, 4.4], [0.7, 2.5, -1.6, 1.05, 3.2], [-0.4, 3.75, -3.3, 0.7, 4.2], [-3.3, 2.75, 0.9, 0.6, 3.0]];
+const { lerp, smooth, clamp } = S;
+const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+const NB = 110, NP = 90, NS = 60, NG = 16, NX = 7 + NG;     // bubbles, plankton, sparks, pearls + gold trail + halo
+
+export function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'; seed: number }) {
+  const { canvas } = els, stage = canvas.parentElement!, set = useDive.setState, get = useDive.getState;
+  const gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  gl.info.autoReset = true;
+  const scene = new Scene(), cam = new PerspectiveCamera(FOV, 1, 0.5, 120);
+  const sound = createSound(), rand = S.rng(opts.seed ^ 0x51ed);
+  const trash: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(t: T) => { trash.push(t); return t; };
+  const mesh = (g: BufferGeometry, m: Material, order = 0) => { const o = new Mesh(keep(g), keep(m)); o.frustumCulled = false; o.renderOrder = order; scene.add(o); return o; };
+
+  /* ---------------------------------------------------------------- scenery */
+  const sky = skyMaterial(); mesh(new PlaneGeometry(2, 2), sky, -10);
+  const world = keep(worldMaterial()), glossy = keep(worldMaterial(1));
+  mesh(buildWorld(opts.seed), world);
+  const shadow = mesh(new PlaneGeometry(11, 11), shadowMaterial(), 1); shadow.rotation.x = -Math.PI / 2; shadow.position.set(0.9, S.BOTTOM - 0.02, -0.6);
+
+  const strip = (n: number, at: (u: number) => [number, number], rows: number[][]) => {   // vertical sheet: rows = [yOf(u), k]
+    const pos: number[] = [], k: number[] = [];
+    for (let i = 0; i < n; i++) for (let r = 0; r < rows.length - 1; r++) {
+      if ([i, i + 1].every((ii) => S.ground(...at(-S.HALF + (2 * S.HALF * ii) / n)) > 0.05)) continue;   // dry land
+      const q = (ii: number, rr: number) => { const u = -S.HALF + (2 * S.HALF * ii) / n, [x, z] = at(u), kk = rows[rr][0]; pos.push(x, rows[rr][1] ? S.BOTTOM : Math.min(S.ground(x, z), 0), z); k.push(kk); };
+      q(i, r); q(i + 1, r); q(i + 1, r + 1); q(i, r); q(i + 1, r + 1); q(i, r + 1);
+    }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('aK', new BufferAttribute(new Float32Array(k), 1)); return g;
+  };
+  // All four sides: an inner wall of water and an outer pane of glass. Culling shows the
+  // right one from any angle, and closes the sides once the camera is in there with the sub.
+  const W = S.HALF, back = backMaterial(), face = faceMaterial(), rows = [0, 0.4, 0.8, 0.95, 0.985, 1].map((k) => [k, 0]);
+  const I = W - 0.01, O = W + 0.004;
+  for (const at of [(u) => [u, -I], (u) => [-u, I], (u) => [-I, -u], (u) => [I, u]] as ((u: number) => [number, number])[]) mesh(strip(40, at, [[0, 1], [1, 0]]), back);
+  for (const at of [(u) => [u, O], (u) => [-u, -O], (u) => [O, -u], (u) => [-O, u]] as ((u: number) => [number, number])[]) mesh(strip(70, at, rows), face, 5);
+  {
+    const n = opts.tier === 'low' ? 56 : 90, g = new PlaneGeometry(2 * W, 2 * W, n, n).rotateX(-Math.PI / 2), p = g.getAttribute('position'), a = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) a[i] = smooth(-2.2, 0.12, S.ground(p.getX(i), p.getZ(i)));
+    g.setAttribute('aShore', new BufferAttribute(a, 1)); mesh(g, topMaterial());
+  }
+  let shafts: Mesh;
+  {
+    const T: number[] = [], UU: number[] = [], WW: number[] = [], E: number[] = [], N = 28;
+    for (const [x, z, wd] of RAYS) {
+      const at = (j: number, u: number) => { T.push((2 * j) / N); UU.push(u); WW.push(wd); E.push(x, 0, z); };
+      for (let j = 0; j < N; j++) for (const [u0, u1] of [[-1, 0], [0, 1]]) { at(j, u0); at(j + 1, u0); at(j + 1, u1); at(j, u0); at(j + 1, u1); at(j, u1); }
+    }
+    const g = new BufferGeometry(); for (const [n, d, k] of [['aT', T, 1], ['aU', UU, 1], ['aW', WW, 1], ['aE', E, 3], ['position', E, 3]] as [string, number[], number][]) g.setAttribute(n, new BufferAttribute(new Float32Array(d), k));
+    shafts = mesh(g, rayMaterial(), 2);
+  }
+  const sun = mesh(buildSun(), world), halo2 = mesh(new PlaneGeometry(1, 1), haloMaterial(), 3);
+
+  /* -------------------------------------------------------------- the submarine */
+  const sub = new Group(), hull = new Group(); scene.add(sub); sub.add(hull);
+  const body = mesh(buildSub(), glossy), screw = mesh(buildScrew(), glossy); hull.add(body, screw); screw.position.set(...SCREW_AT);
+  const cones = (() => {   // one beam from each eye
+    const g = new CylinderGeometry(0.7, 0.07, 2.4, 32, 12, true).rotateZ(-Math.PI / 2).translate(1.2, 0, 0), p = g.getAttribute('position'), k = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) k[i] = (1 - p.getX(i) / 2.4) ** 2;
+    g.setAttribute('aK', new BufferAttribute(k, 1)); const m = beamMaterial('ff9a2e', 0.075);
+    return [1, -1].map((side) => { const c = mesh(g, m, 3); hull.add(c); c.position.set(EYE[0] + 0.03, EYE[1], side * EYE[2]); c.rotation.set(0, -side * 0.1, -0.12); return c; });
+  })();
+  // Two arms: a grabber that opens near a light and snaps shut on it, and a drill on the other side.
+  const armGeo = keep(buildArm()), jawGeo = keep(buildJaw()), arms = [1, -1].map((side) => {
+    const g = new Group(); g.position.set(SHOULDER[0], SHOULDER[1], side * SHOULDER[2]); hull.add(g);
+    const add = (geo: BufferGeometry) => { const m = new Mesh(geo, glossy); m.frustumCulled = false; g.add(m); return m; };
+    add(armGeo); const tool = side > 0 ? [add(jawGeo), add(jawGeo)] : [add(keep(buildDrill()))];
+    tool.forEach((m) => m.position.set(...WRIST)); if (tool[1]) tool[1].rotation.x = Math.PI;
+    return { g, tool };
+  });
+  // The light just caught, held in the claw for a moment so the grab can be read.
+  const caught = new Mesh(keep(new SphereGeometry(0.1, 16, 12)), keep(new MeshBasicMaterial({ color: '#fff0c2' }))); caught.position.set(WRIST[0] + 0.29, WRIST[1], WRIST[2]); arms[0].g.add(caught);
+  let grab = 0, open = 0.1, bit = 0, whirr = 0, reachT = 0;
+
+  /* ------------------------------------------------------------------- life */
+  const inst = (g: BufferGeometry, n: number) => { const m = new InstancedMesh(keep(g), world, n); m.frustumCulled = false; scene.add(m); keep(m); return m; };
+  const M = new Matrix4(), gullM = new Matrix4(), wingM = new Matrix4(), gullE = new Euler();
+  const FISH = 40;
+  const crateMesh = inst(buildCrate(), S.CRATES.length), fishMesh = inst(buildFish(), FISH), jellyMesh = inst(buildJelly(), 6);
+  const fish = Array.from({ length: FISH }, (_, i) => ({ school: i < 26 ? 0 : 1, a: rand() * 6.3, r: 0.25 + rand() * 0.6, h: (rand() - 0.5) * 0.7, z: rand() * 0.8, s: 0.32 + rand() * 0.2, sp: 0.8 + rand() * 0.4 }));
+  fish.forEach((f, i) => fishMesh.setColorAt(i, new Color('#' + (f.school ? PAL.coral[1] : PAL.cream))));
+  const jellies = Array.from({ length: 6 }, (_, i) => ({ x: -2.3 + i * 0.62 + rand() * 0.3, y: -2.9 - rand() * 1.4, z: 0.9 + rand() * 1.0, s: 0.34 + rand() * 0.34, p: rand() * 6 }));
+
+  const cloudMesh = inst(buildCloud(), CLOUDS.length), boatMesh = inst(buildBoat(), 3), gull = buildGull(), gullMesh = inst(gull.body, 8), wingMesh = inst(gull.wing, 16);
+  const BOATS: [number, number, number, string][] = [[-0.66, -0.36, -1.5, PAL.roof], [-1.24, -0.2, -1.72, PAL.coral[0]], [1.25, -1.1, 0.5, PAL.coral[3]]];   // two tied to the jetty, one out fishing
+  BOATS.forEach((b, i) => boatMesh.setColorAt(i, new Color('#' + b[3])));
+  // Half the flock circles the lighthouse, half works the water off the jetty.
+  const gulls = Array.from({ length: 8 }, (_, i) => ({ x: i % 2 ? 0 : 0.1, z: i % 2 ? -0.5 : -2.0, r: (i % 2 ? 0.6 : 0.5) + rand() * 0.5, y: (i % 2 ? 0.75 : 1.75) + rand() * 0.6, a: i * 1.7 + rand(), sp: (0.28 + rand() * 0.14) * (i % 3 ? 1 : -1), s: 0.42 + rand() * 0.14 }));
+  const beam = (() => {
+    const len = 3.6, g = new CylinderGeometry(0.46, 0.06, len, 32, 10, true).rotateZ(-Math.PI / 2).translate(len / 2, 0, 0), p = g.getAttribute('position'), k = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) k[i] = (1 - p.getX(i) / len) ** 1.4;
+    g.setAttribute('aK', new BufferAttribute(k, 1)); const m = mesh(g, beamMaterial('ffd98a', 0.5, false), 6); m.position.set(...LAMP); return m;
+  })();
+
+  /* ------------------------------------------------------- the next pickup */
+  const orb = new Group(), gold = keep(new MeshBasicMaterial({ color: '#ffc23c' })), pale = keep(new MeshBasicMaterial({ color: '#fff0c2' }));
+  orb.add(new Mesh(keep(new SphereGeometry(0.085, 20, 14)), pale)); const ring = new Mesh(keep(new TorusGeometry(0.15, 0.016, 8, 36)), gold), ring2 = new Mesh(ring.geometry, gold); orb.add(ring, ring2); scene.add(orb);
+
+  // The last light, on its way from the claw into the machine. The dark glass goes when it lands.
+  const parcel = new Mesh(keep(new SphereGeometry(0.05, 16, 12)), pale), offGlass = mesh(buildOffGlass(), world); scene.add(parcel);
+  orb.add(new Mesh(keep(new SphereGeometry(0.085, 20, 14)), pale));
+  const NT = NB + NP + NS + NX, pp = new Float32Array(NT * 3), pa = new Float32Array(NT * 3), pt = new Float32Array(NT * 3).fill(1);
+  const pg = new BufferGeometry(), attr = (n: string, a: Float32Array) => { const b = new BufferAttribute(a, 3); b.setUsage(35048); pg.setAttribute(n, b); return b; };
+  const aPos = attr('position', pp), aA = attr('aP', pa); attr('aTint', pt);
+  const pm = keep(pointMaterial()); keep(pg); const pts = new Points(pg, pm); pts.frustumCulled = false; pts.renderOrder = 4; scene.add(pts);
+  const vel = new Float32Array(NT * 3), life = new Float32Array(NT);
+  const tint = (i: number, hex: string) => { const c = new Color('#' + hex); pt.set([c.r, c.g, c.b], i * 3); };
+  for (let i = NB; i < NB + NP; i++) { pp.set([(rand() - 0.5) * 5.6, -1.6 - rand() * 3.2, 0.4 + rand() * 2.4], i * 3); tint(i, i % 3 ? '9ff5e6' : 'ffd98a'); life[i] = rand() * 6; }
+  for (let i = NB + NP; i < NT; i++) tint(i, 'ffd36b');
+  let nb = 0, ns = 0;
+  const bubble = (x: number, y: number, z: number, vx: number, vy: number, size: number) => { const i = nb = (nb + 1) % NB; pp.set([x, y, z], i * 3); vel.set([vx, vy, 0], i * 3); pa.set([size, 0.9, 0], i * 3); life[i] = 1; };
+  const sparks = (x: number, y: number, n: number, power: number) => { for (let k = 0; k < n; k++) { const i = NB + NP + (ns = (ns + 1) % NS), a = Math.random() * 6.28, v = power * (0.4 + Math.random()); pp.set([x, y, S.PLANE_Z + 0.1], i * 3); vel.set([Math.cos(a) * v, Math.sin(a) * v, (Math.random() - 0.5) * v], i * 3); life[i] = 1; } };
+  const PEARLS = Array.from({ length: 6 }, (_, i) => { const t = (i + 1) / 7.5; return { x: lerp(S.PICKUPS[4].x, S.PICKUPS[5].x, t), y: lerp(S.PICKUPS[4].y, S.PICKUPS[5].y, t) + 0.3 * Math.sin(t * Math.PI * 1.5) }; });
+  let got: boolean[] = [];
+
+  /* ------------------------------------------------------------------ state */
+  let s = S.newSub(), prev = { x: s.x, y: s.y }, crates = S.newCrates(), t = 0, acc = 0, zoomT = 0, sheet = 0, dawn = 0, faceT = 1, yaw = -0.25, pitch = 0, stretch = 0, shake = 0, kick = 0;
+  let cx = s.x, cy = s.y, artOn = true, scrollP = 0, bumpIn = 0, spin = 0, shipT = -1, shipZ = 0, beamK = 1, w = 1, h = 1, scaleDown = 1, dead = false, frames = 0;
+  const SHIP = { let: 0.55, lit: 1.3, end: 3.1 }, parcelFrom = new Vector3();   // seconds after the last light is caught
+  const L = { physics: 1, light: 1, sound: 0, juice: 1, artBg: 1 };
+  const keys = new Set<string>(); let ptr: { x: number; y: number } | null = null, goal: S.V2 | null = null, dash = false, lastTap = 0;
+  const from = { x: 0, y: 0, t: 0 };                                   // where and when the finger went down
+  let still = 0, steered = 0, scrollGoal = 0, scrollVel = 0;            // seconds without steering, distance steered
+  // Looking around the finished block: turn, tilt, zoom, and the point being looked at.
+  const orb3 = { yaw: 0, pitch: 0, zoom: 1, yawTo: 0, pitchTo: 0, zoomTo: 1, vyaw: 0, at: new Vector3(), atTo: new Vector3() };
+  const shot = { ox: 0, oy: 0, H: 18 }, fingers = new Map<number, { x: number; y: number }>(), right3 = new Vector3(), up3 = new Vector3();
+  let lookT = 0, cloudT = 0;
+  const lampPos = new Vector3(), v3 = new Vector3(), subWorld = new Vector3();
+  U.uArtR.value = 20; U.uArtPos.value.set(HERO.x, HERO.y, HERO.z); U.uPhys.value = U.uLight.value = U.uJuice.value = 1; U.uDawn.value = U.uDeep.value = 0;
+
+  const on = (i: number) => { const g = get(); return g.mode === 'hero' ? true : g.ended ? g.toggles[S.LAYERS[i]] : g.count > i; };
+  function reach(i: number) {
+    set({ count: i + 1 }); grab = 1;
+    const p = S.PICKUPS[i];
+    // The Sound layer has to be audible at the moment it arrives.
+    if (i === 3) L.sound = 1;
+    sound.pickup(i); sparks(p.x, p.y, 16, 1.3); for (let k = 0; k < 10; k++) bubble(p.x + (Math.random() - 0.5) * 0.3, p.y, S.PLANE_Z, (Math.random() - 0.5) * 0.7, 0.4 + Math.random() * 0.5, 0.03 + Math.random() * 0.05);
+    if (i > 0) kick = 1;
+    if (i === 5) shipT = 0;
+  }
+
+  /* ------------------------------------------------------------------ input */
+  const isKey: Record<string, [number, number]> = { ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0], ArrowUp: [0, 1], w: [0, 1], ArrowDown: [0, -1], s: [0, -1] };
+  const norm = (k: string) => (k.length === 1 ? k.toLowerCase() : k);
+  const typing = (e: Event) => (e.target as HTMLElement | null)?.closest?.('a,button,input,textarea') != null;
+  const sailing = () => get().mode === 'sail' && !get().ended;
+  const scrolling = () => get().mode === 'scroll' && !get().ended;
+  const scrollBy = (d: number) => { scrollGoal = clamp(scrollGoal + d, 0, 1); };
+  const looking = () => { lookT = 1.1; if (!get().looking) set({ looking: true }); };
+  const turn = (dx: number, dy: number) => { orb3.yawTo -= dx; orb3.pitchTo = clamp(orb3.pitchTo + dy, -0.24, 0.85); looking(); };
+  /** Zoom keeping the point under (x, y) still, like a map. */
+  function zoomAt(x: number, y: number, f: number) {
+    const was = orb3.zoomTo, z = clamp(was * f, 1, 4), k = (1 - was / z) * (shot.H * orb3.zoom / was);
+    right3.setFromMatrixColumn(cam.matrixWorld, 0); up3.setFromMatrixColumn(cam.matrixWorld, 1);
+    orb3.atTo.addScaledVector(right3, ((x - (0.5 - shot.ox) * w) / h) * k).addScaledVector(up3, (-(y - (0.5 - shot.oy) * h) / h) * k).multiplyScalar(Math.min(1, (z - 1) / 0.5));
+    hold(); orb3.zoomTo = z; looking();
+  }
+  const hold = () => orb3.atTo.set(clamp(orb3.atTo.x, -2.8, 2.8), clamp(orb3.atTo.y, -4, 5.5), clamp(orb3.atTo.z, -2.8, 2.8));
+  /** Slide the view so the block follows the pointer. */
+  function pan(dx: number, dy: number) {
+    const k = (shot.H * orb3.zoom) / orb3.zoomTo / h;
+    right3.setFromMatrixColumn(cam.matrixWorld, 0); up3.setFromMatrixColumn(cam.matrixWorld, 1);
+    orb3.atTo.addScaledVector(right3, -dx * k).addScaledVector(up3, dy * k); hold(); looking();
+  }
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault(); const d = e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? h : 1);
+    if (scrolling()) scrollBy(d / (h * 5)); else if (!sailing()) { const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-clamp(d, -120, 120) * (e.ctrlKey ? 0.01 : 0.0022))); }
+  };
+  const down = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (scrolling()) { const d = ({ ArrowDown: 0.035, ArrowUp: -0.035, PageDown: 0.14, PageUp: -0.14, ' ': typing(e) ? 0 : 0.14, End: 1, Home: -1 } as Record<string, number>)[e.key]; if (d) { scrollBy(d); e.preventDefault(); } return; }
+    if (!sailing()) { const m = isKey[norm(e.key)]; if (m && e.shiftKey) pan(-m[0] * 60, m[1] * 60); else if (m) turn(-m[0] * 0.18, m[1] * 0.12); else if (e.key === '+' || e.key === '=') zoomAt(w / 2, h / 2, 1.2); else if (e.key === '-') zoomAt(w / 2, h / 2, 1 / 1.2); return; }
+    const k = norm(e.key);
+    if (isKey[k]) { keys.add(k); e.preventDefault(); } else if (k === ' ' && !typing(e)) { if (!e.repeat) dash = true; e.preventDefault(); }
+  };
+  const up = (e: KeyboardEvent) => { keys.delete(norm(e.key)); };
+  const place = (e: PointerEvent) => { const r = canvas.getBoundingClientRect(); ptr = { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  /* One finger, three jobs: steer the sub, pull the sea past (scroll mode), or turn the block.
+     why a virtual scroll and not the page's own: on a phone the page scroll slides the
+     address bar and rubber-bands the whole screen, which breaks the illusion. */
+  const pd = (e: PointerEvent) => {
+    if (typing(e) || e.button > 1) return;
+    if (e.button === 1) e.preventDefault(); midDrag = e.button === 1;
+    stage.setPointerCapture(e.pointerId); place(e); fingers.set(e.pointerId, { ...ptr! }); from.x = ptr!.x; from.y = ptr!.y; from.t = e.timeStamp; goal = null; scrollVel = orb3.vyaw = 0;
+    if (!sailing() || midDrag) { ptr = null; return; }
+    if (e.timeStamp - lastTap < 280) dash = true; lastTap = e.timeStamp;
+  };
+  const pmv = (e: PointerEvent) => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    if (ptr) { place(e); return; }
+    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, dx = x - f.x, dy = y - f.y;
+    if (sailing()) return;
+    if (scrolling()) { scrollBy(-dy / (h * 4.8)); scrollVel = lerp(scrollVel, -dy / (h * 4.8) * 60, 0.35); }
+    else if (fingers.size === 2) {
+      const o = [...fingers.values()].find((v) => v !== f)!, a = Math.hypot(f.x - o.x, f.y - o.y), b = Math.hypot(x - o.x, y - o.y);
+      pan(dx / 2, dy / 2); if (a > 10) zoomAt((x + o.x) / 2, (y + o.y) / 2, b / a);
+    } else if (midDrag) pan(dx, dy); else { turn(dx * 0.0065, dy * 0.005); orb3.vyaw = lerp(orb3.vyaw, -dx * 0.0065 * 60, 0.35); }
+    f.x = x; f.y = y;
+  };
+  const clear = (e: PointerEvent) => {
+    fingers.delete(e.pointerId); if (!ptr) return;
+    // A quick tap means "go there": the sub carries on after the finger lifts.
+    if (e.type === 'pointerup' && e.timeStamp - from.t < 300 && Math.hypot(ptr.x - from.x, ptr.y - from.y) < 14) {
+      const p = project(sub.position.x, sub.position.y, S.PLANE_Z), u = playH / h; goal = { x: s.x + (ptr.x - p.x) * u, y: s.y + (p.y - ptr.y) * u }; goalT = 0;
+    }
+    ptr = null;
+  }, blur = () => { ptr = goal = null; keys.clear(); fingers.clear(); };
+  // Stops Windows' middle-click auto-scroll from taking the drag.
+  const noAuto = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+  let midDrag = false, goalT = 0, playH = 3;
+  addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', blur);
+  stage.addEventListener('pointerdown', pd); stage.addEventListener('pointermove', pmv); stage.addEventListener('pointerup', clear); stage.addEventListener('pointercancel', clear); stage.addEventListener('wheel', wheel, { passive: false }); stage.addEventListener('mousedown', noAuto);
+
+  const screen = { x: 0, y: 0 };
+  const project = (x: number, y: number, z: number) => { v3.set(x, y, z).project(cam); screen.x = (v3.x * 0.5 + 0.5) * w; screen.y = (0.5 - v3.y * 0.5) * h; return screen; };
+  function input(): S.Input {
+    let x = 0, y = 0;
+    for (const k of keys) { x += isKey[k][0]; y += isKey[k][1]; }
+    if (ptr) { const p = project(sub.position.x, sub.position.y, sub.position.z), dx = ptr.x - p.x, dy = p.y - ptr.y, d = Math.hypot(dx, dy), k = d < 14 ? 0 : Math.min(1, d / 90) / d; x += dx * k; y += dy * k; }
+    if (x || y) goal = null;
+    if (goal) { const dx = goal.x - s.x, dy = goal.y - s.y, d = Math.hypot(dx, dy); if (d < 0.16 || (goalT += 1 / 60) > 2.5) goal = null; else { x = dx / d; y = dy / d; } }
+    const o = { x, y, dash: dash && on(4) }; dash = false; return o;
+  }
+
+  /* ------------------------------------------------------------------- size */
+  function resize() {
+    w = Math.max(1, canvas.clientWidth); h = Math.max(1, canvas.clientHeight);
+    const native = Math.min(devicePixelRatio || 1, MAX_DPR[opts.tier]);
+    gl.setPixelRatio(Math.min(native, Math.sqrt(BUDGET[opts.tier] / (w * h))) * scaleDown);
+    gl.setSize(w, h, false); cam.aspect = w / h;
+  }
+  const ro = new ResizeObserver(resize); ro.observe(canvas);
+
+  /* Watches its own frame rate: a phone's GPU cannot be known from a desk. Under
+     45 fps it draws fewer pixels; if that buys nothing the limit is elsewhere
+     (battery saver), so the step is undone and it stops. Never steps up: no flicker. */
+  const gov = { t: 0, n: 0, skip: 2, before: 0, done: false };
+  function govern(dt: number) {
+    if (gov.done || dt > 0.25) return;
+    gov.t += dt; gov.n++; if (gov.t < 1.5) return;
+    const fps = gov.n / gov.t; gov.t = gov.n = 0;
+    if (gov.skip-- > 0) return; gov.skip = 0;
+    if (gov.before && fps < gov.before * 1.08) { gov.done = true; scaleDown = Math.min(1, scaleDown / 0.82); resize(); return; }
+    if (fps < 45 && scaleDown > 0.6) { gov.before = fps; gov.skip = 1; scaleDown *= 0.82; resize(); } else gov.before = 0;
+  }
+
+  /* ------------------------------------------------------------------ frame */
+  function tick(dt: number) {
+    t += dt; U.uT.value = t;
+    const g = get(), play = g.mode !== 'hero' && !g.ended, scroll = g.mode === 'scroll' && !g.ended;
+    if (scroll) { if (!fingers.size) { scrollBy(scrollVel * dt); scrollVel *= 1 - ease(4.5, dt); } scrollP += (scrollGoal - scrollP) * ease(9, dt); }
+
+    if (scroll) {
+      const spot = S.scrollSpot(scrollP), k = ease(7, dt), ox = s.x, oy = s.y;
+      prev = { x: ox, y: oy }; s.x += (spot.x - ox) * k; s.y += (spot.y - oy) * k;
+      s.vx = clamp((s.x - ox) / Math.max(dt, 1e-3), -2, 2); s.vy = clamp((s.y - oy) / Math.max(dt, 1e-3), -2, 2); prev = { x: s.x, y: s.y };
+      const n = S.MARKS.filter((m) => scrollP >= m).length;
+      if (n > g.count) for (let i = g.count; i < n; i++) reach(i); else if (n < g.count) { set({ count: n }); shipT = -1; }
+      acc = 0; for (let i = 0; i < Math.min(3, Math.round(dt * 60)); i++) S.stepCrates(crates, s, L.physics, t);
+    } else if (play) {
+      const inp = shipT >= 0 ? { x: clamp((SCREEN[0] - 0.74 - s.x) * 2.2, -1, 1), y: clamp((SCREEN[1] + 0.12 - s.y) * 2.2, -1, 1), dash: false } : zoomT > 0.6 ? input() : { x: 0, y: 0, dash: false }, feel = S.mixFeel(L.physics);
+      if (inp.x || inp.y) { still = 0; steered += Math.hypot(s.vx, s.vy) * dt; } else still += dt;
+      acc = Math.min(acc + dt, 5 * S.STEP);
+      while (acc >= S.STEP) {
+        acc -= S.STEP; prev.x = s.x; prev.y = s.y;
+        if (S.stepSub(s, inp, feel, t)) { sound.dash(); shake = Math.max(shake, 0.35); for (let k = 0; k < 22; k++) bubble(s.x, s.y + (Math.random() - 0.5) * 0.12, S.PLANE_Z, -s.vx * 0.3 * Math.random(), -s.vy * 0.3 * Math.random() + 0.25, 0.025 + Math.random() * 0.05); }
+        inp.dash = false;
+        const knock = Math.max(S.stepCrates(crates, s, L.physics, t), bumpIn > 0 ? 0 : s.bump); bumpIn -= S.STEP;
+        if (knock > 0.45) { sound.knock(knock); bumpIn = 0.25; shake = Math.max(shake, 0.3 * knock * L.juice); }
+      }
+      const next = S.PICKUPS[g.count];
+      if (next && zoomT > 0.9 && Math.hypot(next.x - s.x, next.y - s.y) < 0.42) {
+        reach(g.count);
+      }
+    } else acc = 0;
+    /* shipping it: the claw holds the last light, hands it to the machine, the screen comes on, and only then
+       does the camera leave. A pickup that cuts straight to the ending reads as a glitch. */
+    if (shipT >= 0 && play) {
+      const was = shipT; shipT += dt;
+      if (shipT < SHIP.let) grab = 1; else if (was < SHIP.let) { grab = 0; v3.copy(caught.position); arms[0].g.localToWorld(v3); parcelFrom.copy(v3); }
+      if (was < SHIP.lit && shipT >= SHIP.lit) { sound.finish(); shake = Math.max(shake, 0.6); kick = 1; sparks(SCREEN[0], SCREEN[1], 34, 1.9); }
+      if (shipT > SHIP.end) { shipT = -1; set({ ended: true, toggles: ALL_ON }); }
+    }
+
+    const juicy = on(4) && get().count >= 5 && play;
+    PEARLS.forEach((p, i) => { if (juicy && !got[i] && Math.hypot(p.x - s.x, p.y - s.y) < 0.36) { got[i] = true; const n = got.filter(Boolean).length; set({ pearls: n }); sound.pearl(n); sparks(p.x, p.y, 5, 0.8); } });
+
+    /* layers: every one is a number easing to 0 or 1 */
+    const k = ease(2.4, dt);
+    L.physics += (+on(0) - L.physics) * k; L.light += (+on(2) - L.light) * k; L.juice += (+on(4) - L.juice) * k; L.artBg += (+on(1) - L.artBg) * ease(1.6, dt);
+    L.sound += (+(g.mode !== 'hero' && on(3)) - L.sound) * k;
+    U.uPhys.value = L.physics; U.uLight.value = L.light; U.uJuice.value = L.juice; sky.uniforms.uArtBg.value = L.artBg;
+    if (on(1) !== artOn) { artOn = on(1); U.uArtPos.value.copy(sub.position); if (artOn) U.uArtR.value = Math.max(0, Math.min(U.uArtR.value, 0.3)); else U.uArtR.value = Math.min(U.uArtR.value, 9); }
+    U.uArtR.value = artOn ? Math.min(20, U.uArtR.value + dt * (3.2 + U.uArtR.value * 0.9)) : Math.max(-1, U.uArtR.value - dt * 9);
+
+    /* where the shot is: 0 = the whole block, 1 = down there with the sub */
+    const want = play ? (scroll ? smooth(0, 0.05, scrollP) : 1) : 0;
+    zoomT = clamp(zoomT + clamp(want - zoomT, -dt / 2.4, dt / 1.9), 0, 1);
+    const z = zoomT * zoomT * zoomT * (zoomT * (zoomT * 6 - 15) + 10);
+    const wantDawn = get().ended ? 1 : 0; dawn += clamp(wantDawn - dawn, -dt / 0.8, dt / 2.6); U.uDawn.value = smooth(0, 1, dawn);
+    sheet += (wantDawn - sheet) * ease(2, dt);
+
+    /* sub pose */
+    const a = play && !scroll ? acc / S.STEP : 1, px = lerp(prev.x, s.x, a), py = lerp(prev.y, s.y, a), speed = Math.hypot(s.vx, s.vy);
+    if (shipT >= 0) faceT = 1; else if (Math.abs(s.vx) > 0.12) faceT = Math.sign(s.vx);
+    yaw += ((faceT > 0 ? -0.28 : -Math.PI + 0.28) - yaw) * ease(lerp(14, 6, L.physics), dt);
+    pitch += (clamp(s.vy * 0.42, -0.6, 0.6) * L.physics - pitch) * ease(7, dt);
+    stretch += ((speed * 0.07 + shake * 0.2) * L.juice * z - stretch) * ease(9, dt);
+    const idle = (1 - z) * L.physics;
+    sub.position.set(lerp(HERO.x, px, z), lerp(HERO.y + 0.05 * Math.sin(t * 1.1) * idle, py, z), lerp(HERO.z, S.PLANE_Z, z));
+    sub.rotation.y = lerp(HERO.yaw, yaw, z); hull.rotation.z = lerp(0.05 * Math.sin(t * 0.9) * L.physics, pitch, z);
+    const sc = lerp(HERO.scale, PLAY_SCALE, z); sub.scale.setScalar(sc); hull.scale.set(1 + stretch, 1 - stretch * 0.5, 1 - stretch * 0.5);
+    screw.rotation.x = spin += dt * (2 + speed * 14) * (play ? 1 : 1.6);
+    /* arms: the claw opens wide as a light comes near, snaps shut on it and holds it a moment.
+       The drill all but stops when you do and screams at full speed. Both tuck back out of the flow when moving fast. */
+    const prize = play ? S.PICKUPS[get().count] : undefined, near = prize && grab <= 0 ? smooth(1.5, 0.7, Math.hypot(prize.x - px, prize.y - py)) : 0;
+    grab = Math.max(0, grab - dt * 0.85); reachT += (Math.max(near, grab > 0.3 || shipT >= 0 ? 1 : 0) - reachT) * ease(6, dt);
+    open += ((grab > 0 ? 0 : shipT >= SHIP.let && shipT < SHIP.lit ? 0.7 : 0.1 + 0.75 * near) - open) * ease(grab > 0 ? 30 : 8, dt);
+    for (const jaw of arms[0].tool) jaw.rotation.z = open;   // both the same way: the second jaw is turned over, which mirrors it
+    caught.scale.setScalar(Math.max(1e-3, smooth(0, 0.3, grab)));
+    whirr += (0.25 + speed * 15 - whirr) * ease(5, dt); bit += dt * whirr; arms[1].tool[0].rotation.x = bit;
+    const tuck = smooth(0.5, 1.5, speed) * (1 - reachT) * z;
+    arms.forEach(({ g: arm }, i) => {
+      arm.rotation.z = (i ? -0.12 : -0.06) + 0.04 * Math.sin(t * 1.1 + i * 2) * L.physics + (i ? 0 : 0.3 * reachT) + (i ? 0.1 : -0.06) * tuck - 0.08 * clamp(s.vy, -1, 1) * L.physics;
+      arm.position.x = SHOULDER[0] - 0.2 * tuck + (i ? 0 : 0.12 * reachT);
+    });
+    for (const c of cones) c.scale.set(lerp(1, 2.1, z), lerp(1, 1.5, z), lerp(1, 1.5, z));
+    sub.updateMatrixWorld(true); lampPos.set(...LAMP_AT); hull.localToWorld(lampPos); U.uLamp.value.copy(lampPos);
+    subWorld.set(LAMP_AT[0] + 1, LAMP_AT[1] - 0.12, 0); hull.localToWorld(subWorld); U.uLampDir.value.copy(subWorld).sub(lampPos).normalize(); U.uLampPow.value = lerp(0.9, 1.25, z);
+    U.uDeep.value = smooth(1.3, 4.3, -py) * z;
+
+    /* camera */
+    const asp = w / h, wide = asp >= 1.25;
+    const heroH = wide ? Math.max(12.9, 18.6 / asp) : Math.max(lerp(22, 25.5, sheet), 10.4 / asp), kc = ease(3.4, dt);
+    shipZ += ((shipT >= 0 ? 1 : 0) - shipZ) * (1 - Math.exp(-dt * 2.6));
+    playH = (asp < 0.69 ? 2.15 / asp : Math.min(3.1, 5.1 / asp)) * (1 - 0.32 * shipZ);
+    if (!fingers.size) lookT -= dt;
+    if (g.looking && lookT <= 0 && orb3.zoomTo < 1.15) set({ looking: false });   // zoomed in: the words stay out of the way
+    if (z > 0.999) { orb3.yaw = orb3.yawTo = orb3.pitch = orb3.pitchTo = orb3.vyaw = 0; orb3.zoom = orb3.zoomTo = 1; orb3.at.set(0, 0, 0); orb3.atTo.set(0, 0, 0); }
+    else {
+      if (!fingers.size) { orb3.yawTo += orb3.vyaw * dt; orb3.vyaw *= 1 - ease(2.6, dt); }
+      const ko = ease(12, dt); orb3.yaw += (orb3.yawTo - orb3.yaw) * ko; orb3.pitch += (orb3.pitchTo - orb3.pitch) * ko; orb3.zoom += (orb3.zoomTo - orb3.zoom) * ko; orb3.at.lerp(orb3.atTo, ko);
+    }
+    const PLAY_AZ = 5 * (Math.PI / 180), H = lerp(heroH / orb3.zoom, playH, z), D = H / TAN, az = lerp(38 * (Math.PI / 180) + orb3.yaw, PLAY_AZ, z), el = lerp(17 * (Math.PI / 180) + orb3.pitch, 4 * (Math.PI / 180), z);
+    // How far the camera may slide before a cut side of the block enters the frame:
+    // where the outermost view rays cross the front face, relative to the point looked at.
+    const pd0 = playH / TAN, hf = Math.atan(Math.tan((FOV * Math.PI) / 360) * asp), camX = Math.sin(PLAY_AZ) * pd0, camZ = S.PLANE_Z + Math.cos(PLAY_AZ) * pd0 - S.HALF;
+    const lo = -(S.HALF - 0.16) - (camX - camZ * Math.tan(PLAY_AZ + hf)), hi = S.HALF - 0.16 - (camX - camZ * Math.tan(PLAY_AZ - hf));
+    cx += ((lo < hi ? clamp(shipT >= 0 ? lerp(px, SCREEN[0], 0.55) : px + s.vx * 0.28, lo, hi) : (lo + hi) / 2) - cx) * kc; cy += (clamp(shipT >= 0 ? lerp(py, SCREEN[1], 0.5) : py + s.vy * 0.2, lerp(-3.9, -4.3, shipZ), -1.05) - cy) * kc;
+    const tx = lerp(orb3.at.x, cx, z), ty = lerp(-1.72 + orb3.at.y, cy, z), tz = lerp(orb3.at.z, S.PLANE_Z, z), jit = shake * shake * 0.05 * L.juice;
+    cam.position.set(tx + Math.sin(az) * Math.cos(el) * D + jit * Math.sin(t * 71), ty + Math.sin(el) * D + jit * Math.cos(t * 83), tz + Math.cos(az) * Math.cos(el) * D);
+    cam.lookAt(tx, ty, tz);
+    kick = Math.max(0, kick - dt * 2.2); shake = Math.max(0, shake - dt * 1.9);
+    cam.zoom = 1 + 0.05 * Math.sin(kick * Math.PI) * L.juice;
+    const ox = wide ? lerp(-0.2, 0, z) : 0, oy = wide ? 0 : lerp(lerp(-0.03, 0.2, sheet), 0.07, z);
+    shot.ox = ox; shot.oy = oy; shot.H = H; cam.setViewOffset(w, h, ox * w, oy * h, w, h); cam.updateMatrixWorld();
+
+    /* life */
+    crates.forEach((c, i) => crateMesh.setMatrixAt(i, matrixFrom(M, c.x, c.y, S.PLANE_Z, 0.5 + c.a * 0.4, c.a, 1))); crateMesh.instanceMatrix.needsUpdate = true;
+    fish.forEach((f, i) => {
+      const an = f.a + t * 0.32 * f.sp * (f.school ? -1 : 1), fx = (f.school ? 1.7 : -1.1) + Math.cos(an) * (0.6 + f.r), fz = (f.school ? 0.5 : 0.7) + Math.sin(an) * (0.35 + f.r * 0.5) + f.z * 0.4;
+      const dir = f.school ? -1 : 1;
+      let fy = (f.school ? -2.9 : -1.75) + f.h + 0.06 * Math.sin(t * 1.3 + f.a * 5);
+      fy = Math.max(fy, S.ground(fx, fz) + 0.2);
+      fishMesh.setMatrixAt(i, matrixFrom(M, fx, fy, fz, Math.atan2(-Math.cos(an) * dir * 0.6, -Math.sin(an) * dir) + 0.25 * Math.sin(t * 9 * f.sp + f.a * 9), 0, f.s));
+    }); fishMesh.instanceMatrix.needsUpdate = true;
+    jellies.forEach((j, i) => jellyMesh.setMatrixAt(i, matrixFrom(M, j.x, j.y + 0.22 * Math.sin(t * 0.5 + j.p), j.z, j.p, 0.12 * Math.sin(t * 0.8 + j.p), Math.max(1e-3, j.s * L.juice * (1 + 0.1 * Math.sin(t * 2.4 + j.p)))))); jellyMesh.instanceMatrix.needsUpdate = true;
+    BOATS.forEach(([bx, bz, yw], i) => { const r = 0.2, fx = Math.cos(yw), fz = -Math.sin(yw); boatMesh.setMatrixAt(i, matrixFrom(M, bx, waveAt(bx, bz) + 0.005, bz, yw + 0.06 * Math.sin(t * 0.5 + i * 2) * L.physics, Math.atan2(waveAt(bx + fx * r, bz + fz * r) - waveAt(bx - fx * r, bz - fz * r), 2 * r) * 0.8, 0.66)); }); boatMesh.instanceMatrix.needsUpdate = true;
+    if (z < 1) {
+      gulls.forEach((b, i) => {
+        const an = b.a + t * b.sp, dir = Math.sign(b.sp), x = b.x + Math.cos(an) * b.r, gz = b.z + Math.sin(an) * b.r, beat = Math.sin(t * 7 + b.a * 9) * smooth(-0.3, 0.5, Math.sin(t * 0.6 + b.a * 3));   // beats, then glides
+        gullM.makeRotationFromEuler(gullE.set(dir * 0.35, Math.atan2(-Math.cos(an) * dir, -Math.sin(an) * dir), 0, 'YXZ')).scale(v3.setScalar(b.s)).setPosition(x, b.y + 0.12 * Math.sin(t * 0.7 + b.a) + 0.02 * beat, gz);
+        gullMesh.setMatrixAt(i, gullM);
+        for (const side of [0, 1]) wingMesh.setMatrixAt(i * 2 + side, M.makeRotationY(side * Math.PI).premultiply(wingM.makeRotationX((side ? 1 : -1) * (0.16 + 0.5 * beat))).premultiply(gullM));
+      }); gullMesh.instanceMatrix.needsUpdate = wingMesh.instanceMatrix.needsUpdate = true;
+    }
+    beam.visible = z < 0.9; beam.rotation.set(0, -t * 0.55, -0.05);
+    if (beam.visible) {   // light does not pass through rock: the cone is cut to the distance of the first ground it meets
+      const a = t * 0.55; let d = 0.2;
+      for (; d < 3.6; d += 0.12) { const x = LAMP[0] + Math.cos(a) * d, z2 = LAMP[2] + Math.sin(a) * d; if (Math.abs(x) < S.HALF && Math.abs(z2) < S.HALF && S.ground(x, z2) > LAMP[1] - 0.05 * d) break; }
+      beamK += (Math.min(1, (d + 0.1) / 3.6) - beamK) * (1 - Math.exp(-dt * 14)); beam.scale.setScalar(beamK);
+    }
+    // Clouds drift slowly across, growing in and shrinking out at the ends. None hang over the sun.
+    CLOUDS.forEach(([x0, y, cz, size, run], i) => { const u = (cloudT * (0.8 + 0.1 * i) / run + i * 0.31) % 1; cloudMesh.setMatrixAt(i, matrixFrom(M, x0 + run * u, y + 0.04 * Math.sin(t * 0.5 + i * 2), cz, 0.2 * i, 0, Math.max(1e-3, size * smooth(0, 0.14, u) * smooth(1, 0.86, u)))); });
+    cloudT += dt * 0.09 * L.physics; cloudMesh.instanceMatrix.needsUpdate = true;
+    // The sun belongs to the ending: it sinks to rest behind the mountain as the sky turns pink.
+    const eve = U.uDawn.value; sun.visible = halo2.visible = shafts.visible = eve > 0.01;
+    U.uSunPos.value.set(SUNSET.x, SUNSET.y + 1.3 * (1 - eve), SUNSET.z); sun.position.copy(U.uSunPos.value); sun.scale.setScalar(Math.min(1, eve * 3)); U.uSun.value.lerpVectors(NOON, EVENING, eve).normalize();
+    v3.copy(U.uSunPos.value).project(cam); U.uSunUv.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5);
+
+    /* pickup */
+    const next = S.PICKUPS[get().count], show = play && z > 0.55 && next;
+    orb.visible = !!show; const halo = NT - 1; pa[halo * 3 + 1] = 0;
+    if (show) {
+      orb.position.set(next.x, next.y + 0.05 * Math.sin(t * 2), S.PLANE_Z);
+      const grow = 1 + 0.08 * Math.sin(t * 3.4); orb.scale.setScalar(grow); ring.rotation.set(t * 1.1, t * 0.7, 0); ring2.rotation.set(-t * 0.8, t * 1.3, 1);
+      pp.set([orb.position.x, orb.position.y, orb.position.z], halo * 3); pa.set([0.95 + 0.12 * Math.sin(t * 3.4), 0.42, 1], halo * 3);
+      const q = project(orb.position.x, orb.position.y, S.PLANE_Z), m = 58, tx2 = clamp(q.x, m, w - (wide ? 210 : m)), ty2 = clamp(q.y - Math.min(58, 0.3 * (h / playH)), !wide && q.x > w - 170 ? 290 : 128, h - 210);   // clear of the panel and the card
+      els.tag.style.opacity = '1'; els.tag.style.transform = `translate(${tx2}px, ${ty2}px) translate(-50%, -100%)`;
+    } else els.tag.style.opacity = '0';
+    offGlass.visible = play && (get().count < 6 || shipT < SHIP.lit);
+    const fly = play && shipT >= SHIP.let && shipT < SHIP.lit; parcel.visible = fly;
+    if (fly) {
+      const u = smooth(SHIP.let, SHIP.lit, shipT); parcel.position.set(lerp(parcelFrom.x, SCREEN[0], u), lerp(parcelFrom.y, SCREEN[1], u) + 0.28 * Math.sin(u * Math.PI), lerp(parcelFrom.z, SCREEN[2], u)); parcel.scale.setScalar(1 - 0.35 * u);
+      pp.set([parcel.position.x, parcel.position.y, parcel.position.z], halo * 3); pa.set([0.6, 0.45, 1], halo * 3);
+      if (Math.random() < dt * 40) sparks(parcel.position.x, parcel.position.y, 1, 0.25);
+    } else if (play && shipT >= SHIP.lit) { const f = 1 - smooth(SHIP.lit, SHIP.lit + 1.1, shipT); pp.set([SCREEN[0], SCREEN[1], SCREEN[2] + 0.15], halo * 3); pa.set([1 + 0.5 * f, 0.16 + 0.34 * f, 1], halo * 3); }
+
+    /* the way there: gold dots streaming from the sub to the next light */
+    const dx = show ? orb.position.x - px : 0, dy = show ? orb.position.y - py : 0, far = Math.hypot(dx, dy) || 1, run = far - 0.45;
+    for (let i = 0; i < NG; i++) {
+      const j = (NT - 1 - NG + i) * 3, d = (i + ((t * 1.6) % 1)) * 0.17, a = show && !scroll && d < run ? Math.min(1, d * 5, (run - d) * 5) : 0;
+      if (a > 0) pp.set([px + (dx / far) * (0.3 + d), py + (dy / far) * (0.3 + d), S.PLANE_Z], j);
+      pa.set([0.085, a, 1], j);
+    }
+    /* what your finger is doing: a line from the sub to where it is headed */
+    const me = project(px, py, S.PLANE_Z), mx = me.x, my = me.y, sail = play && !scroll && zoomT > 0.9;
+    const to = ptr ?? (goal ? project(goal.x, goal.y, S.PLANE_Z) : null);
+    els.tether.style.opacity = sail && to ? '1' : '0';
+    if (sail && to) { els.tether.style.width = `${Math.hypot(to.x - mx, to.y - my)}px`; els.tether.style.transform = `translate(${mx}px, ${my}px) rotate(${Math.atan2(to.y - my, to.x - mx)}rad)`; }
+    /* the demo hand: until they have steered a little, and again whenever they stall */
+    const teach = sail && !ptr && !goal && !!next && still > (steered < 0.7 ? 0.15 : 5);
+    els.coach.toggleAttribute('data-on', teach);
+    if (teach) { const len = Math.min(150, (far * h) / playH - 20) / far; els.coach.style.transform = `translate(${mx}px, ${my}px)`; els.coach.style.setProperty('--dx', `${dx * len}px`); els.coach.style.setProperty('--dy', `${-dy * len}px`); }
+
+    /* points */
+    if (play && speed > 0.25 && Math.random() < speed * dt * 16) bubble(px - faceT * 0.3, py + (Math.random() - 0.5) * 0.08, S.PLANE_Z, -s.vx * 0.1, 0.3 + Math.random() * 0.2, 0.02 + Math.random() * 0.035);
+    if (!play && Math.random() < dt * 9 * L.physics) { v3.set(-1.1, 0.1, 0); hull.localToWorld(v3); bubble(v3.x + (Math.random() - 0.5) * 0.2, v3.y, v3.z, 0, 0.5 + Math.random() * 0.2, 0.035 + Math.random() * 0.045); }
+    if (play && whirr > 12 && Math.random() < dt * 14) { v3.set(WRIST[0] + 0.5, WRIST[1], WRIST[2]); arms[1].g.localToWorld(v3); bubble(v3.x, v3.y, v3.z, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.4, 0.014 + Math.random() * 0.016); }   // the drill churns the water
+    for (let i = 0; i < NB; i++) if (life[i] > 0) {
+      life[i] -= dt * 0.32; const j = i * 3; pp[j] += (vel[j] + 0.08 * Math.sin(t * 3 + i)) * dt; pp[j + 1] += (vel[j + 1] + 0.12) * dt; vel[j] *= 1 - 1.5 * dt;
+      if (life[i] <= 0 || pp[j + 1] > -0.1) { life[i] = 0; pa[j + 1] = 0; } else pa[j + 1] = Math.min(0.9, life[i] * 3) * lerp(0.45, 0.9, L.artBg);
+    }
+    for (let i = NB; i < NB + NP; i++) { const j = i * 3; pp[j + 1] += dt * 0.03 * Math.sin(t * 0.4 + life[i]); pa.set([0.05, L.light * (0.25 + 0.6 * Math.max(0, Math.sin(t * 0.9 + life[i] * 3)) ** 2) * (0.4 + 0.6 * L.juice), 1], j); }
+    for (let i = NB + NP; i < NB + NP + NS; i++) { const j = i * 3; if (life[i] > 0) { life[i] -= dt * 1.1; const d = 1 - 2.6 * dt; for (let q = 0; q < 3; q++) { vel[j + q] *= d; pp[j + q] += vel[j + q] * dt; } } pa.set([0.1 * Math.max(0, life[i]), Math.max(0, life[i]), 1], j); }
+    PEARLS.forEach((p, i) => { const j = (NB + NP + NS + i) * 3; pp.set([p.x, p.y + 0.03 * Math.sin(t * 2.5 + i), S.PLANE_Z], j); pa.set([0.2, juicy && !got[i] ? 0.95 : 0, 1], j); });
+    aPos.needsUpdate = aA.needsUpdate = true; pm.uniforms.uPx.value = (gl.domElement.height / TAN) * cam.zoom;
+
+    /* gauge */
+    const deep = Math.max(0, -sub.position.y * S.METRES);
+    els.needle.setAttribute('transform', `rotate(${lerp(-130, 130, Math.min(1, deep / 50)).toFixed(1)} 80 80)`);
+    if (frames % 6 === 0) els.metres.textContent = `${Math.round(deep)} m`;
+    sound.update(L.sound, speed, t, play ? 'sub' : get().ended ? 'surface' : 'off');
+    frames++;
+  }
+
+  let raf = 0, last = 0;
+  const loop = (now: number) => {
+    if (dead) return; raf = requestAnimationFrame(loop);
+    const dt = Math.min(0.1, (now - last) / 1000 || 0.016); govern((now - last) / 1000); last = now;
+    tick(dt); gl.render(scene, cam);
+  };
+  resize(); tick(0.016); gl.render(scene, cam);   // compile the shaders here, behind the loader
+  raf = requestAnimationFrame((n) => { last = n; loop(n); });
+
+  function begin(mode: 'sail' | 'scroll') {
+    sound.unlock(); s = S.newSub(); prev = { x: s.x, y: s.y }; crates = S.newCrates(); got = []; shipT = -1; scrollP = scrollGoal = scrollVel = 0; still = steered = 0; orb3.yaw = orb3.yawTo = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.vyaw = 0; cx = s.x; cy = s.y; faceT = -1; yaw = HERO.yaw; blur();
+    set({ mode, count: 0, ended: false, pearls: 0, toggles: ALL_ON });
+  }
+  return {
+    begin,
+    /** Swap how you travel without losing progress. */
+    swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
+    home() { set({ mode: 'hero', count: 0, ended: false }); },
+    dash() { dash = true; },
+    mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
+    /** For tests: jump the clock and read what the frame costs. */
+    debug: { gl, cam, arms: () => ({ open, grab, whirr, shipT }), sound, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
+    dispose() {
+      dead = true; cancelAnimationFrame(raf); ro.disconnect(); sound.dispose(); trash.forEach((d) => d.dispose()); gl.dispose();
+      removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);
+      stage.removeEventListener('pointerdown', pd); stage.removeEventListener('pointermove', pmv); stage.removeEventListener('pointerup', clear); stage.removeEventListener('pointercancel', clear); stage.removeEventListener('wheel', wheel); stage.removeEventListener('mousedown', noAuto);
+    },
+  };
+}

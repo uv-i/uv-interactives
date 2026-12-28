@@ -1,0 +1,46 @@
+// node src/dive/sim.check.mjs
+import assert from 'node:assert';
+import * as S from './sim.ts';
+
+const go = (feel, frames, input, from) => {
+  const s = S.newSub(from ?? { x: -2, y: -2 });
+  for (let i = 0; i < frames; i++) S.stepSub(s, input, feel, i * S.STEP);
+  return s;
+};
+const right = { x: 1, y: 0, dash: false }, none = { x: 0, y: 0, dash: false };
+
+// Quick to answer in both feels: half of top speed inside a quarter second.
+for (const f of [S.FEEL_GREY, S.FEEL_REAL]) assert(go(f, 15, right).vx > 0.5 * go(f, 150, right, { x: -2.6, y: -2 }).vx * 0.99 || go(f, 15, right).vx > 0.7);
+// Physics glides after release, grey stops dead.
+const coast = (f) => { const s = go(f, 60, right); const x = s.x; for (let i = 0; i < 60; i++) S.stepSub(s, none, f, 0); return s.x - x; };
+assert(coast(S.FEEL_REAL) > 3 * coast(S.FEEL_GREY));
+// Never leaves the water, even when dashed into every wall.
+for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1]]) {
+  const s = go(S.FEEL_REAL, 600, { x, y, dash: true });
+  assert(Math.abs(s.x) < S.HALF && s.y < -0.3 && s.y > S.ground(s.x, S.PLANE_Z));
+}
+// Every pickup is in open water, and reachable by steering straight at it.
+let s = S.newSub(), secs = 0;
+const crates = S.newCrates();
+for (const [i, p] of S.PICKUPS.entries()) {
+  assert(p.y > S.ground(p.x, S.PLANE_Z) + S.SUB_R + 0.12, `pickup ${i} is in the floor`);
+  let n = 0;
+  while (Math.hypot(p.x - s.x, p.y - s.y) > 0.42) {
+    S.stepSub(s, { x: p.x - s.x, y: p.y - s.y, dash: false }, S.mixFeel(i ? 1 : 0), n * S.STEP);
+    S.stepCrates(crates, s, i ? 1 : 0, n * S.STEP);
+    assert(++n < 600, `pickup ${i} not reached in 10 s`);
+  }
+  secs += n * S.STEP;
+  console.log(`pickup ${i}: ${(n * S.STEP).toFixed(1)} s`);
+}
+// The footpath: dry, never steeper than a person can walk, lying on the ground, and it reaches both doors and the jetty.
+for (const [i, [x, y, z]] of S.PATH.entries()) {
+  assert(y > 0.15 && Math.abs(S.ground(x, z) - y) < 0.01, `path leaves the ground at ${x}, ${z}`);
+  if (i) { const [a, b, c] = S.PATH[i - 1]; assert(Math.abs(y - b) / Math.hypot(x - a, z - c) < 0.65, `path too steep at ${x}, ${z}`); }
+}
+for (const [x, z, r] of [[S.HOUSE.x, S.HOUSE.z, 0.32], [S.LIGHTHOUSE.x, S.LIGHTHOUSE.z, 0.32], [-0.95, -1.1, 0.1]]) assert(S.toPath(x, z).d < r);
+// Same seed, same sea. Scroll path ends at the cabinet.
+assert.equal(S.rng(4821)(), S.rng(4821)());
+assert.deepEqual(S.scrollSpot(1), S.PICKUPS[5]);
+assert.deepEqual(S.scrollSpot(0), S.START);
+console.log(`ok, straight run ${secs.toFixed(1)} s`);

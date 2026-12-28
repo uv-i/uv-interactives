@@ -4,6 +4,7 @@ import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import '@/styles/globals.css';
 import { Providers } from '@/app/providers';
+import { SiteOnly } from '@/app/SiteOnly';
 import { PageTransition } from '@/app/PageTransition';
 import { SceneBackdrop } from '@/scene/SceneBackdrop';
 import { NavBar } from '@/shared/layout/NavBar';
@@ -44,14 +45,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <JsonLd data={organizationLd(studioConfig)} />
         <JsonLd data={personLd(studioConfig)} />
         <Providers>
-          <SceneBackdrop className="pointer-events-none fixed inset-0 -z-10" />
-          <NavBar />
+          <SiteOnly>
+            <SceneBackdrop className="pointer-events-none fixed inset-0 -z-10" />
+            <NavBar />
+          </SiteOnly>
           <PageTransition>
             <main id="main" className="pb-12">{children}</main>
           </PageTransition>
-          <Footer />
+          <SiteOnly><Footer /></SiteOnly>
         </Providers>
-        <PerfHud />
+        <SiteOnly><PerfHud /></SiteOnly>
         <Analytics />
         <SpeedInsights />
       </body>

@@ -1,0 +1,150 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { ArrowDown, Check, Gamepad2, Menu, MousePointer2, Pointer, Rotate3d, Volume2, VolumeX, X, Zap } from 'lucide-react';
+import { detectQuality } from '@/scene/quality/detectQuality';
+import { STOPS } from './copy';
+import { Loader } from './Loader';
+import type { DiveApi } from './engine';
+import { LAYERS } from './sim';
+import { useDive } from './store';
+import css from './dive.module.css';
+
+const NAV = [['/games', 'Games'], ['/lab', 'Dev Lab'], ['/contact', 'Contact']];
+type Boot = 'loading' | 'ready' | 'flat';
+
+export function Dive({ font }: { font: string }) {
+  const { mode, count, ended, pearls, toggles, muted, looking } = useDive();
+  const [boot, setBoot] = useState<Boot>('loading');
+  const [menu, setMenu] = useState(false);
+  const [read, setRead] = useState<number | null>(null);   // an earlier layer reopened from the list
+  const [touch, setTouch] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null), tag = useRef<HTMLDivElement>(null), coach = useRef<HTMLDivElement>(null), tether = useRef<HTMLDivElement>(null), needle = useRef<SVGPathElement>(null), metres = useRef<HTMLElement>(null);
+  const api = useRef<DiveApi | null>(null), queued = useRef<'sail' | 'scroll' | null>(null);
+
+  useEffect(() => {
+    const q = detectQuality(); let gone = false;
+    setTouch(window.matchMedia('(pointer: coarse)').matches);
+    const asked = Math.floor(Number(new URLSearchParams(location.search).get('sea')));
+    const seed = asked >= 1 && asked <= 9999 ? asked : 1 + Math.floor(Math.random() * 9999);
+    useDive.setState(useDive.getInitialState());
+    if (!q.enable3D) { setBoot('flat'); return; }
+    import('./engine').then(({ createDive }) => {
+      if (gone || !canvas.current) return;
+      api.current = createDive({ canvas: canvas.current, tag: tag.current!, coach: coach.current!, tether: tether.current!, needle: needle.current!, metres: metres.current! }, { tier: q.tier, seed });
+      if (process.env.NODE_ENV === 'development' || location.search.includes('debug')) (window as unknown as { dive: DiveApi }).dive = api.current;
+      setBoot('ready');
+      if (queued.current) api.current.begin(queued.current);
+    }).catch((err) => { console.error(err); if (!gone) setBoot('flat'); });
+    return () => { gone = true; api.current?.dispose(); api.current = null; };
+  }, []);
+
+  useEffect(() => setRead(null), [count, mode]);
+
+  const begin = (m: 'sail' | 'scroll') => { setMenu(false); if (api.current) api.current.begin(m); else queued.current = m; };
+  const diving = mode !== 'hero' && !ended, shown = read ?? count - 1, stop = shown >= 0 ? STOPS[shown] : null, next = STOPS[count];
+
+  const nav = (
+    <header className={css.top}>
+      <Link href="/" className={css.brand}><Image src="/uv-mark.png" alt="" width={44} height={70} priority /><span>UV Interactives</span></Link>
+      <nav aria-label="Main" className={css.links}>{NAV.map(([href, label]) => <Link key={href} href={href} className={css.pill}>{label}</Link>)}</nav>
+      <button type="button" className={`${css.pill} ${css.menuBtn}`} aria-expanded={menu} aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
+      {menu ? <nav aria-label="Mobile menu" className={`${css.clay} ${css.sheetNav}`}>{NAV.map(([href, label]) => <Link key={href} href={href}>{label}</Link>)}</nav> : null}
+    </header>
+  );
+
+  if (boot === 'flat') return (
+    <div className={`${css.root} ${css.flat} ${font}`}>
+      {nav}
+      <picture><source media="(max-width: 700px)" srcSet="/dive/violet-m.jpg" /><img src="/dive/violet.jpg" alt="A cut-out block of ocean with a lighthouse on top and a yellow submarine exploring the reef below." /></picture>
+      <div className={css.flatBody}>
+        <h1>Dive into an unfinished game</h1>
+        <p>A game starts as grey boxes. Each of these layers turns it into something you want to keep playing.</p>
+        <ol>{STOPS.map((s) => <li key={s.name} className={css.clay}><h2>{s.name}</h2><p>{s.line}</p><Link href={s.href}>{s.learn}</Link></li>)}</ol>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className={`${css.root} ${font}`} data-mode={mode} data-ended={ended || undefined} data-looking={looking || undefined}>
+      <div className={css.stage}>
+        <canvas ref={canvas} className={css.canvas} data-on={boot === 'ready' || undefined} aria-hidden="true" />
+        {nav}
+        <Loader gone={boot === 'ready'} />
+
+        {mode === 'hero' ? (
+          <section className={css.hero}>
+            <h1>Dive into an <br />unfinished game</h1>
+            <p className={css.long}>It starts as grey boxes. Steer down and every depth adds a layer, until you’ve finished it yourself.</p>
+            <p className={css.short}>Every depth adds a layer.</p>
+            <div className={css.cta}>
+              <button type="button" className={`${css.btn} ${css.gold}`} onClick={() => begin('sail')}>Start the dive</button>
+              <button type="button" className={css.btn} onClick={() => begin('scroll')}>Scroll instead</button>
+            </div>
+          </section>
+        ) : null}
+
+        <aside className={`${css.clay} ${css.depth}`} data-hide={!diving || undefined} aria-label="Dive progress">
+          <svg viewBox="0 0 160 160" aria-hidden="true">
+            <defs><linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ffe7a3" /><stop offset=".45" stopColor="#c98a2f" /><stop offset=".65" stopColor="#8c5a1c" /><stop offset="1" stopColor="#f0c266" /></linearGradient></defs>
+            <circle cx="80" cy="80" r="76" fill="url(#brass)" /><circle cx="80" cy="80" r="64" fill="#fff3d6" />
+            {Array.from({ length: 11 }, (_, i) => <path key={i} d="M80 22v8" stroke="#2a1466" strokeWidth="4" strokeLinecap="round" transform={`rotate(${-130 + i * 26} 80 80)`} />)}
+            <path ref={needle} d="M80 80V40" stroke="#d2381f" strokeWidth="6" strokeLinecap="round" /><circle cx="80" cy="80" r="8" fill="#2a1466" />
+          </svg>
+          <p className={css.metres}><b ref={metres}>9 m</b> deep</p>
+          <p className={css.tally}>{count} of 6 layers</p>
+          <ol>{STOPS.map((s, i) => (
+            <li key={s.name} data-done={i < count || undefined} data-now={i === count || undefined}>
+              {i < count ? <button type="button" aria-expanded={shown === i} onClick={() => setRead(i)}><i><Check strokeWidth={4} /></i><span>{s.name}</span></button> : <div><i /><span>{s.name}</span></div>}
+            </li>
+          ))}</ol>
+          {pearls && count >= 5 ? <p className={css.pearls}>{pearls} {pearls === 1 ? 'pearl' : 'pearls'}</p> : null}
+        </aside>
+
+        <div ref={tether} className={css.tether} aria-hidden="true" />
+        <div ref={tag} className={css.tag} aria-hidden="true">{next?.name}</div>
+        <div ref={coach} className={css.coach} aria-hidden="true"><span>{touch ? <Pointer /> : <MousePointer2 />}</span></div>
+
+        <div aria-live="polite" className={css.cardWrap}>
+          {diving ? (
+            <div key={`${count}-${shown}`} className={`${css.clay} ${css.card}`}>
+              {stop ? <><b>{stop.name} added</b><span>{stop.line}</span>{shown < 5 ? <Link href={stop.href} target="_blank">Learn it: {stop.learn}</Link> : null}</>
+                : <><b>{mode === 'scroll' ? (touch ? 'Swipe up to dive' : 'Scroll down to dive') : touch ? 'Hold and drag to steer' : 'Hold the mouse to steer'}</b>
+                  <span>{mode === 'scroll' ? 'Every gold light on the way adds a layer to this grey game.' : `${touch ? 'The sub follows your finger.' : 'The sub follows it. Arrow keys work too.'} Collect the gold light to build your first layer.`}</span></>}
+              {next ? <p className={css.next}><i />Next: {next.name}{mode === 'sail' ? <small>follow the gold dots</small> : null}</p> : null}
+            </div>
+          ) : null}
+        </div>
+
+        {diving ? (
+          <div className={css.tools}>
+            <button type="button" className={css.pill} onClick={() => api.current?.swap(mode === 'sail' ? 'scroll' : 'sail')}>{mode === 'sail' ? <><ArrowDown /> Scroll instead</> : <><Gamepad2 /> Steer instead</>}</button>
+            {count >= 4 ? <button type="button" className={css.pill} aria-pressed={muted} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} onClick={() => api.current?.mute(!muted)}>{muted ? <VolumeX /> : <Volume2 />}</button> : null}
+            {count >= 5 && mode === 'sail' ? <button type="button" className={`${css.pill} ${css.gold}`} onClick={() => api.current?.dash()}><Zap /> Dash{touch ? '' : ' (Space)'}</button> : null}
+          </div>
+        ) : null}
+
+        {ended ? (
+          <section className={css.end}>
+            <h2>You finished it</h2>
+            <p>Six layers turned grey boxes into a game. Switch one off to see what it was doing.</p>
+            <div className={css.toggles} role="group" aria-label="Game layers">
+              {LAYERS.map((l, i) => <button key={l} type="button" className={css.pill} aria-pressed={toggles[l]} onClick={() => useDive.setState((s) => ({ toggles: { ...s.toggles, [l]: !s.toggles[l] } }))}>{STOPS[i].name}</button>)}
+            </div>
+            <div className={css.cta}>
+              <Link className={`${css.btn} ${css.gold}`} href="/games">See the games</Link>
+              <Link className={css.btn} href="/lab">Learn to build one</Link>
+            </div>
+            <p className={css.again}>
+              <button type="button" onClick={() => begin('sail')}>Dive again</button>
+            </p>
+          </section>
+        ) : null}
+
+        {!diving && boot === 'ready' ? <p className={css.lookHint}><Rotate3d />{touch ? 'One finger turns it, two zoom and move' : 'Drag to turn, scroll to zoom, middle-drag to move'}</p> : null}
+      </div>
+    </div>
+  );
+}

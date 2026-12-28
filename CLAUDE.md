@@ -1311,3 +1311,85 @@ for BODY text rejected (readability/credibility) → hand accents only.
   at the end of globals.css): blurring over a moving WebGL canvas is re-done every frame.
 - Not done, next levers if a real phone is still slow: drop the 5 point lights on low tier,
   cap the low tier at 30 fps, or fall back to `MobileBackdrop` when the governor hits its floor.
+
+## Session — The Unfinished Game: `/dive` prototype (2026-12-27, branch `unfinished-game`)
+- **New direction (locked with the owner):** a submarine dives through a cut-out block of ocean;
+  each depth adds a layer: physics, art, light, sound, juice, ship it. Violet & Gold, clay UI,
+  one brass gauge, pink sunrise ENDING (no theme switcher in the world). Steering is the main
+  way through, scrolling the backup. Style frames: `art/styleframes/` (Blender, `block.py`).
+- **Everything is in `src/dive/`, plain three.js, no R3F, no model files.** `sim.ts` = rules
+  (movement, pickups, scroll path; check: `node src/dive/sim.check.mjs`). `kit.ts` = geometry
+  builder. `world.ts` = all props, seeded. `shaders.ts` = one lit shader + translucents.
+  `engine.ts` = camera, input, frame loop. `store.ts` = only what the UI draws. `Dive.tsx` = UI.
+- **A layer is a uniform easing 0..1.** `count` (pickups reached) is the one progress value for
+  steering and scrolling. Every prop carries its own grey box in the same mesh (`aAux.x` = 1
+  prop, -1 box); the art flood (`uArtR`, a growing sphere) swaps them in the vertex shader.
+- **Scale trick:** the sub is 1.12 on the poster and 0.27 in play (`HERO.scale`, `PLAY_SCALE`).
+- **The seed (`?sea=1..9999`) varies the reef and fish only.** Route, pickups, cabinet fixed.
+- **Site shell steps aside on `/dive`** (`app/SiteOnly.tsx`, `isBare`): no old 3D, nav, Leo, loader.
+  The old world is untouched. Delete it only after `/dive` passes on the owner's real phone.
+- `/dive` is `noindex` until it becomes the home page.
+- `?debug` exposes `window.dive` (`debug.step`, `debug.warp`, `debug.gl`) in production too.
+- **Measured** (production build, Intel UHD, 1920x1080): 64-96 fps; 549 KB transferred for the
+  whole page. Real phone NOT measured. Pass bar: sailing in 3 s on 4G, 30 fps or better.
+
+## Session — /dive after the owner's first phone test (2026-12-27, branch `unfinished-game`)
+- Phone verdict: smooth. Load felt like 3-5 s, goals and controls were unclear, page scroll broke the illusion.
+- **`Loader.tsx`:** in the first HTML, CSS transform/opacity only, so it moves before scripts arrive and while the
+  world is being built. `createDive` renders one frame before returning, so shaders compile behind it.
+- **The page never scrolls on `/dive`** (`.stage` is `position: fixed`). Scroll mode is a virtual scroll in
+  `engine.ts` (`scrollGoal`, wheel / swipe / keys). Do not go back to page scroll: it slides the phone's address bar.
+- **First-timer cues:** demo hand (`coach`), finger ring + dotted line (`tether`), gold trail (`NG` points) and a
+  name label (`tag`) on the next light. A quick tap means "go there" (`goal`). They replace the old arrow.
+- **Look around** (hero and ending): drag turns, wheel / pinch zooms toward the pointer (`orb3`, `zoomAt`).
+  All four sides now have rock layers, an inner water wall and an outer glass pane; culling picks which is seen.
+- **Side edges hidden while diving:** `lo`/`hi` in `tick` limit the camera by where the outer view rays cross the
+  front face; `REACH` in `sim.ts` stops the sub short of them (and of the side panel).
+- **Waves** are one swell family rolling into the island corner. GLSL `wave` and `waveAt` in `shaders.ts` MUST match.
+  Island has a flat shelf at ~0.3 so the house stays dry with physics off. Boats, gulls, lighthouse beam added.
+- Share Sea button removed; `?sea=` still works for testing. `window.dive.debug.cam` added.
+
+## Session — /dive passed the phone test; sound, sun, fossils, panning (2026-12-27, branch `unfinished-game`)
+- **Sound (`sound.ts`):** sea loop is 9 s with its tail blended into its head (the old one faded to silence every 4 s);
+  engine hum has overtones (it was 52-78 Hz, silent on phones); whale calls while diving; gulls and brighter surf on the
+  pink ending. RULE: anything below ~200 Hz needs harmonics above it. `dive.debug.sound.tap()` measures the output.
+- **Sun and rays:** a visible sun (`uSunPos`), three drifting clouds (`uCl`) and `gap()` in `shaders.ts`. Rays
+  (`rayMaterial`) start at the sun and are lit only where a cloud is not in the way; the sea's cloud shadows use the same
+  function. Moving clouds move the rays by themselves. `CLOUD_Y` must stay below the sun.
+- **`fossils.ts`:** skeletons, shells, crystals and an old controller in all four cut faces. `buried()` checks each one
+  fits inside the rock; run it after moving any.
+- **Pan:** middle-mouse drag, two-finger drag, or shift + arrows (`pan` in `engine.ts`).
+- **`Kit.tube` was wound inside-out** (coral, kelp, everything): fixed.
+
+## Session — /dive: evening ending, mountain, five submarine candidates (2026-12-27, branch `unfinished-game`)
+- **Sun, glow and shafts exist only at the pink ending** (`uDawn`). Supersedes the "Sun and rays" note above: `gap()`,
+  `uCl`, `CLOUD_Y` and `rayMaterial` are gone. The sun (`SUNSET` in `engine.ts`) sinks behind the mountain; rays are faint
+  streaks in `haloMaterial`; `shaftMaterial` is four soft underwater shafts. Clouds (`CLOUDS`) are scenery only.
+- **Mountain** = `PEAK` in `sim.ts` (part of `ground()`). `PLOTS` level the ground under a building; the lighthouse
+  used to stand on a slope with half its base in the air. RULE: anything built on the island needs a plot or a stone base.
+- **Fossils:** 9 pieces in 4 loose groups, broken, half sunk in the rock. The owner found 18 evenly spaced ones too much.
+- **Sound master** 0.65 -> 0.49 (owner: about three quarters).
+
+## Session — /dive: the lion collector submarine (2026-12-27, branch `unfinished-game`)
+- **Submarine chosen:** salvage rig + the logo's lion (`submarine.ts`; replaces `subs.ts` and the `?pick` / `?sub` chooser,
+  both gone). Hull, two arms, two jaws and a drill are separate meshes; the arms are animated in `engine.ts` (`arms`):
+  the claw opens near a light and snaps shut on pickup, the drill spins with speed. `Loader.tsx` draws the same sub.
+- **Rays** are one ribbon each from the sun's disc through the surface to the deep (`rayMaterial`, `RAYS` = where they
+  enter the sea). Replaces `shaftMaterial` and the fan in `haloMaterial`. If `SUNSET`, `PEAK` or `RAYS` move, check that no
+  ray passes through land. The sky near the sun must stay below full red, or the disc vanishes into a white blob.
+- **House** has its own entry in `PLOTS` (`HOUSE` in `sim.ts`), clear of the mountain.
+- **Second pass (same day, after the owner's review):** the hull is now one teardrop (`radius(x)` in `submarine.ts`, widest
+  38% back). Anything on it goes through `skin()` (lies on the hull) or is faired and swept aft; the lion is mane scales,
+  low ears, a muzzle, eyes that are the two headlights (`EYE`, one beam each) and a tufted top fin. No crown, no separate head.
+- **Claw bug:** the second jaw is turned over with `rotation.x = pi`, which already mirrors it, so BOTH jaws take the same
+  `rotation.z`. Opposite signs made them tilt together and the claw never opened. `dive.debug.arms()` reads the state.
+
+## Session — /dive: one scale for the whole cube, a proper "Ship it" moment (2026-12-27, branch `unfinished-game`)
+- **SCALE RULE (`sim.ts` header):** 1 unit = 9.2 m, the depth gauge's own number. Lighthouse 1.5, mountain 3.4, house 0.55,
+  trees 0.3-0.65, boats 0.45, sub 0.57 in play. Exceptions on purpose: the arcade machine and the poster's sub (0.86).
+  Many small trees are what make the mountain read as big. Mountain fills the back corner; lighthouse and house swapped sides.
+- **Shipping (`SHIP`, `shipT` in `engine.ts`):** catch -> hover beside the machine -> light flies in -> dark glass
+  (`buildOffGlass`) goes, screen on -> camera leaves at 3.1 s. The machine is OFF until then. `CABINET` in `sim.ts` moves it all.
+- **Lighthouse beam** is cut at the first ground it meets (`beamK`); it used to shine through the mountain.
+- **Footpath:** `WAY` / `PATH` in `sim.ts` joins the house door, jetty and lighthouse door. `ground()` cuts a ledge for it and
+  `footpath()` in `world.ts` lays the ribbon and lamps. Move a building and its end of `WAY` must move too; `sim.check.mjs` fails if not.

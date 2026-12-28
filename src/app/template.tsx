@@ -1,7 +1,9 @@
 'use client';
 
 import { motion, useReducedMotion } from 'framer-motion';
+import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { isBare } from '@/app/SiteOnly';
 
 /**
  * App Router re-mounts this on every navigation, giving us a clean
@@ -9,7 +11,8 @@ import type { ReactNode } from 'react';
  */
 export default function Template({ children }: { children: ReactNode }) {
   const reduce = useReducedMotion();
-  if (reduce) return <>{children}</>;
+  const bare = isBare(usePathname());   // the dive's headline must paint at once, not fade in
+  if (reduce || bare) return <>{children}</>;
 
   return (
     <motion.div

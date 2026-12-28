@@ -16,6 +16,7 @@ import { IslandHUD } from '@/scene/IslandHUD';
 import { useIslandStore } from '@/scene/islandStore';
 import { ThemeSync } from '@/scene/theme/ThemeSync';
 
+import { isBare } from '@/app/SiteOnly';
 import { LoadingScreen } from '@/shared/loader/LoadingScreen';
 
 function RouterBridge() {
@@ -51,6 +52,8 @@ function IslandSync() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
+  const bare = isBare(usePathname());
+  if (bare) return <QualityProvider>{children}</QualityProvider>;
   return (
     <QualityProvider>
       <ThemeSync />

@@ -1,0 +1,275 @@
+/** Builds the block, island, reef, cabinet, sub and small life. Pure geometry. */
+import { Color, Matrix4, Vector3 } from 'three';
+import { fossils } from './fossils';
+import { Kit, type P3 } from './kit';
+import { PAL } from './palette';
+import { BOTTOM, CABINET, HALF, HOUSE, LIGHTHOUSE, PATH, PLANE_Z, toPath, ground, rng } from './sim';
+
+const c1 = new Color(), c2 = new Color(), c3 = new Color();
+
+function terrain(k: Kit) {
+  const n = 46, P: Vector3[][] = [], r = rng(7);
+  for (let j = 0; j <= n; j++) {
+    P.push([]);
+    for (let i = 0; i <= n; i++) {
+      const edge = i === 0 || j === 0 || i === n || j === n, cell = (2 * HALF) / n;
+      // Nudged off the grid so the facets look carved, not computed.
+      const x = -HALF + i * cell + (edge ? 0 : (r() - 0.5) * cell * 0.7), z = -HALF + j * cell + (edge ? 0 : (r() - 0.5) * cell * 0.7);
+      P[j].push(new Vector3(x, ground(x, z), z));
+    }
+  }
+  const pos: number[] = [], col: number[] = [], a = new Vector3(), b = new Vector3();
+  const snow = new Color('#' + PAL.wall), rock = c1.set('#' + PAL.rock).clone(), sand = c2.set('#' + PAL.sand).clone(), grass = c3.set('#' + PAL.grass).clone();
+  const tri = (p: Vector3, q: Vector3, s: Vector3) => {
+    const ny = a.subVectors(q, p).cross(b.subVectors(s, p)).normalize().y, y = (p.y + q.y + s.y) / 3;
+    const c = y > 2.3 + 0.12 * Math.sin(p.x * 9 + p.z * 7) ? snow : ny > 0.8 || (y > 0.75 && ny > 0.5) ? (y > 0.6 ? grass : sand) : rock, shade = 0.94 + r() * 0.1;
+    for (const t of [p, q, s]) { pos.push(t.x, t.y, t.z); col.push(c.r * shade, c.g * shade, c.b * shade); }
+  };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const A = P[j][i], B = P[j][i + 1], C = P[j + 1][i + 1], D = P[j + 1][i];
+    if ((i + j) % 2) { tri(A, D, B); tri(B, D, C); } else { tri(A, D, C); tri(A, C, B); }
+  }
+  // Rock layers on the two cut faces: wavy ribbons clipped to the sea floor.
+  const dark = new Color('#' + PAL.cut), light = new Color('#' + PAL.cut2), m = 60, bands = 34;
+  for (const face of ['x', 'z']) for (const side of [1, -1]) for (let i = 0; i < m; i++) for (let s = 0; s < bands; s++) {
+    const at = (t: number, lvl: number): P3 => {
+      const u = -HALF + (2 * HALF * t) / m, x = face === 'x' ? side * HALF : u, z = face === 'x' ? u : side * HALF;
+      const y = lvl === 0 ? BOTTOM : BOTTOM + lvl * 0.3 + 0.1 * Math.sin(u * 1.6 + (face === 'x' ? 4.2 : 0) + lvl * 0.25);
+      return [x, Math.min(ground(x, z), Math.max(BOTTOM, y)), z];
+    };
+    const A = at(i, s), B = at(i + 1, s), C = at(i + 1, s === bands - 1 ? 60 : s + 1), D = at(i, s === bands - 1 ? 60 : s + 1);
+    if (A[1] === D[1] && B[1] === C[1]) continue;   // above the sea floor here
+    const c = s % 2 ? light : dark;
+    for (const t of (face === 'z') === (side > 0) ? [A, B, C, A, C, D] : [A, C, B, A, D, C]) { pos.push(...t); col.push(c.r, c.g, c.b); }
+  }
+  k.tris(pos, col);
+}
+
+/** The lighthouse lamp, where its beam starts. */
+const LH = 0.55;
+export const LAMP: P3 = [LIGHTHOUSE.x, ground(LIGHTHOUSE.x, LIGHTHOUSE.z) + 2.3 * LH, LIGHTHOUSE.z];
+
+function island(k: Kit) {
+  const at = (x: number, z: number, dy = 0): P3 => [x, ground(x, z) + dy, z];
+  k.prop([LAMP[0], LAMP[1] - 2.24 * LH, LAMP[2]], () => {
+    k.cyl(0.52, 0.46, 0.34, PAL.rock, { at: [0, -0.1, 0], seg: 18 });   // stone footing, sunk into the ground
+    for (let i = 0; i < 5; i++) { const r = 0.4 - 0.035 * i; k.cyl(r, r - 0.035, 0.4, i % 2 ? PAL.roof : PAL.wall, { at: [0, 0.2 + 0.4 * i, 0], seg: 28 }); }
+    k.box([0.17, 0.34, 0.05], PAL.wood, { at: [0.2, 0.23, 0.34], rot: [-0.08, 0.53, 0], r: 0.015 });
+    for (const [y, a] of [[0.95, 0.35], [1.55, 0.9]]) k.box([0.1, 0.16, 0.04], PAL.lamp, { at: [Math.sin(a) * (0.398 - 0.087 * y), y, Math.cos(a) * (0.398 - 0.087 * y)], rot: [0, a, 0], glow: 1, r: 0.012 });
+    k.cyl(0.36, 0.36, 0.08, PAL.dark, { at: [0, 2.04, 0], seg: 28 }).cyl(0.17, 0.17, 0.32, PAL.lamp, { at: [0, 2.24, 0], glow: 1 });
+    for (let i = 0; i < 6; i++) k.cyl(0.018, 0.018, 0.34, PAL.dark, { at: [0.2 * Math.cos(i * 1.047), 2.24, 0.2 * Math.sin(i * 1.047)], seg: 5 });
+    k.cyl(0.33, 0.04, 0.26, PAL.roof, { at: [0, 2.53, 0], seg: 28 }).ball(0.05, PAL.lamp, { at: [0, 2.7, 0], glow: 1, seg: 8 });
+  }, { scale: LH });
+  k.prop(at(HOUSE.x, HOUSE.z, 0.01), () => {
+    k.box([0.86, 0.3, 0.94], PAL.rock, { at: [0, -0.13, 0], r: 0.03 });   // stone base
+    k.extrude([[-0.36, 0], [0.36, 0], [0.36, 0.5], [0, 0.92], [-0.36, 0.5]], 0.8, PAL.wall, 0.015);
+    for (const s of [-1, 1]) k.box([0.64, 0.075, 1.06], PAL.roof, { at: [s * 0.235, 0.72, 0], rot: [0, 0, -s * 0.86], r: 0.025 });
+    k.box([0.2, 0.34, 0.04], PAL.wood, { at: [0, 0.17, 0.43], r: 0.012 }).cyl(0.085, 0.085, 0.03, PAL.lamp, { at: [0, 0.56, 0.43], rot: [Math.PI / 2, 0, 0], glow: 1 });
+    k.box([0.03, 0.18, 0.2], PAL.lamp, { at: [0.38, 0.27, 0.05], glow: 1, r: 0.01 }).box([0.13, 0.36, 0.13], PAL.wall, { at: [0.2, 0.95, -0.18], r: 0.015 });
+  }, { yaw: 0.5, scale: 0.58 });
+  // A wood on the lower slopes: many small trees are what make the mountain read as big.
+  const r = rng(23), put: number[][] = [[HOUSE.x, HOUSE.z, 0.42], [LIGHTHOUSE.x, LIGHTHOUSE.z, 0.36], [HOUSE.x + 0.3, HOUSE.z + 0.55, 0.38], [-1.0, -1.0, 0.24]];   // kept clear: both buildings, the front door, the jetty
+  for (let t = 0, made = 0; t < 900 && made < 21; t++) {
+    const x = -2.85 + r() * 2.9, z = -2.85 + r() * 2.9, y = ground(x, z), slope = Math.max(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => Math.abs(ground(x + a * 0.09, z + b * 0.09) - y))) / 0.09;   // all four sides: no roots over a cliff edge
+    if (y < 0.24 || y > 1.75 || slope > 1.75 || toPath(x, z).d < 0.2 || put.some(([a, b, d]) => Math.hypot(a - x, b - z) < d)) continue;
+    put.push([x, z, 0.24]); made++;
+    const s = (0.62 - 0.14 * y) * (0.8 + r() * 0.4), green = r() < 0.45 ? PAL.kelp : PAL.grass;   // smaller toward the tree line
+    k.prop([x, y - 0.03, z], () => {
+      k.cyl(0.045, 0.045, 0.34, PAL.wood, { at: [0, 0.08, 0], seg: 7 });
+      for (let i = 0; i < 3; i++) k.cone(0.3 - 0.075 * i, 0.38, green, { at: [0, 0.34 + 0.24 * i, 0], rot: [0, i, 0] });
+    }, { scale: s });
+  }
+  k.prop([-0.95, 0.02, -0.82], () => {
+    for (let i = 0; i < 12; i++) k.box([0.4, 0.05, 0.145], PAL.wood, { at: [0, 0.26, -0.66 + 0.17 * i], rot: [0, 0.02 * ((i % 3) - 1), 0], r: 0.012 });
+    for (const s of [-1, 1]) for (const i of [1, 4, 8, 11]) k.cyl(0.032, 0.032, 0.8, PAL.wood, { at: [s * 0.19, 0.02, -0.66 + 0.17 * i], seg: 8 });
+    k.cyl(0.022, 0.022, 0.5, PAL.wood, { at: [0.19, 0.53, 1.21], seg: 8 }).ball([0.05, 0.06, 0.05], PAL.lamp, { at: [0.19, 0.81, 1.21], glow: 1, seg: 10 });
+  }, { scale: 0.62 });
+}
+
+/** The footpath's surface: a packed-earth ribbon a little proud of the ledge that `ground` cuts for it. */
+function footpath(k: Kit) {
+  const W = 0.072, side = PATH.map((_, i) => {   // unit vector across the path
+    const a = PATH[Math.max(0, i - 1)], b = PATH[Math.min(PATH.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    return [-(b[2] - a[2]) / l, (b[0] - a[0]) / l];
+  });
+  const pos: number[] = [], col: number[] = [], top = new Color('#eebf86'), rim = new Color('#c78d5c');
+  const quad = (a: P3, b: P3, c: P3, d: P3, tint: Color, k2: number) => { for (const p of [a, b, c, a, c, d]) { pos.push(...p); col.push(tint.r * k2, tint.g * k2, tint.b * k2); } };
+  const at = (i: number, s: number, dy: number): P3 => [PATH[i][0] + side[i][0] * s, PATH[i][1] + dy, PATH[i][2] + side[i][1] * s];
+  for (let i = 0; i < PATH.length - 1; i++) {
+    const shade = 0.96 + 0.05 * ((i * 7) % 3) / 2;
+    quad(at(i, -W, 0.022), at(i, W, 0.022), at(i + 1, W, 0.022), at(i + 1, -W, 0.022), top, shade);
+    quad(at(i, W, 0.022), at(i, W + 0.025, -0.07), at(i + 1, W + 0.025, -0.07), at(i + 1, W, 0.022), rim, 1);
+    quad(at(i, -W - 0.025, -0.07), at(i, -W, 0.022), at(i + 1, -W, 0.022), at(i + 1, -W - 0.025, -0.07), rim, 1);
+  }
+  k.tris(pos, col);
+  // Lamp posts on the downhill side: at this size they are what says "people walk here".
+  for (const i of [9, 21, 31, 43, 53]) {
+    const s = ground(...spot(at(i, 0.3, 0))) < ground(...spot(at(i, -0.3, 0))) ? 1 : -1, [x, , z] = at(i, s * 0.115, 0);
+    k.prop([x, ground(x, z), z], () => { k.cyl(0.011, 0.009, 0.22, PAL.wood, { at: [0, 0.1, 0], seg: 6 }).ball([0.024, 0.03, 0.024], PAL.lamp, { at: [0, 0.225, 0], glow: 1, seg: 8 }); });
+  }
+}
+const spot = (p: P3): [number, number] => [p[0], p[2]];
+
+function reef(k: Kit, rand: () => number) {
+  const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)], range = (a: number, b: number) => a + rand() * (b - a);
+  const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.36], [CABINET.x, CABINET.z + 0.4, 0.3]];
+  const branch = (color: string) => {
+    const go = (p: Vector3, d: Vector3, r: number, len: number, depth: number) => {
+      const pts: P3[] = [[p.x, p.y, p.z]], rad = [r];
+      for (let i = 0; i < 2; i++) {
+        d.add(new Vector3(range(-0.25, 0.25), 0.12, range(-0.25, 0.25))).normalize(); p = p.clone().addScaledVector(d, len / 2);
+        pts.push([p.x, p.y, p.z]); rad.push(r * (1 - 0.17 * (i + 1)));
+      }
+      k.tube(pts, rad, color, 6, { sway: 0.05, ao: 0 });
+      if (depth) for (const s of [-1, 1]) go(p, d.clone().add(new Vector3(s * range(0.4, 0.8), 0.1, range(-0.5, 0.5))).normalize(), r * 0.72, len * 0.78, depth - 1);
+      else k.ball(r * 0.7, color, { at: [p.x, p.y, p.z], sway: 0.05, seg: 6, ao: 0 });
+    };
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + rand(); go(new Vector3(0, -0.05, 0), new Vector3(Math.cos(a) * 0.55, 1, Math.sin(a) * 0.55).normalize(), 0.062, 0.36, 2); }
+  };
+  const tubes = (color: string) => {
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + rand() * 0.5, d = i ? 0.15 : 0, h = range(0.25, 0.6), x = d * Math.cos(a), z = d * Math.sin(a);
+      k.cyl(0.06, 0.081, h, color, { at: [x, h / 2 - 0.03, z], seg: 12, ao: 0.4 }).cyl(0.056, 0.056, 0.008, PAL.dark, { at: [x, h - 0.03, z], seg: 12 });
+    }
+  };
+  const kelp = () => {
+    for (let i = 0; i < 5; i++) {
+      const ph = rand() * 6, x = range(-0.16, 0.16), z = range(-0.16, 0.16), h = range(1.0, 1.9), pts: P3[] = [], rad: number[] = [];
+      for (let t = 0; t < 8; t++) { pts.push([x + (0.1 * Math.sin(ph + t * 0.8) * t) / 4, -0.05 + (h * t) / 7, z + (0.06 * Math.cos(ph + t * 0.7) * t) / 4]); rad.push(0.042 * Math.sin(Math.PI * Math.min(1, 0.25 + (t / 7) * 0.75)) + 0.004); }
+      k.tube(pts, rad, PAL.kelp, 5, { sway: 0.2, ao: 0.5 });
+    }
+  };
+  for (let t = 0, made = 0; t < 4000 && made < 150; t++) {
+    const x = range(-HALF + 0.36, HALF - 0.36), z = range(-HALF + 0.36, HALF - 0.36), y = ground(x, z);
+    const slope = Math.hypot(ground(x + 0.08, z) - ground(x - 0.08, z), ground(x, z + 0.08) - ground(x, z - 0.08)) / 0.16;
+    if (y > -0.7 || slope > 0.75) continue;
+    let s = range(0.5, 0.95) * (y < -2.4 ? 1.05 : 0.8);
+    const lane = Math.abs(z - PLANE_Z) < 0.42;      // the sub flies here: low growth only
+    if (lane) s = range(0.36, 0.52);
+    if (used.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + 0.24 * s) ** 2)) continue;
+    used.push([x, z, 0.24 * s]); made++;
+    const kind = rand(), color = pick(PAL.coral), edge = Math.max(Math.abs(x), Math.abs(z)) > HALF - 0.65;
+    k.prop([x, y, z], () => {
+      if (kind < 0.3 && !edge && !lane) branch(color);
+      else if (kind < 0.5) tubes(color);
+      else if (kind < 0.62 && !lane) kelp();
+      else if (kind < 0.8) k.lump([0.24, 0.19, 0.24], color, 3, 0.07, rand, { at: [0, 0.08, 0], ao: 0.45 });
+      else k.lump([0.26, 0.2, 0.22], pick([PAL.rock, PAL.sand]), 1, 0.13, rand, { at: [0, 0.06, 0], flat: true, ao: 0.35 });
+    }, { yaw: rand() * 6.3, scale: s });
+  }
+}
+
+/** The treasure at the bottom: an arcade machine, half sunk in the sand and switched off. */
+const inCabinet = (k: Kit, fn: () => void, box: boolean) => k.prop([CABINET.x, ground(CABINET.x, CABINET.z) - 0.07, CABINET.z], fn, { tilt: [0.05, -0.2, -0.07], scale: CABINET.s, box: box ? undefined : false });
+function cabinet(k: Kit) {
+  inCabinet(k, () => {
+    k.extrude([[-0.36, 0], [0.32, 0], [0.32, 0.46], [0.42, 0.5], [0.42, 0.62], [0.16, 0.72], [0.1, 1.05], [0.3, 1.12], [0.22, 1.35], [-0.36, 1.35]], 0.56, PAL.sub, 0.02, { rot: [0, -Math.PI / 2, 0] });
+    const tilt = 0.18;   // the screen leans back
+    k.box([0.48, 0.3, 0.02], PAL.coral[0], { at: [0, 0.885, 0.16], rot: [-tilt, 0, 0], glow: 0.9, r: 0.008 });
+    ['0110110', '1111111', '1111111', '0111110', '0011100', '0001000'].forEach((row, i) => [...row].forEach((c, j) => {
+      if (c === '1') k.box([0.03, 0.03, 0.012], 'ffffff', { at: [(j - 3) * 0.034, 0.97 - i * 0.034, 0.158 + 0.0062 * i], rot: [-tilt, 0, 0], glow: 1, r: 0.002 });
+    }));
+    k.box([0.5, 0.17, 0.02], PAL.lamp, { at: [0, 1.235, 0.275], rot: [-0.33, 0, 0], glow: 1, r: 0.008 });
+    k.cyl(0.014, 0.014, 0.14, PAL.dark, { at: [-0.13, 0.72, 0.3], seg: 6 }).ball(0.04, PAL.coral[1], { at: [-0.13, 0.8, 0.3], seg: 10 });
+    k.cyl(0.03, 0.03, 0.03, PAL.coral[3], { at: [0.07, 0.68, 0.32], seg: 10 }).cyl(0.03, 0.03, 0.03, PAL.coral[0], { at: [0.16, 0.68, 0.32], seg: 10 });
+  }, true);
+}
+/** Dark glass over the screen and sign. Taken away when the last light goes in. */
+export function buildOffGlass() {
+  const k = new Kit();
+  inCabinet(k, () => { k.box([0.485, 0.305, 0.03], '1b1440', { at: [0, 0.885, 0.176], rot: [-0.18, 0, 0], r: 0.008 }).box([0.505, 0.175, 0.03], '6b5a4e', { at: [0, 1.236, 0.28], rot: [-0.33, 0, 0], r: 0.008 }); }, false);
+  return k.build();
+}
+/** Middle of the screen, where the last light lands. */
+export const SCREEN: P3 = [CABINET.x - 0.05, ground(CABINET.x, CABINET.z) - 0.07 + 0.9 * CABINET.s, CABINET.z + 0.13];
+
+export function buildWorld(seed: number) {
+  const k = new Kit();
+  terrain(k); footpath(k); island(k); cabinet(k); fossils(k); reef(k, rng(seed));
+  return k.build();
+}
+
+/** The propeller every submarine shares. */
+export function buildScrew() {
+  const prop = new Kit();
+  prop.prop([0, 0, 0], () => {
+    for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; prop.ball([0.03, 0.16, 0.07], PAL.cream, { at: [0, 0.17 * Math.cos(a), 0.17 * Math.sin(a)], rot: [a, 0.5, 0], seg: 10 }); }
+  }, { box: false });
+  return prop.build();
+}
+
+export function buildFish() {
+  const k = new Kit();
+  k.prop([0, 0, 0], () => {
+    k.ball([0.17, 0.1, 0.06], 'ffffff', { seg: 12 }).cone(0.11, 0.12, 'ffffff', { at: [-0.19, 0, 0], rot: [0, 0, -Math.PI / 2], scale: [1, 1, 0.3], seg: 6 });
+    for (const s of [-1, 1]) k.ball(0.02, PAL.dark, { at: [0.105, 0.025, s * 0.045], seg: 6 });
+  }, { box: false });
+  return k.build();
+}
+
+/** A small rowing boat, bow along +x, y = 0 at the waterline. */
+export function buildBoat() {
+  const k = new Kit(), up: P3 = [-Math.PI / 2, 0, 0];
+  const plan = (s: number): [number, number][] => [[-0.3 * s, -0.1 * s], [-0.1 * s, -0.14 * s], [0.14 * s, -0.12 * s], [0.36 * s, 0], [0.14 * s, 0.12 * s], [-0.1 * s, 0.14 * s], [-0.3 * s, 0.1 * s]];
+  k.prop([0, 0, 0], () => {
+    k.extrude(plan(0.84), 0.1, PAL.cream, 0.02, { at: [0, -0.02, 0], rot: up }).extrude(plan(1), 0.07, 'ffffff', 0.015, { at: [0, 0.07, 0], rot: up });
+    k.extrude(plan(0.78), 0.02, PAL.wood, 0, { at: [0, 0.115, 0], rot: up });
+    for (const x of [-0.14, 0.06]) k.box([0.06, 0.03, 0.22], PAL.lamp, { at: [x, 0.135, 0], r: 0.008 });
+    k.cyl(0.013, 0.013, 0.42, PAL.dark, { at: [0.2, 0.3, 0], seg: 6 }).box([0.13, 0.08, 0.012], 'ffffff', { at: [0.135, 0.46, 0], r: 0.004 });
+  });
+  return k.build();
+}
+
+/** A gull in two parts so the wings can beat: body with its beak along +x, and one wing along +z. */
+export function buildGull() {
+  const body = new Kit(), wing = new Kit();
+  body.prop([0, 0, 0], () => {
+    body.ball([0.13, 0.045, 0.045], 'ffffff', { seg: 10, ao: 0.1 }).ball(0.04, 'ffffff', { at: [0.12, 0.025, 0], seg: 8, ao: 0 });
+    body.cone(0.014, 0.05, PAL.roof, { at: [0.175, 0.02, 0], rot: [0, 0, -Math.PI / 2], seg: 5 }).box([0.08, 0.012, 0.07], 'ffffff', { at: [-0.14, 0.005, 0], r: 0.004 });
+  }, { box: false });
+  wing.prop([0, 0, 0], () => {
+    wing.ball([0.055, 0.01, 0.13], 'ffffff', { at: [0, 0, 0.12], seg: 10, ao: 0 }).ball([0.035, 0.008, 0.07], PAL.dark, { at: [-0.012, 0, 0.27], seg: 8, ao: 0 });
+  }, { box: false });
+  return { body: body.build(), wing: wing.build() };
+}
+
+export function buildCrate() {
+  const k = new Kit(), s = 0.16;
+  k.prop([0, 0, 0], () => {
+    k.box([s, s, s], 'b9794a', { r: 0.012 });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      k.box([s * 1.1, 0.028, 0.028], 'e0a35f', { at: [0, a * s * 0.48, b * s * 0.48], r: 0.006 });
+      k.box([0.028, s * 1.1, 0.028], 'e0a35f', { at: [a * s * 0.48, 0, b * s * 0.48], r: 0.006 });
+      k.box([0.028, 0.028, s * 1.1], 'e0a35f', { at: [a * s * 0.48, b * s * 0.48, 0], r: 0.006 });
+    }
+  });
+  return k.build();
+}
+
+export function buildJelly() {
+  const k = new Kit();
+  k.prop([0, 0, 0], () => {
+    k.ball([0.17, 0.14, 0.17], PAL.coral[3], { glow: 1, seg: 14 });
+    for (let i = 0; i < 5; i++) { const a = i * 1.257, pts: P3[] = [], r: number[] = []; for (let t = 0; t < 6; t++) { const w = t % 2 ? 0.12 : 0.085; pts.push([w * Math.cos(a), -0.05 - t * 0.075, w * Math.sin(a)]); r.push(0.012); } k.tube(pts, r, PAL.coral[3], 4, { glow: 1 }); }
+  }, { box: false });
+  return k.build();
+}
+
+/** One cloud, instanced. */
+export function buildCloud() {
+  const k = new Kit();
+  k.prop([0, 0, 0], () => {
+    for (const [d, h, r] of [[0, 0, 0.34], [0.34, -0.05, 0.26], [-0.34, -0.06, 0.25], [0.6, -0.12, 0.16], [0.12, 0.18, 0.24]]) k.ball(r, 'f4f0ff', { at: [d * 0.8, h, -d * 0.6], seg: 18, ao: 0.1 });
+  });
+  return k.build();
+}
+
+export function buildSun() {
+  const k = new Kit();
+  k.prop([0, 0, 0], () => { k.ball(0.4, 'fff4cc', { glow: 1, seg: 28, ao: 0 }); });
+  return k.build();
+}
+
+export const matrixFrom = (m: Matrix4, x: number, y: number, z: number, yaw: number, roll: number, s: number) =>
+  m.makeRotationY(yaw).multiply(tmp.makeRotationZ(roll)).scale(vs.setScalar(s)).setPosition(x, y, z);
+const tmp = new Matrix4(), vs = new Vector3();

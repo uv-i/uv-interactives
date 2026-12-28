@@ -4,6 +4,7 @@ import { type ReactNode, useContext, useRef } from 'react';
 import { LayoutRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { usePathname } from 'next/navigation';
+import { isBare } from '@/app/SiteOnly';
 import { useQuality } from '@/shared/providers/QualityProvider';
 
 // Left-to-right order of the pages in the nav bar. Home is 0.
@@ -60,7 +61,7 @@ export function PageTransition({ children }: { children: ReactNode }) {
   const drift = last.current.drift;
 
   // Skip spring physics on mobile / no-WebGL — instant route change
-  if (reduce || !enable3D) return <>{children}</>;
+  if (reduce || !enable3D || isBare(pathname)) return <>{children}</>;
 
   return (
     <AnimatePresence mode="popLayout" initial={false} custom={drift}>
