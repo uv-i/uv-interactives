@@ -20,6 +20,8 @@ export const U = {
   uShal: { value: c('56d6d9') }, uMid: { value: c('3a6fd0') }, uDeepC: { value: c('2a1466') },
   uSun: { value: new Vector3(-0.5, 1.15, 0.72).normalize() },
   uSunPos: { value: new Vector3() },   // the sun you can see: only at the ending, going down behind the mountain
+  // What touches the surface: x, z, then half its length as an arrow. Rings spread from each. uSplash: x, z, seconds since something big hit.
+  uTouch: { value: Array.from({ length: 7 }, () => new Vector4()) }, uSplash: { value: new Vector3(0, 0, 99) },
   uSunUv: { value: new Vector2(0.3, 0.8) },                                            // where it is on screen, for the glow behind
 };
 
@@ -57,6 +59,11 @@ const FOG = /* glsl */ `
     float tx = (sign(d.x) * 3.0 - p.x) / d.x, tz = (sign(d.y) * 3.0 - p.z) / d.y;
     float ty = (0.05 - p.y) / max(toCam.y, 1e-3);
     return max(min(min(tx, tz), ty), 0.0);
+  }
+  // Seen down through the surface: 1 where the ray leaves by the top and not by a cut side.
+  float byTop(vec3 p, vec3 toCam) {
+    vec2 d = abs(toCam.xz) + 1e-3, room = 3.0 - p.xz * sign(toCam.xz);
+    return cameraPosition.y > 0.3 ? smoothstep(-0.02, 0.02, min(room.x / d.x, room.y / d.y) - (0.05 - p.y) / max(toCam.y, 1e-3)) : 0.0;
   }
 `;
 
@@ -152,7 +159,8 @@ const WORLD_FRAG = /* glsl */ `
     float on = vGlow * vWake * f * mix(0.35, 1.0, uLight);
     col = mix(col, vC * (1.0 + 0.12 * uJuice * sin(uT * 2.2 + vP.x * 3.0)), on);
 
-    float w = 1.0 - exp(-0.155 * inWater(vP, toCam));
+    // From above, depth hides things faster: the reef's top shows, the floor is only a guess.
+    float w = 1.0 - exp(-0.155 * inWater(vP, toCam) - 0.62 * max(-vP.y, 0.0) * byTop(vP, toCam));
     float ff = flood(vP);
     vec3 water = waterAt(vP.y);
     water = mix(vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4)), water, ff) * gloom(vP.y);
@@ -195,7 +203,7 @@ export const faceMaterial = () => new ShaderMaterial({
 
 /** The sea surface. aShore: 0 open water .. 1 at the beach. */
 export const topMaterial = () => new ShaderMaterial({
-  uniforms: U, side: DoubleSide,
+  uniforms: U, side: DoubleSide, transparent: true,
   vertexShader: /* glsl */ `attribute float aShore; varying vec3 vP, vN; varying float vS, vH; ${COMMON}
     float h(vec2 p) { return wave(p) * (1.0 - 0.6 * aShore); }
     void main() {
@@ -204,8 +212,23 @@ export const topMaterial = () => new ShaderMaterial({
       vP = p; vS = aShore; vH = p.y; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
     }`,
   fragmentShader: /* glsl */ `varying vec3 vP, vN; varying float vS, vH; ${COMMON}
+    uniform vec4 uTouch[7]; uniform vec3 uSplash;
     void main() {
       vec3 N = normalize(vN), toCam = normalize(cameraPosition - vP);
+      // Small ripples. The swell alone is so smooth that it reads as cloth.
+      vec2 p = vP.xz, q = p + 0.09 * sin(p.yx * 5.3 + uT * 0.4), g = vec2(0.0);
+      float px = length(fwidth(p)), crest = 0.0, wet = 0.0;
+      g += vec2(0.8, 0.6) * cos(dot(q, vec2(0.8, 0.6)) * 21.0 + uT * 1.9) + vec2(-0.5, 0.86) * cos(dot(q, vec2(-0.5, 0.86)) * 27.0 + uT * 2.3) + vec2(0.96, -0.28) * cos(dot(q, vec2(0.96, -0.28)) * 34.0 - uT * 2.6);
+      g *= 0.075 * smoothstep(0.09, 0.02, px);
+      // Rings round everything that stands or floats in it.
+      for (int i = 0; i < 7; i++) {
+        vec4 o = uTouch[i]; vec2 a = p - o.xy; float l2 = max(dot(o.zw, o.zw), 1e-6);
+        a -= o.zw * clamp(dot(a, o.zw) / l2, -1.0, 1.0);
+        float d = length(a) + 1e-4, k = exp(-5.5 * d) * smoothstep(0.75, 0.35, d), ph = d * 44.0 - uT * 3.4 + float(i) * 1.7;
+        g += a / d * cos(ph) * k * 0.34; crest += smoothstep(0.55, 1.0, sin(ph)) * k; wet = max(wet, smoothstep(0.085, 0.05, d));
+      }
+      { vec2 a = p - uSplash.xy; float d = length(a) + 1e-4, k = exp(-pow((d - uSplash.z * 0.75) * 5.0, 2.0)) * exp(-uSplash.z * 0.9); g += a / d * cos(d * 30.0 - uSplash.z * 20.0) * k * 0.7; crest += k * smoothstep(0.2, 1.0, sin(d * 30.0 - uSplash.z * 20.0)); }
+      g *= uPhys; N = normalize(N + vec3(-g.x, 0.0, -g.y)); crest *= uPhys;
       vec3 mid = mix(uMid, uShal, 0.38);
       float r = length(vP.xz + 3.0), s = vP.x - vP.z;
       // the foam line runs up the beach and slides back with each swell
@@ -214,10 +237,14 @@ export const topMaterial = () => new ShaderMaterial({
       col = mix(col, mix(uShal, vec3(1.0), 0.6), smoothstep(0.03, 0.13, vH) * 0.7);
       col *= 0.72 + 0.42 * max(dot(N, uSun), 0.0);
       col += pow(max(dot(N, normalize(uSun + toCam)), 0.0), 60.0) * 0.5;
+      col = mix(col, vec3(0.86, 0.97, 1.0), clamp(crest * 0.55 + wet * 0.35, 0.0, 0.7));
       col = mix(col, mix(vec3(0.40, 0.42, 0.95), vec3(1.0, 0.62, 0.60), uDawn), 0.30 * pow(1.0 - abs(dot(N, toCam)), 3.0) + 0.10 * uDawn);
       col = mix(col, vec3(1.0), smoothstep(0.84, 0.92, vS + wob) * 0.9);
-      if (!gl_FrontFacing) col = uShal * 0.95;
-      gl_FragColor = vec4(mix(vec3(0.40 + 0.06 * N.x), col, flood(vP)), 1.0);
+      // Look straight down and you see in; look along it and it is a mirror. Foam and crests stay solid.
+      float into = smoothstep(0.22, 0.85, abs(dot(N, toCam))), a = 1.0 - 0.72 * into;
+      a = max(a, max(smoothstep(0.84, 0.92, vS + wob), clamp(crest * 0.6 + smoothstep(0.05, 0.13, vH) * 0.45, 0.0, 1.0)));
+      if (!gl_FrontFacing) { col = uShal * 0.95; a = 1.0; }
+      gl_FragColor = vec4(mix(vec3(0.40 + 0.06 * N.x), col, flood(vP)), a);
       #include <colorspace_fragment>
     }`,
 });

@@ -80,7 +80,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   {
     const n = opts.tier === 'low' ? 56 : 90, g = new PlaneGeometry(2 * W, 2 * W, n, n).rotateX(-Math.PI / 2), p = g.getAttribute('position'), a = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) a[i] = smooth(-2.2, 0.12, S.ground(p.getX(i), p.getZ(i)));
-    g.setAttribute('aShore', new BufferAttribute(a, 1)); mesh(g, topMaterial());
+    g.setAttribute('aShore', new BufferAttribute(a, 1)); mesh(g, topMaterial(), 1);
   }
   let shafts: Mesh;
   {
@@ -132,6 +132,9 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const cloudMesh = inst(buildCloud(), CLOUDS.length), boatMesh = inst(buildBoat(), 3), gull = buildGull(), gullMesh = inst(gull.body, 8), wingMesh = inst(gull.wing, 16);
   const BOATS: [number, number, number, string][] = [[-0.66, -0.36, -1.5, PAL.red], [-1.24, -0.2, -1.72, PAL.coral[0]], [0.85, -0.95, 0.5, PAL.coral[3]]];   // two tied to the jetty, one out fishing
   BOATS.forEach((b, i) => boatMesh.setColorAt(i, new Color('#' + b[3])));
+  // Rings spread from the boats and the jetty's outer posts.
+  [[-1.07, -0.81], [-0.83, -0.81], [-1.07, -0.07], [-0.83, -0.07]].forEach(([x, z], i) => U.uTouch.value[3 + i].set(x, z, 0, 0));
+  BOATS.forEach(([x, z, yw], i) => U.uTouch.value[i].set(x, z, Math.cos(yw) * 0.13, -Math.sin(yw) * 0.13));
   // Half the flock circles the lighthouse, half works the water off the jetty.
   const gulls = Array.from({ length: 8 }, (_, i) => ({ x: i % 2 ? 0 : S.LIGHTHOUSE.x, z: i % 2 ? -0.5 : S.LIGHTHOUSE.z, r: (i % 2 ? 0.6 : 0.85) + rand() * 0.5, y: (i % 2 ? 0.75 : 1.75) + rand() * 0.6, a: i * 1.7 + rand(), sp: (0.28 + rand() * 0.14) * (i % 3 ? 1 : -1), s: 0.42 + rand() * 0.14 }));
   await step();
@@ -196,7 +199,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   for (let i = NB + NP + NS; i < NB + NP + NS + ND; i++) tint(i, 'f2fbff');
   let nb = 0, ns = 0, nd = 0;
   /** Water thrown up where something big breaks the surface. */
-  const splash = (x: number, z: number, n: number, power: number) => { for (let k = 0; k < n; k++) { const i = NB + NP + NS + (nd = (nd + 1) % ND), a = Math.random() * 6.28, r = Math.random(); pp.set([x + Math.cos(a) * 0.22, 0.02, z + Math.sin(a) * 0.3], i * 3); vel.set([Math.cos(a) * r * power * 0.55, power * (1.1 - 0.7 * r) * (0.6 + 0.5 * Math.random()), Math.sin(a) * r * power * 0.55], i * 3); life[i] = 1; } };
+  const splash = (x: number, z: number, n: number, power: number) => { if (n > 20) U.uSplash.value.set(x, z, 0); for (let k = 0; k < n; k++) { const i = NB + NP + NS + (nd = (nd + 1) % ND), a = Math.random() * 6.28, r = Math.random(); pp.set([x + Math.cos(a) * 0.22, 0.02, z + Math.sin(a) * 0.3], i * 3); vel.set([Math.cos(a) * r * power * 0.55, power * (1.1 - 0.7 * r) * (0.6 + 0.5 * Math.random()), Math.sin(a) * r * power * 0.55], i * 3); life[i] = 1; } };
   const bubble = (x: number, y: number, z: number, vx: number, vy: number, size: number) => { const i = nb = (nb + 1) % NB; pp.set([x, y, z], i * 3); vel.set([vx, vy, 0], i * 3); pa.set([size, 0.9, 0], i * 3); life[i] = 1; };
   const sparks = (x: number, y: number, n: number, power: number) => { for (let k = 0; k < n; k++) { const i = NB + NP + (ns = (ns + 1) % NS), a = Math.random() * 6.28, v = power * (0.4 + Math.random()); pp.set([x, y, S.PLANE_Z + 0.1], i * 3); vel.set([Math.cos(a) * v, Math.sin(a) * v, (Math.random() - 0.5) * v], i * 3); life[i] = 1; } };
   const PEARLS = Array.from({ length: 6 }, (_, i) => { const t = (i + 1) / 7.5; return { x: lerp(S.PICKUPS[4].x, S.PICKUPS[5].x, t), y: lerp(S.PICKUPS[4].y, S.PICKUPS[5].y, t) + 0.3 * Math.sin(t * Math.PI * 1.5) }; });
@@ -354,7 +357,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   /* ------------------------------------------------------------------ frame */
   function tick(dt: number) {
-    t += dt; U.uT.value = t;
+    t += dt; U.uT.value = t; U.uSplash.value.z += dt;
     const g = get(), play = g.mode !== 'hero' && !g.ended, scroll = g.mode === 'scroll' && !g.ended;
     if (scroll) { if (!fingers.size) { scrollBy(scrollVel * dt); scrollVel *= 1 - ease(4.5, dt); } scrollP += (scrollGoal - scrollP) * ease(9, dt); }
 
