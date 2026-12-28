@@ -533,8 +533,9 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     /* the machine is lit and facing us: its label opens the arcade game */
     machine.r = 0;
     if (get().ended && z < 0.02 && v3.copy(cam.position).sub(machineAt).normalize().z > 0.3) {
-      const q = project(...SCREEN), r = (h / shot.H) * orb3.zoom;   // r: pixels in one unit of the world
-      if (q.x > 0 && q.x < w && q.y > 70 && q.y < h) { machine.x = q.x; machine.y = q.y; machine.r = Math.max(30, r * 0.62); els.play.style.transform = `translate(${clamp(q.x, 60, w - 60)}px, ${q.y - r * 0.75}px) translate(-50%, -100%)`; }
+      // Both ends are projected, so the label keeps to the machine at any zoom, turn or tilt.
+      const top = project(SCREEN[0], SCREEN[1] + 0.7, SCREEN[2]).y, q = project(...SCREEN);
+      if (q.x > 0 && q.x < w && q.y > 70 && q.y < h) { machine.x = q.x; machine.y = q.y; machine.r = Math.max(30, (q.y - top) * 0.85); els.play.style.transform = `translate(${clamp(q.x, 60, w - 60)}px, ${Math.max(126, top)}px) translate(-50%, -100%)`; }
     }
     els.play.toggleAttribute('data-on', machine.r > 0);
     offGlass.visible = !get().ended && (!play || get().count < 6 || shipT < SHIP.lit);
