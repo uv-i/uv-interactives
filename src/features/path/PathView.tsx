@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Container } from '@/shared/ui/Container';
 import { PageHead } from '@/shared/ui/PageHead';
+import { Sea } from '@/shared/ui/Sea';
 
 /** Where v0.1 lives (branch `archive/v0.1`, see its ARCHIVE.md). Empty hides the button. */
 const ARCHIVE_URL = 'https://uv-i-v01.vercel.app';
@@ -33,7 +34,7 @@ export function PathView() {
       <PageHead title="The path here" art={{ src: '/art/half.webp', width: 988, height: 1100 }}>
         This site has been islands, a storm, and now a dive. Here is each version, and what I learned from it.
       </PageHead>
-      <Container className="pb-20">
+      <Sea><Container className="pb-40">
         <ol className="grid">
           {STEPS.map((s, i) => (
             <li key={s.title} className="relative grid gap-5 pb-14 pl-9 md:grid-cols-[1.25fr_1fr] md:items-center md:gap-12 md:pl-14">
@@ -58,7 +59,7 @@ export function PathView() {
           <Link href="/" className="btn btn-gold">Take the dive</Link>
           {ARCHIVE_URL ? <a href={ARCHIVE_URL} className="btn">Visit v0.1</a> : null}
         </div>
-      </Container>
+      </Container></Sea>
     </>
   );
 }

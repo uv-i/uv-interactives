@@ -64,9 +64,34 @@ h1, h2, h3, h4 { font-family: var(--font-ui), system-ui, sans-serif; font-weight
   .link:hover { text-decoration-color: currentColor; }
 }
 
+/* ── The ocean behind Games, Dev Lab, Contact and The path here (shared/ui/Sea.tsx) ── */
+.sea { position: relative; isolation: isolate; padding-top: 5.5rem; background: linear-gradient(#2f62c4 0, #3150b2 min(520px, 35%), #2b3796 max(45%, 640px), #1c1054 100%); }
+.sea-life { position: absolute; inset: 0; z-index: -1; overflow: clip; overflow-clip-margin: 40px; pointer-events: none; }
+.sea-wave { position: absolute; left: 0; bottom: 100%; margin-bottom: -1px; width: calc(100% + 480px); height: 30px; animation: sea-roll 11s linear infinite;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='30' viewBox='0 0 480 30'%3E%3Cpath d='M0 18C60 18 70 5 130 5S210 22 260 22 340 9 380 9 430 18 480 18V30H0Z' fill='%232f62c4'/%3E%3Cpath d='M0 18C60 18 70 5 130 5S210 22 260 22 340 9 380 9 430 18 480 18' fill='none' stroke='%2396e6ea' stroke-width='3.5'/%3E%3C/svg%3E") 0 0 / 480px 30px repeat-x; }
+.sea-wave-back { bottom: calc(100% + 7px); opacity: 0.45; animation-duration: 17s; animation-direction: reverse; }
+.sea-ray { position: absolute; top: 0; left: 12%; width: 130px; height: 620px; transform-origin: top; rotate: 16deg; background: linear-gradient(#9fe9ef3d, transparent); clip-path: polygon(38% 0, 62% 0, 100% 100%, 0 100%); animation: sea-glow 7s ease-in-out infinite; }
+.sea-ray:nth-of-type(4) { left: 46%; width: 190px; height: 760px; animation-delay: -3s; }
+.sea-ray:nth-of-type(5) { left: 80%; height: 540px; animation-delay: -5s; }
+.sea-swim { position: absolute; left: 0; width: 100%; animation: sea-swim var(--t) var(--d) linear infinite; }
+.sea-swim[data-left] { animation-direction: reverse; }
+.sea-swim img { height: auto; animation: sea-bob 4.6s ease-in-out infinite; }
+.sea-hang { position: absolute; left: var(--x); }
+.sea-hang img { height: auto; opacity: 0.8; animation: sea-bob var(--t) var(--d) ease-in-out infinite; }
+.sea-bubble { position: absolute; width: var(--s); aspect-ratio: 1; border: 2px solid #cfeefc99; border-radius: 50%; animation: sea-rise var(--t) var(--d) ease-in infinite; }
+.sea-floor { position: absolute; inset: auto 0 -1px; height: 90px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='90' viewBox='0 0 1440 90' preserveAspectRatio='none'%3E%3Cpath d='M0 60C190 20 330 74 560 52S960 18 1130 46 1350 66 1440 40V90H0Z' fill='%23453193'/%3E%3Cpath d='M0 78C240 50 420 86 700 72S1190 52 1440 74V90H0Z' fill='%232c1c70'/%3E%3C/svg%3E") bottom / 100% 100% no-repeat; }
+.sea-foot { background: #2c1c70; }
+@keyframes sea-roll { to { transform: translateX(-480px); } }
+@keyframes sea-glow { 50% { opacity: 0.35; } }
+@keyframes sea-swim { from { transform: translateX(-460px); } to { transform: translateX(calc(100% + 40px)); } }
+@keyframes sea-bob { 50% { transform: translateY(16px) rotate(-3deg); } }
+@keyframes sea-rise { from { transform: translateY(0) scale(0.5); opacity: 0; } 15% { opacity: 1; } to { transform: translate(18px, -420px); opacity: 0; } }
+@media (max-width: 700px) { .sea { padding-top: 4rem; } .sea-swim img { zoom: 0.7; } }
+
 :where(a, button, input, textarea, summary):focus-visible { outline: 3px solid rgb(var(--c-pearl)); outline-offset: 3px; border-radius: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
+  .sea-swim, .sea-bubble { display: none; }   /* stopped, they would sit off screen or in a heap */
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
 

@@ -7,10 +7,14 @@ import { SoundSwitch } from '@/shared/ui/ClickSound';
 import { Container } from '@/shared/ui/Container';
 import { studioConfig } from '@/content/data/config';
 
+/** Pages that end on the sea floor (shared/ui/Sea.tsx): the footer carries on in the same sand. */
+const DEEP = ['/games', '/lab', '/contact', '/path'];
+
 export function Footer() {
+  const path = usePathname();
   const { studio, motto, contactEmail, socials } = studioConfig;
   return (
-    <footer className={isReading(usePathname()) ? 'reading' : ''}>
+    <footer className={isReading(path) ? 'reading' : DEEP.includes(path) ? 'sea-foot' : ''}>
       {/* right padding: Leo's button floats in that corner. The year is typed in, not calculated: pages are built
           ahead of time, so a calculated one freezes at build and can disagree with the visitor's clock. */}
       <Container className="flex flex-col gap-4 pb-9 pt-6 sm:flex-row sm:items-center sm:justify-between">

@@ -2,6 +2,7 @@ import type { TeachingPackage, StudioConfig } from '@/content/models';
 import { Github } from 'lucide-react';
 import { Container } from '@/shared/ui/Container';
 import { PageHead } from '@/shared/ui/PageHead';
+import { Sea } from '@/shared/ui/Sea';
 import { JsonLd } from '@/shared/seo/JsonLd';
 import { courseLd } from '@/lib/seo/jsonld';
 import { IdeaForge } from '@/features/devlab/IdeaForge';
@@ -24,7 +25,7 @@ export function DevLabView({ teaching, config, tutorials }: {
 
       {teaching.map((pkg) => <JsonLd key={pkg.id} data={courseLd(pkg, config)} />)}
 
-      <Container className="pb-20">
+      <Sea><Container className="pb-40">
         <h2 className="text-4xl">Start at the top</h2>
         <p className="mb-8 mt-3 max-w-[38em] text-lg text-pearl/90">Each package builds on the one before it. If you already know C#, skip ahead to Ember Hollow.</p>
         <ol className="grid gap-7 lg:grid-cols-2">
@@ -49,7 +50,7 @@ export function DevLabView({ teaching, config, tutorials }: {
         </section>
 
         <IdeaForge />
-      </Container>
+      </Container></Sea>
     </>
   );
 }

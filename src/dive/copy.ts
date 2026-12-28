@@ -13,7 +13,7 @@ export const NOTES = [
 /** A small thing to play with at each light: one slider, in the middle when it is right. The sixth light's toys are the ending's switches and the arcade machine. */
 export const TOYS = [
   { name: 'Gravity', from: 'Up', to: 'Heavy' },
-  { name: 'Paint', from: 'Colder', to: 'Warmer' },
+  { name: 'Paint', from: 'Blue', to: 'Green' },
   { name: 'Call the whale', from: 'Low', to: 'High' },
   { name: 'Lamp', from: 'Off', to: 'Floodlit' },
   { name: 'Juice', from: 'None', to: 'Too much' },

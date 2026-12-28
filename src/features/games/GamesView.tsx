@@ -5,6 +5,7 @@ import type { Game } from '@/content/models';
 import { credits } from '@/content/data/games';
 import { Container } from '@/shared/ui/Container';
 import { PageHead } from '@/shared/ui/PageHead';
+import { Sea } from '@/shared/ui/Sea';
 
 /** A title UV looks after for someone else. The owner's name is always on the card. */
 function PartnerGame({ game }: { game: Game }) {
@@ -39,7 +40,7 @@ export function GamesView({ games }: { games: Game[] }) {
       <PageHead title="Games, made and looked after" art={{ src: '/art/cabinet.webp', width: 463, height: 820 }}>
         One live game to keep running, two you can play right now, and one that is still grey boxes.
       </PageHead>
-      <Container className="grid gap-7 pb-20">
+      <Sea><Container className="grid gap-7 pb-40">
         {games.filter((g) => g.ownership === 'partner').map((g) => <PartnerGame key={g.id} game={g} />)}
         <div className="grid gap-7 lg:grid-cols-3">
           <article className="clay flex flex-col p-7 sm:p-9">
@@ -89,7 +90,7 @@ export function GamesView({ games }: { games: Game[] }) {
             ))}
           </div>
         </section>
-      </Container>
+      </Container></Sea>
     </>
   );
 }
