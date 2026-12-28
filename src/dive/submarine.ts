@@ -1,6 +1,7 @@
 /**
  * The player's submarine, from the owner's photos of modern two-seaters: one big glass bubble bolted to a collar, a shell that
- * sweeps back from it, four ducted thrusters, two skids. The lamps hang under the chin so they light the claw and the drill.
+ * sweeps back from it, four ducted thrusters, two skids. The glass is frosted and the sub drives itself; it is old and has been
+ * repaired more than once (plates here, chipped paint and grime in the WORN part of the shader). The lamps hang under the chin so they light the claw and the drill.
  * The arms are separate so they can move (see `arms` in engine.ts), and so is the glass (it needs its own material). Nose along +x.
  */
 import { BufferGeometry, LatheGeometry, SphereGeometry, Vector2 } from 'three';
@@ -45,22 +46,19 @@ export function buildSub() {
       stripe(3, 25, (t) => s * (1.5 - 0.22 * t), swell(0.045), 0.007, CREAM); stripe(9, 17, (t) => s * (1.12 - 0.1 * t), swell(0.1), 0.009, DARK, 5);   // a flash, and a scoop ahead of the rear thruster
     }
 
-    /* collar: a dark ring, bolted all round */
+    /* collar: a dark ring, bolted all round; two bolts are long gone */
     k.add(new LatheGeometry([[0.415, 0.02], [0.445, 0.055], [0.482, 0.045], [0.495, 0], [0.49, -0.05], [0.44, -0.06], [0.415, 0.02]].map(([r, y]) => new Vector2(r, y)), 56), DARK, { at: rim(-BACK, 0, 0), rot: [0, 0, LEAN - Math.PI / 2], ao: 0 });
-    for (let i = 0; i < 20; i++) k.ball(0.013, CREAM, { at: rim(-BACK + 0.05, 0.464, (i / 20) * Math.PI * 2), seg: 6, ao: 0 });
+    for (let i = 0; i < 20; i++) if (i !== 3 && i !== 14) k.ball(0.013, CREAM, { at: rim(-BACK + 0.05, 0.464, (i / 20) * Math.PI * 2), seg: 6, ao: 0 });
 
-    /* the cabin, seen through the glass: bulkhead, floor, two seats, a lit console */
+    /* behind the frosted glass there is only a bulkhead: nobody drives this, and nothing says so */
     k.cyl(0.43, 0.43, 0.03, STEEL, { at: rim(-BACK - 0.02, 0, 0), rot: [0, 0, LEAN - Math.PI / 2], seg: 44, ao: 0 });
-    k.add(new SphereGeometry(BR * 0.985, 40, 10, 0, Math.PI * 2, 2.05, Math.PI - 2.05), GOLD, { at: B, ao: 0.1 });   // the bowl under the floor
-    k.cyl(0.385, 0.385, 0.02, DARK, { at: [B[0], B[1] - 0.2, 0], seg: 40, ao: 0 });
-    for (const s of [-1, 1]) {
-      const z = s * 0.155;
-      k.box([0.2, 0.06, 0.17], CREAM, { at: [0.55, -0.005, z], rot: [0, 0, 0.12], r: 0.025 }).box([0.07, 0.3, 0.17], CREAM, { at: [0.45, 0.14, z], rot: [0, 0, 0.2], r: 0.03 }).box([0.05, 0.075, 0.1], ORANGE, { at: [0.415, 0.325, z], rot: [0, 0, 0.2], r: 0.022 });
-      k.box([0.12, 0.06, 0.12], STEEL, { at: [0.54, -0.05, z], r: 0.015 });
-      k.cyl(0.008, 0.011, 0.09, STEEL, { at: [0.68, 0.045, z * 0.75], rot: [0, 0, -0.2], seg: 8 }).ball(0.02, ORANGE, { at: [0.69, 0.095, z * 0.75], seg: 8, ao: 0 });
+    k.add(new SphereGeometry(BR * 1.004, 40, 10, 0, Math.PI * 2, 2.15, Math.PI - 2.15), GOLD, { at: B, ao: 0.1 });   // the bowl it sits in
+
+    /* repairs: plates riveted over old holes, none of them quite the right colour */
+    for (const [i0, i1, mid, half, c] of [[5, 11, 0.72, 0.15, 'e0a044'], [15, 21, -0.95, 0.17, 'd9913a'], [19, 23, 1.75, 0.13, 'b9825a'], [6, 10, -1.62, 0.12, 'e6b45a']] as [number, number, number, number, string][]) {
+      stripe(i0, i1, (t) => mid + 0.03 * t, (t) => half * (1 - 0.12 * t), 0.012, c, 5);
+      for (const n of [i0, (i0 + i1) >> 1, i1]) for (const q of [-0.8, 0.8]) k.ball(0.0095, STEEL, { at: onShell(SHELL[n === i0 ? n : n === i1 ? n - 1 : n], mid + q * half, 0.015), seg: 6, ao: 0 });
     }
-    k.box([0.1, 0.09, 0.34], STEEL, { at: [0.74, -0.015, 0], rot: [0, 0, 0.35], r: 0.025 });
-    for (const [z, c] of [[-0.11, PAL.coral[3]], [0, LAMP], [0.11, PAL.coral[3]]] as [number, string][]) k.box([0.014, 0.05, 0.085], c, { at: [0.692, 0.005, z], rot: [0, 0, 0.35], glow: 1, r: 0.005 });
 
     /* thrusters: a duct on a stub wing, the propellers are separate */
     for (const [at, size] of SCREWS) {

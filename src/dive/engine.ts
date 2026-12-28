@@ -10,7 +10,7 @@ import {
 import * as S from './sim';
 import { createSound } from './sound';
 import { ALL_ON, useDive, nextNote } from './store';
-import { U, waveAt, backMaterial, beamMaterial, bendMaterial, shoalMaterial, faceMaterial, glassMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
+import { U, waveAt, backMaterial, beamMaterial, bendMaterial, shoalMaterial, faceMaterial, glassMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, wornMaterial, worldMaterial } from './shaders';
 import { PAL } from './palette';
 import { EYE, LAMP_AT, SCREWS, SHOULDER, WRIST, buildArm, buildDrill, buildGlass, buildJaw, buildSub } from './submarine';
 import { buildBanner, buildBellJelly, buildGolden, buildSpotJelly, buildSweetlips } from './fish';
@@ -62,7 +62,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   /* ---------------------------------------------------------------- scenery */
   const sky = skyMaterial(); mesh(new PlaneGeometry(2, 2), sky, 0.5);   // after everything solid: only the pixels nothing covers get painted
-  const world = keep(worldMaterial()), glossy = keep(worldMaterial(1));
+  const world = keep(worldMaterial()), glossy = keep(wornMaterial());
   await step();
   // The world in slabs of depth over one set of points: a slab out of view costs nothing. Decided per camera, right before each drawing.
   const slabs = slice(await buildWorld(opts.seed, step)).map((o) => ({ ...o, mesh: mesh(o.geo, world) })), panes: Mesh[] = []; await step();

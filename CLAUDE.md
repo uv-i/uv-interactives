@@ -1512,7 +1512,7 @@ for BODY text rejected (readability/credibility) → hand accents only.
 
 ## Session — Animals, reef, wreck and submarine from the owner's photos; speed pass (2026-12-28, branch `unfinished-game`)
 - **Submarine (`submarine.ts`) replaces the lion one everywhere above.** Built like real two-seaters: glass bubble (`buildGlass`, own `glassMaterial`), bolted collar, shell = `SHELL` stations (`onShell`
-  puts anything on it, `stripe` lays a sharp-edged band), four turning thrusters (`SCREWS`), skids, lamps under the chin. Claw, drill and their hinge points work as before. After any change retake: `public/art/{sub,half,grey}.webp`,
+  puts anything on it, `stripe` lays a sharp-edged band), four turning thrusters (`SCREWS`), skids, lamps under the chin. The glass is FROSTED with a warm glow and no seats: the sub drives itself (owner). Its age is `wear()` in shaders.ts (`WORN`): "a little older", so keep it mostly gold. Claw, drill and their hinge points work as before. After any change retake: `public/art/{sub,half,grey}.webp`,
   `public/dive`, `public/path/dive.webp`, `opengraph-image.jpg`, the clip, and the drawing in `Loader.tsx`.
 - **One real species each:** tiger shark (bars kept faint: owner), great hammerhead, olive sea turtle (`giants.ts`); golden angelfish, sweetlips, bannerfish, white-spotted and blue glowing jellyfish (`fish.ts`); nine corals in patches (`coral.ts`).
   Fish bend and jellies pulse in the vertex shader through `aSwim` (`SHOAL`, `JELLY`). Nothing alive may be stiff.
