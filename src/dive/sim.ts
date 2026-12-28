@@ -102,12 +102,12 @@ export const PATH = WAY.slice(1).flatMap((_, i) => {
 });
 /** How far a spot is from the path, and the path's height there. */
 export function toPath(x: number, z: number) {
-  let best = 1e9, y = 0;
+  let best = 1e18, y = 0;   // squared until the end: ground() asks this for every corner on the island
   for (let i = 0; i < PATH.length - 1; i++) {
-    const [ax, ay, az] = PATH[i], [bx, by, bz] = PATH[i + 1], ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1), d = Math.hypot(x - ax - ux * t, z - az - uz * t);
-    if (d < best) { best = d; y = ay + (by - ay) * t; }
+    const a = PATH[i], b = PATH[i + 1], ux = b[0] - a[0], uz = b[2] - a[2], px = x - a[0], pz = z - a[2], t = clamp((px * ux + pz * uz) / (ux * ux + uz * uz), 0, 1), dx = px - ux * t, dz = pz - uz * t, d = dx * dx + dz * dz;
+    if (d < best) { best = d; y = a[1] + (b[1] - a[1]) * t; }
   }
-  return { d: best, y };
+  return { d: Math.sqrt(best), y };
 }
 export function ground(x: number, z: number) {
   const a = (x + HALF) / (2 * HALF), b = (z + HALF) / (2 * HALF);

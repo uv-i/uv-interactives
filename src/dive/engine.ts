@@ -44,7 +44,7 @@ const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NL = 24, NX = 7 + NG + NL;     // bubbles, plankton, sparks, pearls + 18 city lamps and 6 jellyfish + gold trail + halo
 
 /** Stages between two frames of the loader. Only the count matters: it is what `onStep` is measured against. */
-const STEPS = 13;
+const STEPS = 16;
 
 export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'; seed: number }, onStep: (done: number) => void) {
   // why: the build used to be one long task, which froze the loader on a phone. A timer, not

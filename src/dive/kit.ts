@@ -12,36 +12,48 @@ import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Euler, ExtrudeGeometry,
   IcosahedronGeometry, Matrix4, Quaternion, Shape, SphereGeometry, Vector3,
 } from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export type P3 = [number, number, number];
 interface AddOpts { at?: P3; rot?: P3; scale?: P3 | number; flat?: boolean; glow?: number; sway?: number; ao?: number }
 
 const m4 = new Matrix4(), q = new Quaternion(), e = new Euler(), v = new Vector3(), sc = new Vector3(), col = new Color();
 
-/** three hands a rounded box over with every corner repeated (900 points). Its plain box knows which are the same: 216. */
-const BOX = [...new BoxGeometry(1, 1, 1, 5, 5, 5).index!.array], ONCE = Array.from({ length: Math.max(...BOX) + 1 }, (_, i) => BOX.indexOf(i));
-function shared(g: BufferGeometry) {
-  const out = new BufferGeometry();
-  for (const n of ['position', 'normal']) { const a = g.getAttribute(n).array; out.setAttribute(n, new BufferAttribute(new Float32Array(ONCE.flatMap((i) => [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]])), 3)); }
-  g.dispose(); return out.setIndex(BOX);
+/** A rounded box, worked out once at size 1: for every corner its outward direction and which way it sits from the middle. three's own
+ *  RoundedBoxGeometry gives the same shape with each corner repeated (900 points for 216), and redoes the sums for every box. */
+const UNIT = new BoxGeometry(1, 1, 1, 5, 5, 5), BOX = UNIT.index!.array, AT = UNIT.getAttribute('position').array, SIDE = AT.map(Math.sign), OUT = AT.map((a, i) => a - SIDE[i] * 0.1);
+for (let i = 0; i < OUT.length; i += 3) { const l = Math.hypot(OUT[i], OUT[i + 1], OUT[i + 2]); OUT[i] /= l; OUT[i + 1] /= l; OUT[i + 2] /= l; }
+function rounded(size: P3, r: number) {
+  const g = new BufferGeometry(), half = size.map((s) => s / 2), rad = Math.min(...half, r), p = new Float32Array(OUT.length);
+  for (let i = 0; i < p.length; i++) p[i] = (half[i % 3] - rad) * SIDE[i] + OUT[i] * rad;
+  g.setAttribute('position', new BufferAttribute(p, 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(OUT), 3));
+  return g.setIndex(new BufferAttribute(BOX, 1));
 }
 
+/** Colours are few and used thousands of times. */
+const mixed = new Map<string, Color>(), colour = (hex: string) => { let c = mixed.get(hex); if (!c) mixed.set(hex, c = new Color('#' + hex)); return c; };
+const more = <T extends Float32Array | Uint32Array>(a: T, need: number): T => { if (need <= a.length) return a; const b = new (a.constructor as new (n: number) => T)(Math.max(need, a.length * 2)); b.set(a); return b; };
+
 export class Kit {
-  private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
-  private aux: number[] = []; private cen: number[] = []; private idx: number[] = [];   // corners are shared: a third of the points to build and to draw
+  // Plain number buffers that double when full: growing lists kept the clean-up crew busy while the loader waits. Corners are shared.
+  private pos = new Float32Array(3072); private nor = new Float32Array(3072); private col = new Float32Array(3072);
+  private aux = new Float32Array(3072); private cen = new Float32Array(3072); private idx = new Uint32Array(3072);
+  private n = 0; private ni = 0;   // numbers used so far in the five lists, and in idx
   private mode = 0; private c: P3 = [0, 0, 0]; private start = 0; private base = new Matrix4();
+
+  private room(points: number, corners: number) {
+    const n = this.n + points * 3; this.pos = more(this.pos, n); this.nor = more(this.nor, n); this.col = more(this.col, n); this.aux = more(this.aux, n); this.cen = more(this.cen, n); this.idx = more(this.idx, this.ni + corners);
+  }
 
   /** Everything added inside fn is one prop, centred at `c`, with its own grey box. */
   prop(c: P3, fn: () => void, opts: { yaw?: number; scale?: number; tilt?: P3; box?: boolean | string; star?: boolean } = {}) {
-    this.mode = opts.star ? 2 : 1; this.c = c; this.start = this.pos.length;
+    this.mode = opts.star ? 2 : 1; this.c = c; this.start = this.n;
     const t = opts.tilt ?? [0, 0, 0];
     this.base.compose(v.set(...c), q.setFromEuler(e.set(t[0], t[1] + (opts.yaw ?? 0), t[2])), sc.setScalar(opts.scale ?? 1));
     fn();
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    for (let i = this.start; i < this.pos.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k], this.pos[i]); hi[k] = Math.max(hi[k], this.pos[i]); }
+    const at = this.pos; for (let i = this.start; i < this.n; i += 3) for (let k = 0; k < 3; k++) { const c = at[i + k]; if (c < lo[k]) lo[k] = c; if (c > hi[k]) hi[k] = c; }
     this.base.identity();
-    if (opts.box !== false && this.pos.length > this.start) {
+    if (opts.box !== false && this.n > this.start) {
       this.mode = -1;
       const size = lo.map((l, i) => Math.max(0.05, (hi[i] - l) * (opts.box ? 0.86 : i === 1 ? 0.8 : 0.62))) as P3;
       this.add(new BoxGeometry(...size), typeof opts.box === 'string' ? opts.box : '9aa0ac', { at: [(lo[0] + hi[0]) / 2, lo[1] + size[1] / 2, (lo[2] + hi[2]) / 2], flat: true });
@@ -53,7 +65,7 @@ export class Kit {
   on(at: P3, scale: number, fn: () => void) { const was = this.base.clone(); this.base.multiply(new Matrix4().makeScale(scale, scale, scale).setPosition(...at)); fn(); this.base.copy(was); }
 
   add(geo: BufferGeometry, color: string, o: AddOpts = {}) {
-    const g = o.flat && geo.index ? geo.toNonIndexed() : geo, first = this.pos.length / 3;   // flat faces cannot share a corner
+    const g = o.flat && geo.index ? geo.toNonIndexed() : geo, first = this.n / 3;   // flat faces cannot share a corner
     const s = o.scale ?? 1;
     m4.compose(v.set(...(o.at ?? [0, 0, 0])), q.setFromEuler(e.set(...(o.rot ?? [0, 0, 0]))), typeof s === 'number' ? sc.setScalar(s) : sc.set(...s));
     g.applyMatrix4(m4.premultiply(this.base));
@@ -62,18 +74,17 @@ export class Kit {
     const p = g.getAttribute('position').array, n = g.getAttribute('normal').array, count = p.length / 3;
     let y0 = Infinity, y1 = -Infinity;
     for (let i = 1; i < p.length; i += 3) { if (p[i] < y0) y0 = p[i]; if (p[i] > y1) y1 = p[i]; }
-    if (g.index) for (const i of g.index.array) this.idx.push(first + i); else for (let i = 0; i < count; i++) this.idx.push(first + i);
+    const list = g.index?.array, corners = list ? list.length : count; this.room(count, corners);
+    const { pos, nor, col: tint, aux, cen, idx } = this; for (let i = 0; i < corners; i++) idx[this.ni++] = first + (list ? list[i] : i);
     const own = g.getAttribute('color');   // a shape can bring its own colours (the whale's skin)
     const h = Math.max(1e-3, y1 - y0), ao = o.ao ?? 0.25, glow = o.glow ?? 0, sway = o.sway ?? 0, [cx, cy, cz] = this.c, mode = this.mode;
-    col.set('#' + color);
+    col.copy(colour(color));
     for (let i = 0; i < count; i++) {
       const j = i * 3, y = p[j + 1], up = (y - y0) / h, k = 1 - ao * (1 - up) * (1 - up);   // darker at the foot: cheap contact shade
-      this.pos.push(p[j], y, p[j + 2]);
-      this.nor.push(n[j], n[j + 1], n[j + 2]);
       if (own) col.setRGB(own.getX(i), own.getY(i), own.getZ(i));
-      this.col.push(col.r * k, col.g * k, col.b * k);
-      this.aux.push(mode, glow, sway * Math.abs(y - cy));
-      this.cen.push(cx, cy, cz);
+      const w = this.n; this.n += 3;
+      pos[w] = p[j]; pos[w + 1] = y; pos[w + 2] = p[j + 2]; nor[w] = n[j]; nor[w + 1] = n[j + 1]; nor[w + 2] = n[j + 2];
+      tint[w] = col.r * k; tint[w + 1] = col.g * k; tint[w + 2] = col.b * k; aux[w] = mode; aux[w + 1] = glow; aux[w + 2] = sway * Math.abs(y - cy); cen[w] = cx; cen[w + 1] = cy; cen[w + 2] = cz;
     }
     geo.dispose(); g.dispose();
     return this;
@@ -82,24 +93,23 @@ export class Kit {
   /** Raw triangles (terrain, strata), already in world space. */
   tris(pos: number[], colors: number[]) {
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals();
-    const n = g.getAttribute('normal');
-    for (let i = 0; i < pos.length; i += 3) {
-      this.idx.push(this.pos.length / 3); this.pos.push(pos[i], pos[i + 1], pos[i + 2]); this.nor.push(n.array[i], n.array[i + 1], n.array[i + 2]);
-      this.col.push(colors[i], colors[i + 1], colors[i + 2]); this.aux.push(0, 0, 0); this.cen.push(0, 0, 0);
-    }
+    const count = pos.length / 3, w = this.n; this.room(count, count);
+    this.pos.set(pos, w); this.nor.set(g.getAttribute('normal').array, w); this.col.set(colors, w); this.aux.fill(0, w, w + pos.length); this.cen.fill(0, w, w + pos.length);
+    for (let i = 0; i < count; i++) this.idx[this.ni++] = w / 3 + i;
+    this.n += pos.length;
     g.dispose();
   }
 
   build() {
-    const g = new BufferGeometry(), a = (d: number[]) => new BufferAttribute(new Float32Array(d), 3);
+    const g = new BufferGeometry(), a = (d: Float32Array) => new BufferAttribute(d.slice(0, this.n), 3), idx = this.idx.subarray(0, this.ni);
     g.setAttribute('position', a(this.pos)); g.setAttribute('normal', a(this.nor)); g.setAttribute('color', a(this.col));
-    g.setIndex(new BufferAttribute(this.pos.length > 196605 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1));
+    g.setIndex(new BufferAttribute(this.n > 196605 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     g.setAttribute('aAux', a(this.aux)); g.setAttribute('aCenter', a(this.cen));
     return g;
   }
 
   /* shorthands */
-  box(size: P3, color: string, o: AddOpts & { r?: number } = {}) { return this.add(shared(new RoundedBoxGeometry(...size, 2, o.r ?? Math.min(...size) * 0.2)), color, { ao: 0.12, ...o }); }
+  box(size: P3, color: string, o: AddOpts & { r?: number } = {}) { return this.add(rounded(size, o.r ?? Math.min(...size) * 0.2), color, { ao: 0.12, ...o }); }
   cyl(r0: number, r1: number, h: number, color: string, o: AddOpts & { seg?: number } = {}) { return this.add(new CylinderGeometry(r1, r0, h, o.seg ?? 20), color, { ao: 0.12, ...o }); }
   cone(r: number, h: number, color: string, o: AddOpts & { seg?: number } = {}) { return this.add(new ConeGeometry(r, h, o.seg ?? 9), color, { flat: true, ...o }); }
   ball(size: P3 | number, color: string, o: AddOpts & { seg?: number } = {}) { const s = o.seg ?? 16; return this.add(new SphereGeometry(1, s, Math.ceil(s * 0.6)), color, { ...o, scale: size }); }

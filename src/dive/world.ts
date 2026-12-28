@@ -135,7 +135,8 @@ function footpath(k: Kit) {
 }
 const spot = (p: P3): [number, number] => [p[0], p[2]];
 
-function reef(k: Kit, rand: () => number) {
+/** The longest job in the build, so it pauses twice for the loader to move. */
+function* reef(k: Kit, rand: () => number) {
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)], range = (a: number, b: number) => a + rand() * (b - a);
   const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.55], [CABINET.x, CABINET.z + 0.6, 0.45], [...KOLAM_AT, 0.62], ...SHIP.clear, ...WELLS.map(([x, z]): [number, number, number] => [x, z, 0.24]),
     ...RUINS.map(([kind, x, z, , s]): [number, number, number] => [x, z, s * (kind === 'jars' || kind === 'stone' ? 0.26 : 0.46)])];
@@ -150,8 +151,9 @@ function reef(k: Kit, rand: () => number) {
   const kinds = Object.keys(CORALS), patch = Array.from({ length: 22 }, (_, i) => ({ x: range(-HALF, HALF), z: range(-HALF, HALF), kind: kinds[i % kinds.length] }));
   for (let t = 0, made = 0; t < 5000 && made < 135; t++) {
     const x = range(-HALF + 0.36, HALF - 0.36), z = range(-HALF + 0.36, HALF - 0.36), y = ground(x, z);
+    if (y > -0.7) continue;   // before the slope, which costs four more looks at the ground
     const slope = Math.hypot(ground(x + 0.08, z) - ground(x - 0.08, z), ground(x, z + 0.08) - ground(x, z - 0.08)) / 0.16;
-    if (y > -0.7 || slope > 0.75) continue;
+    if (slope > 0.75) continue;
     let s = range(0.7, 1.35) * (y < -2.4 ? 1.05 : 0.85);
     const lane = Math.abs(z - PLANE_Z) < 0.42 || Math.abs(Math.hypot((x - GUARD.x) / GUARD.rx, (z - GUARD.z) / GUARD.rz) - 1) < 0.35;      // the sub or the hammerhead swims here: low growth only
     if (lane) s = range(0.42, 0.6);
@@ -161,6 +163,7 @@ function reef(k: Kit, rand: () => number) {
     if (used.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room * s) ** 2)) continue;
     used.push([x, z, room * s]); made++;
     k.prop([x, y, z], () => (weed ? kelp() : CORALS[kind].grow(k, rand)), { yaw: kind === 'fan' ? 0.5 + range(-0.5, 0.5) : rand() * 6.3, scale: s });
+    if (made % 30 === 0) yield;
   }
 }
 
@@ -216,8 +219,9 @@ export const SCREEN: P3 = [CABINET.x - 0.05, ground(CABINET.x, CABINET.z) - 0.07
 /** Built in slices: `step` lets the page draw between them, so the loader never freezes. */
 export async function buildWorld(seed: number, step: () => Promise<void>) {
   const k = new Kit();
-  for (const part of [terrain, footpath, island, cabinet, fossils, city, shipwreck, (kit: Kit) => reef(kit, rng(seed))]) { part(k); await step(); }
-  return k.build();
+  for (const part of [terrain, footpath, island, cabinet, fossils, city, shipwreck]) { part(k); await step(); }
+  for (const _ of reef(k, rng(seed))) await step();
+  const g = k.build(); await step(); return g;
 }
 
 /** Cuts the world into slabs by depth, plus the finds in the two far cut faces. Points are shared, only the triangle lists differ. A prop is never split. */
