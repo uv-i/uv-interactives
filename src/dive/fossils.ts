@@ -10,7 +10,7 @@ import type { Kit, P3 } from './kit';
 import { BOTTOM, HALF, ground, rng } from './sim';
 
 const BONE = 'e3cfb8', OLD = 'c3a08a', SHELL = 'd8ab83', PIT = '2a1c58', SLAB = '7d6cc0', CHIP = '9a8bd2';
-type Draw = (k: Kit) => void;
+type Draw = (k: Kit) => void | Generator;
 const curve = (n: number, f: (t: number) => P3) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 
 /** The paler stone a find sits in, chipped away round it by hand: no two edges alike. */
@@ -88,13 +88,13 @@ const coil = (k: Kit, x: number, y: number, s: number, turn: number, tint: strin
 };
 const ammonite: Draw = (k) => { slab(k, 0.44, 0.4, 44); coil(k, 0, 0, 1.15, 0.5, SHELL, 150, 8); };
 /** A heap of them that settled together in one hollow. */
-const heap: Draw = (k) => {
+const heap: Draw = function* (k) {
   slab(k, 0.72, 0.46, 3);
   const r = rng(21), put: number[][] = [];
   for (let t = 0; t < 1500 && put.length < 24; t++) {
     const s = put.length < 5 ? 0.6 + r() * 0.2 : 0.24 + r() * 0.26, a = r() * 6.3, d = Math.sqrt(r()) * 0.84, x = Math.cos(a) * 0.62 * d, y = Math.sin(a) * 0.38 * d;
     if (put.some(([p, q, o]) => Math.hypot(p - x, q - y) < (o + s) * 0.19)) continue;
-    put.push([x, y, s]); coil(k, x, y, s, r() * 6.3, ['e6c79a', SHELL, 'cfa27c', 'ead3b0'][put.length % 4], s > 0.5 ? 96 : 60, 5, r() < 0.5 ? 1 : -1);
+    yield; put.push([x, y, s]); coil(k, x, y, s, r() * 6.3, ['e6c79a', SHELL, 'cfa27c', 'ead3b0'][put.length % 4], s > 0.5 ? 96 : 60, 5, r() < 0.5 ? 1 : -1);
   }
 };
 /** Three long lobes, a rib for every segment, and a broad head shield with two eyes. */
@@ -125,10 +125,10 @@ const FINDS: [Draw, 'x+' | 'x-' | 'z+' | 'z-', number, number, number, number, n
 ];
 const YAW = { 'z+': 0, 'x+': Math.PI / 2, 'z-': Math.PI, 'x-': -Math.PI / 2 };
 
-export function fossils(k: Kit) {
+export function* fossils(k: Kit) {
   for (const [draw, face, u, y, turn, s] of FINDS) {
     const f = HALF + 0.008, at: P3 = face === 'z+' ? [u, y, f] : face === 'z-' ? [u, y, -f] : face === 'x+' ? [f, y, u] : [-f, y, u];
-    k.prop(at, () => draw(k), { yaw: YAW[face], tilt: [0, 0, turn], scale: s * 0.8, box: false });
+    yield; yield* k.grow(at, function* () { yield* draw(k) ?? []; }, { yaw: YAW[face], tilt: [0, 0, turn], scale: s * 0.8, box: false });
   }
 }
 

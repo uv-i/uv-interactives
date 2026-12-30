@@ -14,6 +14,7 @@ import { U, waveAt, backMaterial, beamMaterial, bendMaterial, shoalMaterial, fac
 import { PAL } from './palette';
 import { EYE, LAMP_AT, SCREWS, SHOULDER, WRIST, buildArm, buildDrill, buildGlass, buildJaw, buildSub } from './submarine';
 import { buildBanner, buildBellJelly, buildGolden, buildSpotJelly, buildSweetlips } from './fish';
+import { breathe, calm } from './calm';
 import { buildHammerhead, buildShark, buildTurtle, buildWhale } from './giants';
 import { createWhale } from './whale';
 import { HALOS, buildJar } from './city';
@@ -65,7 +66,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const world = keep(worldMaterial()), glossy = keep(worldMaterial(1));
   await step();
   // The world in slabs of depth over one set of points: a slab out of view costs nothing. Decided per camera, right before each drawing.
-  const slabs = slice(await buildWorld(opts.seed, step)).map((o) => ({ ...o, mesh: mesh(o.geo, world) })), panes: Mesh[] = []; await step();
+  const slabs = (await calm(slice(await buildWorld(opts.seed, step)))).map((o) => ({ ...o, mesh: mesh(o.geo, world) })), panes: Mesh[] = []; await step();
   const seen = new Frustum(), pv = new Matrix4(), tide = new Box3(new Vector3(-3.1, -0.4, -3.1), new Vector3(3.1, 0.3, 3.1));
   scene.onBeforeRender = (_r, _s, c) => {
     seen.setFromProjectionMatrix(pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); const p = c.matrixWorld.elements;
@@ -111,7 +112,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   /* -------------------------------------------------------------- the submarine */
   const sub = new Group(), hull = new Group(); scene.add(sub); sub.add(hull);
   const blades = buildScrew(), screws = SCREWS.map(([at, size]) => { const o = mesh(blades, glossy); o.position.set(...at); o.scale.set(size * 1.3, size, size); return o; });
-  hull.add(mesh(buildSub(), glossy), mesh(buildGlass(), glassMaterial(), 2), ...screws);
+  hull.add(mesh(await calm(buildSub()), glossy), mesh(buildGlass(), glassMaterial(), 2), ...screws);
   const cones = (() => {   // one beam from each lamp
     const g = new CylinderGeometry(0.7, 0.07, 2.4, 32, 12, true).rotateZ(-Math.PI / 2).translate(1.2, 0, 0), p = g.getAttribute('position'), k = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) k[i] = (1 - p.getX(i) / 2.4) ** 2;
@@ -141,14 +142,16 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     { n: 10, x: 1.7, y: -2.9, z: 0.5, dir: -1, pack: 1, size: 0.5, build: buildGolden },
     { n: 15, x: 0.35, y: -3.35, z: 0.55, dir: 1, pack: 0.2, size: 0.56, build: buildSweetlips },
   ];
+  const bodies: BufferGeometry[] = []; for (const b of [...SCHOOLS.map((o) => o.build), buildBellJelly, buildSpotJelly]) { await breathe(); bodies.push(b()); } await breathe();
   const crateMesh = inst(buildCrate(), S.CRATES.length), jarMesh = inst(buildJar(), S.JARS.length), swimmers = (g: BufferGeometry, n: number, mat: ShaderMaterial) => { g.setAttribute('aSwim', new InstancedBufferAttribute(new Float32Array(n * 2), 2)); const m = inst(g, n); m.material = mat; return m; },
-    supple = keep(shoalMaterial('SHOAL')), pulsing = keep(shoalMaterial('JELLY')), schoolMesh = SCHOOLS.map((o, i) => swimmers(o.build(), o.n + (i === 1 ? 7 : 0), supple)), jellyMesh = [buildBellJelly(), buildSpotJelly()].map((g) => swimmers(g, 3, pulsing));   // the 7 extra golden ones live in the wells
+    supple = keep(shoalMaterial('SHOAL')), pulsing = keep(shoalMaterial('JELLY')), schoolMesh = SCHOOLS.map((o, i) => swimmers(bodies[i], o.n + (i === 1 ? 7 : 0), supple)), jellyMesh = bodies.slice(3).map((g) => swimmers(g, 3, pulsing));   // the 7 extra golden ones live in the wells
   const fish = SCHOOLS.flatMap((o, school) => Array.from({ length: o.n }, (_, i) => ({ school, i, a: rand() * 6.3 * o.pack, r: 0.25 + rand() * 0.6, h: (rand() - 0.5) * 0.7, z: rand() * 0.8, s: o.size * (0.85 + rand() * 0.3), sp: o.pack < 1 ? 1 : 0.8 + rand() * 0.4, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0, yaw: 0, turn: 0, beat: rand() * 6 })));
   /** How one of many holds its body: turn = curve of the spine, beat = where the tail is in its stroke. */
   const pose = (m: InstancedMesh, i: number, turn: number, beat: number) => { const a = m.geometry.getAttribute('aSwim'); a.setXY(i, turn, beat); a.needsUpdate = true; };
   const jellies = Array.from({ length: 6 }, (_, i) => ({ x: -2.3 + i * 0.62 + rand() * 0.3, y: -2.9 - rand() * 1.4, z: 0.9 + rand() * 1.0, s: 0.34 + rand() * 0.34, p: rand() * 6 }));
 
   const cloudMesh = inst(buildCloud(), CLOUDS.length), boatMesh = inst(buildBoat(), 3), gull = buildGull(), gullMesh = inst(gull.body, 8), wingMesh = inst(gull.wing, 16);
+  await breathe();
   const BOATS: [number, number, number, string][] = [[-0.66, -0.36, -1.5, PAL.red], [-1.24, -0.2, -1.72, PAL.coral[0]], [0.85, -0.95, 0.5, PAL.coral[3]]];   // two tied to the jetty, one out fishing
   BOATS.forEach((b, i) => boatMesh.setColorAt(i, new Color('#' + b[3])));
   // Rings spread from the boats and the jetty's outer posts.
@@ -159,10 +162,10 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   await step();
   /* the two giants: one mesh each, bent along the path it swims */
   const giant = (body: BufferGeometry) => { const m = keep(bendMaterial()); return { g: mesh(body, m), bend: m.uniforms.uBend.value as Vector4, beat: m.uniforms.uBeat }; };
-  const whale = giant(buildWhale()), shark = giant(buildShark()), hammer = giant(buildHammerhead());
+  const whale = giant(buildWhale()); await breathe(); const shark = giant(buildShark()); await breathe(); const hammer = giant(buildHammerhead()); await breathe();
   const moves = createWhale(); let whaleY = -1, spoutT = 0;
   /* what changes every dive: a bottle in a new hiding place, and sea turtles that keep passing, now one alone, now with little ones */
-  const bottle = mesh(buildBottle(), world), turtleGeo = buildTurtle(), turtles = [0, 1, 2].map(() => { const g = new Group(); scene.add(g); g.add(mesh(turtleGeo.body, world)); const fins = [0, 1].map((i) => { const f = mesh(turtleGeo.fin, world); f.position.set(0.1, -0.005, i ? -0.1 : 0.1); g.add(f); return f; }); return { g, fins }; });
+  const bottle = mesh(buildBottle(), world), turtleGeo = await calm(buildTurtle()), turtles = [0, 1, 2].map(() => { const g = new Group(); scene.add(g); g.add(mesh(turtleGeo.body, world)); const fins = [0, 1].map((i) => { const f = mesh(turtleGeo.fin, world); f.position.set(0.1, -0.005, i ? -0.1 : 0.1); g.add(f); return f; }); return { g, fins }; });
   const hidden = { bottle: null as S.V2 | null, clock: 0, at: 0, u: 0, dir: 1, y: 0, tilt: 0, n: 0, out: false }; let hid = -1;
   const hide = () => { hid = (hid + 1 + Math.floor(Math.random() * (S.BOTTLES.length - 1))) % S.BOTTLES.length; Object.assign(hidden, { bottle: S.BOTTLES[hid], clock: 0, at: 7 + Math.random() * 16, u: 0, dir: Math.random() < 0.5 ? -1 : 1, tilt: Math.random() - 0.5, n: 1 + Math.floor(Math.random() * 3) }); };
   hide();
@@ -693,8 +696,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     tick(dt); gl.render(scene, cam);
   };
   // Shaders compile off the main thread where the browser can; the time limit is for the ones that never report back.
-  resize(); await Promise.race([gl.compileAsync(scene, cam), new Promise((r) => setTimeout(r, 6000))]);
-  tick(0.016); gl.render(scene, cam); await step();   // the first real frame is drawn behind the loader
+  await breathe(); resize(); await breathe(); await Promise.race([gl.compileAsync(scene, cam), new Promise((r) => setTimeout(r, 6000))]);
+  tick(0.016); await breathe(); gl.render(scene, cam); await step();   // the first real frame is drawn behind the loader
   raf = requestAnimationFrame((n) => { last = n; loop(n); });
 
   /** `from`: lights already found on an earlier visit. The dive picks up where the last of them was. */

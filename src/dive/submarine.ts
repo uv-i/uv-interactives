@@ -36,22 +36,23 @@ export const LAMP_AT: P3 = [0.62, -0.34, 0], EYE: P3 = [0.62, -0.35, 0.15];
 export const SCREWS: [P3, number][] = [1, -1].flatMap((s): [P3, number][] => [[[0.16, -0.1, s * 0.62], 0.4], [[-0.8, 0.13, s * 0.42], 0.52]]);
 export const SHOULDER: P3 = [0.3, -0.32, 0.4], WRIST: P3 = [0.86, -0.12, 0.04];
 
-export function buildSub() {
+export function* buildSub() {
   const k = new Kit(), N = 72;
-  k.prop([0, 0, 0], () => {
+  yield* k.grow([0, 0, 0], function* () {
     /* shell: gold over a dark keel. Stripes are thin skins laid on top, so their edges stay sharp. */
     const low = (t: number) => (118 - 16 * t) * Math.PI / 180;   // where the keel starts, measured from the top
     skin(k, [...SHELL.map((row) => Array.from({ length: N }, (_, j) => onShell(row, (j / N) * Math.PI * 2))), Array.from({ length: N }, () => [-1.03, 0.17, 0] as P3)], (i, j) => (Math.abs(((j / N) * 360 + 180) % 360 - 180) * Math.PI / 180 > low(i / SHELL.length) ? STEEL : grime(0.16 + 0.2 * Math.sin(j * 1.9) * Math.sin(j * 0.7 + 1) + 0.24 * Math.max(0, -Math.cos((j / N) * Math.PI * 2)) + 0.018 * Math.max(0, i - 12))));   // streaks run down it, worst low and aft
     const stripe = (i0: number, i1: number, mid: Along, half: Along, lift: number, c: string, across = 3) => skin(k, SHELL.slice(i0, i1 + 1).map((row, i) => {
       const t = i / (i1 - i0), w = half(t), over = Array.from({ length: across }, (_, q) => (q / (across - 1)) * 2 - 1); return [...over.map((q) => onShell(row, mid(t) + q * w, lift)), onShell(row, mid(t) + w, -0.004), onShell(row, mid(t) - w, -0.004)];
     }), () => c);
-    const swell = (h: number) => (t: number) => h * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.6 + 0.002, end = SHELL.length - 1;
+    yield; const swell = (h: number) => (t: number) => h * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.6 + 0.002, end = SHELL.length - 1;
     stripe(2, end - 3, () => 0, (t) => 0.36 - 0.16 * t, 0.006, DARK, 11);
     for (const s of [-1, 1]) {
       stripe(0, end, (t) => s * low(t * 0.97), () => 0.05, 0.007, ORANGE);
       stripe(3, 25, (t) => s * (1.5 - 0.22 * t), swell(0.045), 0.007, CREAM); stripe(9, 17, (t) => s * (1.12 - 0.1 * t), swell(0.1), 0.009, DARK, 5);   // a flash, and a scoop ahead of the rear thruster
     }
 
+    yield;
     /* collar: a dark ring, bolted all round; two bolts are long gone */
     k.add(new LatheGeometry([[0.415, 0.02], [0.445, 0.055], [0.482, 0.045], [0.495, 0], [0.49, -0.05], [0.44, -0.06], [0.415, 0.02]].map(([r, y]) => new Vector2(r, y)), 56), DARK, { at: rim(-BACK, 0, 0), rot: [0, 0, LEAN - Math.PI / 2], ao: 0 });
     for (let i = 0; i < 20; i++) if (i !== 3 && i !== 14) k.ball(0.013, CREAM, { at: rim(-BACK + 0.05, 0.464, (i / 20) * Math.PI * 2), seg: 6, ao: 0 });
@@ -60,6 +61,7 @@ export function buildSub() {
     k.cyl(0.43, 0.43, 0.03, STEEL, { at: rim(-BACK - 0.02, 0, 0), rot: [0, 0, LEAN - Math.PI / 2], seg: 44, ao: 0 });
     k.add(new SphereGeometry(BR * 1.004, 40, 10, 0, Math.PI * 2, 2.15, Math.PI - 2.15), GOLD, { at: B, ao: 0.1 });   // the bowl it sits in
 
+    yield;
     /* repairs: plates riveted over old holes, none of them quite the right colour */
     for (const [i0, i1, mid, half, c] of [[5, 11, 0.72, 0.15, 'e0a044'], [15, 21, -0.95, 0.17, 'd9913a'], [19, 23, 1.75, 0.13, 'b9825a'], [6, 10, -1.62, 0.12, 'e6b45a']] as [number, number, number, number, string][]) {
       stripe(i0, i1, (t) => mid + 0.03 * t, (t) => half * (1 - 0.12 * t), 0.012, c, 5);
@@ -67,7 +69,7 @@ export function buildSub() {
     }
 
     /* where the paint has gone: ragged rust, in a halo of dirty gold. At (station, angle), so big. */
-    const blot = (i: number, a: number, size: number, seed: number) => { for (const [grow, out1, c] of RUST) {
+    yield; const blot = (i: number, a: number, size: number, seed: number) => { for (const [grow, out1, c] of RUST) {
       const lift = 0.004 + out1 * 0.0045;
       const at = (q: number, u: number, out: number) => {
         const w = size * grow * u * ragged(q, seed + grow), n = Math.min(end - 0.01, Math.max(0, i + Math.cos(q) * w * 17)), m = Math.floor(n);
@@ -79,6 +81,7 @@ export function buildSub() {
 
     /* thrusters: a duct on a stub wing, the propellers are separate */
     for (const [at, size] of SCREWS) {
+      yield;
       const s = Math.sign(at[2]), r = 0.35 * size, half = r * 0.72, front = at[0] > 0;
       const wall = [[r, -half], [r * 1.02, half * 0.5], [r * 1.12, half], [r * 1.28, half * 0.82], [r * 1.34, half * 0.2], [r * 1.16, -half], [r, -half]].map(([a, b]) => new Vector2(a, b));
       k.add(new LatheGeometry(wall, 36), GOLD, { at, rot: [0, 0, -Math.PI / 2], ao: 0 });
@@ -88,6 +91,7 @@ export function buildSub() {
       k.ball([front ? 0.2 : 0.24, 0.05, front ? 0.13 : 0.16], GOLD, { at: [at[0] - 0.03, at[1] + 0.01, s * (Math.abs(at[2]) - r * 1.2)], rot: [front ? s * 0.1 : 0, 0, 0], seg: 18, ao: 0 });
     }
 
+    yield;
     /* skids with rubber noses, and what holds them */
     for (const s of [-1, 1]) {
       const z = s * 0.36, foot = smooth([[-0.74, 0.02, 0.02], [-0.66, 0.06, 0.06], [-0.3, 0.075, 0.085], [0.3, 0.08, 0.1], [0.5, 0.075, 0.1], [0.6, 0.05, 0.075], [0.65, 0.012, 0.02]], 9);
@@ -101,6 +105,7 @@ export function buildSub() {
     }
     k.box([0.09, 0.05, 0.4], STEEL, { at: [0.52, -0.33, 0], r: 0.02 });
 
+    yield;
     /* on top: hatch, grab rails, mast with its light; behind: two canted fins */
     k.cyl(0.15, 0.13, 0.05, STEEL, { at: [-0.16, 0.6, 0], rot: [0, 0, 0.2], seg: 28, ao: 0 }).ball([0.11, 0.035, 0.11], GOLD, { at: [-0.165, 0.622, 0], rot: [0, 0, 0.2], seg: 20, ao: 0 });
     k.cyl(0.016, 0.022, 0.24, STEEL, { at: [-0.4, 0.62, 0], seg: 10 }).box([0.09, 0.035, 0.035], STEEL, { at: [-0.38, 0.74, 0], r: 0.012 }).ball(0.022, 'ff8f7a', { at: [-0.4, 0.775, 0], glow: 1, seg: 10, ao: 0 });

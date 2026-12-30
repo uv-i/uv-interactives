@@ -175,7 +175,7 @@ export const buildHammerhead = () => whole((k) => {
  * A sea turtle, nose along +x, in two parts: the body, and one front flipper along +z that pivots at the shoulder.
  * Olive shell shaped like a drop, big plates with pale seams, dark scales with pale edges on the limbs, pale throat (owner's photos).
  */
-export function buildTurtle() {
+export function* buildTurtle() {
   const star = { box: false, star: true } as const, body = new Kit(), limb = new Kit(), SEAM = 'e2d494', PLATE = ['8d8440', '7a7a3b', '9a8b45'], SCALE = '565c34', PALE = 'f1e7b8';
   /** Which cell a point falls in, and how close it is to that cell's edge. */
   const cell = (cs: number[][], x: number, z: number) => { let a = 9, b = 9, n = 0; cs.forEach(([cx, cz], i) => { const d = Math.hypot(x - cx, z - cz); if (d < a) { b = a; a = d; n = i; } else if (d < b) b = d; }); return { n, edge: b - a }; };
@@ -195,27 +195,27 @@ export function buildTurtle() {
   for (const s of [-1, 1]) for (let i = 0; i < 11; i++) { const x = 0.17 - i * 0.0357; plates.push([x, s * half(x) * 0.93]); }   // the small ones round the rim
   const dome = (x: number, z: number) => { const w = Math.max(half(x), 1e-3); return 0.012 + 0.092 * (w / 0.158) ** 0.8 * Math.max(0, 1 - (z / w) ** 2) ** 0.42; };
   const L = 22, N = 28, xs = Array.from({ length: L + 1 }, (_, i) => 0.2049 - 0.4198 * (0.5 - 0.5 * Math.cos((Math.PI * i) / L)));
-  body.prop([0, 0, 0], () => {
+  yield* body.grow([0, 0, 0], function* () {
     skin(body, xs.map((x) => { const w = half(x); return Array.from({ length: N }, (_, j): P3 => { const a = (j / N) * Math.PI * 2, z = w * Math.cos(a); return [x, Math.sin(a) > 0 ? dome(x, z) : 0.012 + 0.045 * (w / 0.158) * Math.sin(a), z]; }); }), (_, j) => (j > N / 2 ? PALE : SEAM));
-    plates.forEach((_, n) => plate(body, plates, n, 0.0065, (x, z) => Math.abs(x + 0.005) < 0.2085 && Math.abs(z) < half(x) * 0.985, (x, z, h) => [x, dome(x, z) + 0.0035 * h, z], n < 13 ? PLATE[(n * 2) % 3] : PLATE[1]));
+    for (let n = 0; n < plates.length; n++) { yield; plate(body, plates, n, 0.0065, (x, z) => Math.abs(x + 0.005) < 0.2085 && Math.abs(z) < half(x) * 0.985, (x, z, h) => [x, dome(x, z) + 0.0035 * h, z], n < 13 ? PLATE[(n * 2) % 3] : PLATE[1]); }
     // Neck, head, beak: chunky, held a little up.
     const scaly = (x: number, y: number, z: number) => (Math.sin(x * 190 + 2 * Math.sin(z * 120)) * Math.sin(z * 170 + y * 150) > -0.25 ? SCALE : PALE), HEAD = smooth([[0.17, 0.035, -0.02, 0.05], [0.215, 0.036, -0.017, 0.037], [0.245, 0.05, -0.017, 0.04], [0.28, 0.062, -0.013, 0.046], [0.315, 0.054, -0.006, 0.036], [0.337, 0.034, 0.0, 0.019], [0.345, 0.018, 0.008, 0.004]].reverse());
     hide(body, HEAD, 18, (x, up, j) => (up < -0.2 ? PALE : x > 0.322 ? 'c9b873' : x < 0.235 ? '9b9660' : scaly(x, up * 0.04, j * 0.02)));
     for (const s of [-1, 1]) {
       const on = onBody(HEAD); body.ball(0.0135, 'fff6cf', { at: on(0.298, 0.4, s, -0.005), seg: 10, ao: 0 }).ball(0.0105, PAL.dark, { at: on(0.3, 0.4, s, 0.001), seg: 8, ao: 0 });
       body.tube([[0.34, 0.05], [0.32, -0.12], [0.295, -0.22]].map(([x, up]) => on(x, up, s, 0.001)), [0.002, 0.0028, 0.002], '5a5230', 4, { ao: 0 });
-      paddle(body, [-0.165, 0, s * 0.055], [-0.275, -0.012, s * 0.125], 0.036, 0.012);
+      yield* paddle(body, [-0.165, 0, s * 0.055], [-0.275, -0.012, s * 0.125], 0.036, 0.012);
     }
     body.cone(0.012, 0.045, SCALE, { at: [-0.225, 0.004, 0], rot: [0, 0, Math.PI / 2], seg: 6 });
   }, star);
   /** A flipper: long, rounded, dark scales with pale edges on both faces. */
-  function paddle(k: Kit, from: P3, to: P3, wide: number, bow: number) {
+  function* paddle(k: Kit, from: P3, to: P3, wide: number, bow: number) {
     const a = new Vector3(...from), d = new Vector3(...to).sub(a), len = d.length(), dir = d.clone().normalize(), up = new Vector3(0, 1, 0), across = up.clone().cross(dir).normalize().multiplyScalar(dir.z < 0 ? -1 : 1), S = 14, R = 12;
     const scales: number[][] = []; for (let u = 0; u < len; u += 0.021) for (let c = -2; c <= 2; c++) scales.push([u + (c % 2 ? 0.0105 : 0), c * 0.019]);
     const w = (u: number) => wide * (0.62 + 0.5 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.08))) * Math.sqrt(Math.max(0.003, 1 - u ** 5)), put = (u: number, c: number, y: number): P3 => a.clone().addScaledVector(d, u).addScaledVector(across, c + bow * Math.sin(Math.PI * u)).addScaledVector(up, y).toArray(), fat = (u: number) => 0.0125 * (1 - 0.7 * u);
     skin(k, Array.from({ length: S + 1 }, (_, i) => Array.from({ length: R }, (_, j): P3 => { const u = i / S, q = (j / R) * Math.PI * 2; return put(u, w(u) * Math.cos(q), Math.sin(q) * fat(u)); })), () => PALE);
-    scales.forEach(([x, c], n) => { if (Math.abs(c) < w(x / len) * 0.9) for (const f of [1, -1]) plate(k, scales, n, 0.0042, (l, z) => l > 0 && l < len * 0.985 && Math.abs(z) < w(l / len) * 0.94, (l, z, h) => put(l / len, z, f * (fat(l / len) * Math.sqrt(Math.max(0, 1 - (z / w(l / len)) ** 2)) + 0.0014 * h)), SCALE, 7, [1]); });
+    for (const [n, [x, c]] of scales.entries()) { yield; if (Math.abs(c) < w(x / len) * 0.9) for (const f of [1, -1]) plate(k, scales, n, 0.0042, (l, z) => l > 0 && l < len * 0.985 && Math.abs(z) < w(l / len) * 0.94, (l, z, h) => put(l / len, z, f * (fat(l / len) * Math.sqrt(Math.max(0, 1 - (z / w(l / len)) ** 2)) + 0.0014 * h)), SCALE, 7, [1]); }
   }
-  limb.prop([0, 0, 0], () => paddle(limb, [0.02, 0, -0.01], [-0.125, 0, 0.27], 0.046, 0.045), star);
+  yield* limb.grow([0, 0, 0], () => paddle(limb, [0.02, 0, -0.01], [-0.125, 0, 0.27], 0.046, 0.045), star);
   return { body: body.build(), fin: limb.build() };
 }

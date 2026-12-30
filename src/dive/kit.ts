@@ -14,6 +14,7 @@ import {
 } from 'three';
 
 export type P3 = [number, number, number];
+interface PropOpts { yaw?: number; scale?: number; tilt?: P3; box?: boolean | string; star?: boolean }
 interface AddOpts { at?: P3; rot?: P3; scale?: P3 | number; flat?: boolean; glow?: number; sway?: number; ao?: number }
 
 const m4 = new Matrix4(), q = new Quaternion(), e = new Euler(), v = new Vector3(), sc = new Vector3(), col = new Color();
@@ -45,11 +46,16 @@ export class Kit {
   }
 
   /** Everything added inside fn is one prop, centred at `c`, with its own grey box. */
-  prop(c: P3, fn: () => void, opts: { yaw?: number; scale?: number; tilt?: P3; box?: boolean | string; star?: boolean } = {}) {
+  prop(c: P3, fn: () => void, opts: PropOpts = {}) { this.open(c, opts); fn(); this.close(opts); }
+  /** The same for a big one: each `yield` in fn is a spot where the build may pause (calm.ts). */
+  *grow(c: P3, fn: () => Generator, opts: PropOpts = {}) { this.open(c, opts); yield* fn(); this.close(opts); }
+
+  private open(c: P3, opts: PropOpts) {
     this.mode = opts.star ? 2 : 1; this.c = c; this.start = this.n;
     const t = opts.tilt ?? [0, 0, 0];
     this.base.compose(v.set(...c), q.setFromEuler(e.set(t[0], t[1] + (opts.yaw ?? 0), t[2])), sc.setScalar(opts.scale ?? 1));
-    fn();
+  }
+  private close(opts: PropOpts) {
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     const at = this.pos; for (let i = this.start; i < this.n; i += 3) for (let k = 0; k < 3; k++) { const c = at[i + k]; if (c < lo[k]) lo[k] = c; if (c > hi[k]) hi[k] = c; }
     this.base.identity();

@@ -1,6 +1,7 @@
 /** Builds the block, island, reef, cabinet, sub and small life. Pure geometry. */
 import { RUST, ragged } from './submarine';
 import { Box3, BufferAttribute, BufferGeometry, Color, Matrix4, Vector3 } from 'three';
+import { breathe, calm } from './calm';
 import { city } from './city';
 import { shipwreck } from './shipwreck';
 import { CORALS } from './coral';
@@ -27,10 +28,10 @@ function sandAt(x: number, y: number, z: number, out: Color) {
   return out;
 }
 
-function terrain(k: Kit) {
+function* terrain(k: Kit) {
   const n = 46, P: Vector3[][] = [], r = rng(7);
   for (let j = 0; j <= n; j++) {
-    P.push([]);
+    yield; P.push([]);
     for (let i = 0; i <= n; i++) {
       const edge = i === 0 || j === 0 || i === n || j === n, cell = (2 * HALF) / n;
       // Nudged off the grid so the facets look carved, not computed.
@@ -49,12 +50,14 @@ function terrain(k: Kit) {
     }
   };
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (!i) yield;
     const A = P[j][i], B = P[j][i + 1], C = P[j + 1][i + 1], D = P[j + 1][i];
     if ((i + j) % 2) { tri(A, D, B); tri(B, D, C); } else { tri(A, D, C); tri(A, C, B); }
   }
   // Rock layers on the two cut faces: wavy ribbons clipped to the sea floor.
   const dark = new Color('#' + PAL.cut), light = new Color('#' + PAL.cut2), m = 60, bands = 34;
   for (const face of ['x', 'z']) for (const side of [1, -1]) for (let i = 0; i < m; i++) for (let s = 0; s < bands; s++) {
+    if (!s) yield;
     const at = (t: number, lvl: number): P3 => {
       const u = -HALF + (2 * HALF * t) / m, x = face === 'x' ? side * HALF : u, z = face === 'x' ? u : side * HALF;
       const y = lvl === 0 ? BOTTOM : BOTTOM + lvl * 0.3 + 0.1 * Math.sin(u * 1.6 + (face === 'x' ? 4.2 : 0) + lvl * 0.25);
@@ -99,7 +102,7 @@ function house(k: Kit, at: P3) {
   }, { yaw: 0.5, scale: 0.64 });
 }
 
-function island(k: Kit) {
+function* island(k: Kit) {
   const at = (x: number, z: number, dy = 0): P3 => [x, ground(x, z) + dy, z];
   k.prop(LH_BASE, () => {
     k.cyl(0.52, 0.46, 0.34, PAL.rock, { at: [0, -0.1, 0], rot: [0, 0, -LEAN], seg: 18 });   // stone footing, sunk into the ground
@@ -111,13 +114,13 @@ function island(k: Kit) {
     for (let i = 0; i < 6; i++) k.cyl(0.018, 0.018, 0.34, PAL.dark, { at: [0.2 * Math.cos(i * 1.047), 2.24, 0.2 * Math.sin(i * 1.047)], seg: 5 });
     k.cyl(0.33, 0.04, 0.28, PAL.tiles[1], { at: [0.012, 2.54, 0], rot: [0, 0, -0.06], seg: 28 }).ball(0.05, PAL.lamp, { at: [0.02, 2.7, 0], glow: 1, seg: 8 });
   }, { scale: LH, tilt: [0, 0, LEAN] });
-  house(k, at(HOUSE.x, HOUSE.z, 0.01));
+  yield; house(k, at(HOUSE.x, HOUSE.z, 0.01)); yield;
   // A few round toy trees. A forest of small ones made the mountain look big, which is the lighthouse's job.
   const r = rng(23), put: number[][] = [[HOUSE.x, HOUSE.z, 0.42], [LIGHTHOUSE.x, LIGHTHOUSE.z, 0.62], [HOUSE.x + 0.3, HOUSE.z + 0.55, 0.38], [-1.0, -1.0, 0.24]];   // kept clear: both buildings, the front door, the jetty
   for (let t = 0, made = 0; t < 900 && made < 11; t++) {
     const x = -2.85 + r() * 2.9, z = -2.85 + r() * 2.9, y = ground(x, z), slope = Math.max(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => Math.abs(ground(x + a * 0.09, z + b * 0.09) - y))) / 0.09;   // all four sides: no roots over a cliff edge
     if (y < 0.24 || y > 1.45 || slope > 1.75 || toPath(x, z).d < 0.2 || put.some(([a, b, d]) => Math.hypot(a - x, b - z) < d)) continue;
-    put.push([x, z, 0.36]); made++;
+    put.push([x, z, 0.36]); made++; yield;
     const s = (0.86 - 0.2 * y) * (0.8 + r() * 0.4), green = r() < 0.45 ? PAL.kelp : PAL.grass;   // smaller toward the tree line
     k.prop([x, y - 0.03, z], () => {
       k.cyl(0.045, 0.045, 0.34, PAL.wood, { at: [0, 0.08, 0], seg: 7 });
@@ -132,7 +135,7 @@ function island(k: Kit) {
 }
 
 /** The footpath's surface: a packed-earth ribbon a little proud of the ledge that `ground` cuts for it. */
-function footpath(k: Kit) {
+function* footpath(k: Kit) {
   const W = 0.072, side = PATH.map((_, i) => {   // unit vector across the path
     const a = PATH[Math.max(0, i - 1)], b = PATH[Math.min(PATH.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[2] - a[2]);
     return [-(b[2] - a[2]) / l, (b[0] - a[0]) / l];
@@ -147,6 +150,7 @@ function footpath(k: Kit) {
     quad(at(i, -W - 0.025, -0.07), at(i, -W, 0.022), at(i + 1, -W, 0.022), at(i + 1, -W - 0.025, -0.07), rim, 1);
   }
   k.tris(pos, col);
+  yield;
   // Lamp posts on the downhill side: at this size they are what says "people walk here".
   for (const i of [9, 21, 31, 43, 53]) {
     const s = ground(...spot(at(i, 0.3, 0))) < ground(...spot(at(i, -0.3, 0))) ? 1 : -1, [x, , z] = at(i, s * 0.115, 0);
@@ -155,7 +159,7 @@ function footpath(k: Kit) {
 }
 const spot = (p: P3): [number, number] => [p[0], p[2]];
 
-/** The longest job in the build, so it pauses twice for the loader to move. */
+/** The longest job in the build. It yields true when the loader should move. */
 function* reef(k: Kit, rand: () => number) {
   const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)], range = (a: number, b: number) => a + rand() * (b - a);
   const used: [number, number, number][] = [[CABINET.x, CABINET.z, 0.55], [CABINET.x, CABINET.z + 0.6, 0.45], [...KOLAM_AT, 0.62], ...SHIP.clear, ...WELLS.map(([x, z]): [number, number, number] => [x, z, 0.24]),
@@ -183,13 +187,13 @@ function* reef(k: Kit, rand: () => number) {
     if (used.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < (r + room * s) ** 2)) continue;
     used.push([x, z, room * s]); made++;
     k.prop([x, y, z], () => (weed ? kelp() : CORALS[kind].grow(k, rand)), { yaw: kind === 'fan' ? 0.5 + range(-0.5, 0.5) : rand() * 6.3, scale: s });
-    if (made % 30 === 0) yield;
+    yield made % 30 === 0;
   }
 }
 
 /** The treasure at the bottom: an arcade machine, half sunk in the sand and switched off. Decades down there have
  *  cracked, rusted and half buried it, and it still runs: old technology worth bringing back. */
-const inCabinet = (k: Kit, fn: () => void, box: boolean) => k.prop([CABINET.x, ground(CABINET.x, CABINET.z) - 0.1, CABINET.z], fn, { tilt: [0.03, 0.14, -0.11], scale: CABINET.s, box: box ? undefined : false, star: true });
+const CABINET_AT: P3 = [CABINET.x, ground(CABINET.x, CABINET.z) - 0.1, CABINET.z], LEANS = { tilt: [0.03, 0.14, -0.11] as P3, scale: CABINET.s, star: true };
 function wreck(k: Kit) {
   const RUSTY = 'a8603f', DEEP = '7d4540', r = rng(9), face = (side: number, y: number, z: number, w: number, h: number, c: string, rot = 0) => k.box([0.012, h, w], c, { at: [side * 0.301, y, z], rot: [rot, 0, 0], r: 0.005, ao: 0 });
   for (const s of [-1, 1]) { face(s, 0.2, -0.16, 0.24, 0.3, RUSTY, 0.1); face(s, 0.1, 0.12, 0.3, 0.16, RUSTY, -0.06); face(s, 0.15, -0.12, 0.13, 0.15, DEEP, 0.2); face(s, 1.12, -0.2, 0.17, 0.14, RUSTY, 0.3); }
@@ -203,8 +207,8 @@ function wreck(k: Kit) {
   k.lump([0.11, 0.06, 0.1], PAL.coral[2], 2, 0.1, r, { at: [-0.2, 1.37, -0.05] }).lump([0.07, 0.045, 0.06], PAL.coral[3], 2, 0.1, r, { at: [-0.09, 1.365, 0.07] });
   for (let i = 0; i < 4; i++) k.cyl(0.028, 0.036, 0.09 + r() * 0.1, PAL.coral[0], { at: [0.16 + 0.055 * (i % 2), 1.4, -0.2 + i * 0.055], rot: [0, 0, (r() - 0.5) * 0.4], seg: 8 });
 }
-function cabinet(k: Kit) {
-  inCabinet(k, () => {
+function* cabinet(k: Kit) {
+  yield* k.grow(CABINET_AT, function* () {
     k.extrude([[-0.36, 0], [0.32, 0], [0.32, 0.46], [0.42, 0.5], [0.42, 0.62], [0.16, 0.72], [0.1, 1.05], [0.3, 1.12], [0.22, 1.35], [-0.36, 1.35]], 0.56, PAL.sub, 0.02, { rot: [0, -Math.PI / 2, 0] });
     const tilt = 0.18;   // the screen leans back
     k.box([0.48, 0.3, 0.02], PAL.coral[0], { at: [0, 0.885, 0.16], rot: [-tilt, 0, 0], glow: 0.9, r: 0.008 });
@@ -212,12 +216,13 @@ function cabinet(k: Kit) {
       if (c === '1') k.box([0.03, 0.03, 0.012], 'ffffff', { at: [(j - 3) * 0.034, 0.97 - i * 0.034, 0.158 + 0.0062 * i], rot: [-tilt, 0, 0], glow: 1, r: 0.002 });
     }));
     k.box([0.5, 0.17, 0.02], PAL.lamp, { at: [0, 1.235, 0.275], rot: [-0.33, 0, 0], glow: 1, r: 0.008 });
-    wreck(k);
+    yield; wreck(k); yield;
     // Repairs, like the submarine's: riveted plates that never quite match.
     for (const [side, y, z, w, h, rot, c] of [[1, 0.44, 0.1, 0.26, 0.2, 0.08, 'e0a044'], [1, 1.02, -0.17, 0.2, 0.17, -0.12, 'd9913a'], [-1, 0.56, -0.08, 0.28, 0.24, -0.07, 'e6b45a'], [-1, 0.98, -0.06, 0.18, 0.13, 0.2, 'b9825a']] as [number, number, number, number, number, number, string][]) {
       k.box([0.014, h, w], c, { at: [side * 0.303, y, z], rot: [rot, 0, 0], r: 0.005, ao: 0 });
       for (const a of [-1, 1]) for (const b of [-1, 0, 1]) { const u = a * (h / 2 - 0.022), q = b * (w / 2 - 0.022); k.ball(0.0095, '43368f', { at: [side * 0.312, y + u * Math.cos(rot) - q * Math.sin(rot), z + u * Math.sin(rot) + q * Math.cos(rot)], seg: 6, ao: 0 }); }
     }
+    yield;
     // And where the paint has gone: ragged rust in a halo of dirty gold.
     for (const [side, y, z, size, seed] of [[1, 0.84, 0.0, 0.055, 1], [1, 0.75, 0.05, 0.02, 4], [1, 1.25, 0.1, 0.038, 2.4], [1, 1.19, 0.05, 0.014, 6], [1, 0.3, 0.17, 0.035, 3], [-1, 0.79, -0.18, 0.06, 4.2], [-1, 0.72, -0.1, 0.022, 9], [-1, 0.88, -0.24, 0.016, 2], [-1, 0.38, 0.17, 0.045, 5], [-1, 0.47, 0.12, 0.016, 1], [-1, 1.22, 0.1, 0.035, 6], [0, 0.46, -0.16, 0.045, 7.5], [0, 0.4, 0.21, 0.025, 8]]) for (const [grow, lift, c] of RUST) {
       const edge = Array.from({ length: 30 }, (_, j): [number, number] => { const q = (j / 30) * Math.PI * 2, w = size * grow * ragged(q, seed + grow); return [Math.cos(q) * w, Math.sin(q) * w * 1.25]; });
@@ -225,12 +230,12 @@ function cabinet(k: Kit) {
     }
     k.cyl(0.014, 0.014, 0.14, PAL.dark, { at: [-0.15, 0.715, 0.3], rot: [0, 0, 0.35], seg: 6 }).ball(0.04, PAL.coral[1], { at: [-0.178, 0.785, 0.3], seg: 10 });
     k.cyl(0.03, 0.03, 0.03, PAL.coral[3], { at: [0.07, 0.68, 0.32], seg: 10 }).cyl(0.022, 0.022, 0.012, PAL.dark, { at: [0.16, 0.668, 0.32], seg: 10 });   // one button is just a hole
-  }, true);
+  }, LEANS);
 }
 /** Dead, frosted glass over the screen and sign, as on the submarine. Taken away when the last light goes in. */
 export function buildOffGlass() {
   const k = new Kit();
-  inCabinet(k, () => { k.box([0.485, 0.305, 0.03], '3c5480', { at: [0, 0.885, 0.176], rot: [-0.18, 0, 0], r: 0.008 }).box([0.505, 0.175, 0.03], '6b5a4e', { at: [0, 1.236, 0.28], rot: [-0.33, 0, 0], r: 0.008 }); }, false);
+  k.prop(CABINET_AT, () => { k.box([0.485, 0.305, 0.03], '3c5480', { at: [0, 0.885, 0.176], rot: [-0.18, 0, 0], r: 0.008 }).box([0.505, 0.175, 0.03], '6b5a4e', { at: [0, 1.236, 0.28], rot: [-0.33, 0, 0], r: 0.008 }); }, { ...LEANS, box: false });
   return k.build();
 }
 /** The lighthouse switched off: a dark lantern room and dark windows. Taken away when the game is shipped. */
@@ -245,27 +250,31 @@ export function buildOffLamp() {
 /** Middle of the screen, where the last light lands. */
 export const SCREEN: P3 = [CABINET.x - 0.05, ground(CABINET.x, CABINET.z) - 0.07 + 0.9 * CABINET.s, CABINET.z + 0.2];
 
-/** Built in slices: `step` lets the page draw between them, so the loader never freezes. */
+/** `step` moves the loader; in between, calm.ts lets the page breathe, so nothing freezes on a slow phone. */
 export async function buildWorld(seed: number, step: () => Promise<void>) {
   const k = new Kit();
-  for (const part of [terrain, footpath, island, cabinet, fossils, city, shipwreck]) { part(k); await step(); }
-  for (const _ of reef(k, rng(seed))) await step();
+  for (const part of [terrain, footpath, island, cabinet, fossils, city, shipwreck]) { await calm(part(k)); await step(); }
+  for (const loader of reef(k, rng(seed))) await (loader ? step() : breathe());
   const g = k.build(); await step(); return g;
 }
 
 /** Cuts the world into slabs by depth, plus the finds in the two far cut faces. Points are shared, only the triangle lists differ. A prop is never split. */
-export function slice(g: BufferGeometry) {
+export function* slice(g: BufferGeometry) {
   const CUTS = [-0.4, -2.3, -4.1], pos = g.getAttribute('position').array, aux = g.getAttribute('aAux').array, cen = g.getAttribute('aCenter').array, idx = g.index!.array, lists: number[][] = Array.from({ length: 6 }, () => []);
   for (let i = 0; i < idx.length; i += 3) {
+    if (i % 6000 === 0) yield;
     const a = idx[i] * 3, prop = aux[a] !== 0, y = prop ? cen[a + 1] : (pos[a + 1] + pos[idx[i + 1] * 3 + 1] + pos[idx[i + 2] * 3 + 1]) / 3;
     const n = prop && cen[a + 2] < -HALF ? 5 : prop && cen[a] < -HALF ? 4 : CUTS.filter((c) => y < c).length;
     lists[n].push(idx[i], idx[i + 1], idx[i + 2]);
   }
-  return lists.filter((l) => l.length).map((l) => {
-    const geo = new BufferGeometry(), box = new Box3(), v = new Vector3(), n = lists.indexOf(l); for (const k of Object.keys(g.attributes)) geo.setAttribute(k, g.attributes[k]);
+  // Every slab holds all the points, so they share one ball round them: three would work it out again for each, in the first frame.
+  yield; g.computeBoundingSphere(); const slabs: { geo: BufferGeometry; box: Box3; behind: { axis: number } | null }[] = [];
+  for (const l of lists) if (l.length) {
+    yield; const geo = new BufferGeometry(), box = new Box3(), v = new Vector3(), n = lists.indexOf(l); for (const k of Object.keys(g.attributes)) geo.setAttribute(k, g.attributes[k]); geo.boundingSphere = g.boundingSphere;
     geo.setIndex(new BufferAttribute(new Uint32Array(l), 1)); for (const i of l) box.expandByPoint(v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
-    return { geo, box: box.expandByScalar(0.35), behind: n > 3 ? { axis: n === 4 ? 0 : 2 } : null };   // room for swaying and popping in
-  });
+    slabs.push({ geo, box: box.expandByScalar(0.35), behind: n > 3 ? { axis: n === 4 ? 0 : 2 } : null });   // room for swaying and popping in
+  }
+  return slabs;
 }
 
 /** The propeller every submarine shares. */

@@ -163,7 +163,7 @@ const round = (p: [number, number][], per: number) => p.flatMap((_, i) => { cons
 /** The floor someone drew on. It cracked like dried mud, not along a grid: the corners wander, every edge has a kink,
  *  some pieces snapped again, and each has slid, turned, sunk and tipped on its own. The line is cut by whatever cut the floor.
  *  Pieces lean toward us on the whole: a flat drawing is only a thin line from down there. */
-function court(k: Kit, r: () => number) {
+function* court(k: Kit, r: () => number) {
   const [cx, cz] = KOLAM_AT, R = 0.15, T = 2 * R, j2 = (a: number): V2 => [(r() - 0.5) * a, (r() - 0.5) * a], all = LOOPS.map((l) => round(l, 14)), n = all.flat().length, bits: [V2, V2, number][] = [];
   for (const l of all) l.forEach((p, i) => { const q = l[(i + 1) % l.length]; bits.push([[p[0] * R, p[1] * R], [q[0] * R, q[1] * R], bits.length / n]); });
   const node = Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j): V2 => { const [a, b] = j2(0.17); return [(i - 1.5) * T + a, (j - 1.5) * T + b]; }));
@@ -174,8 +174,8 @@ function court(k: Kit, r: () => number) {
     // Five of the nine broke again, off centre so the dot survives on one half.
     pieces.push(...([0, 2, 3, 5, 7].includes(i * 3 + j) ? snap(poly, [mx + d - Math.cos(a), mz + d - Math.sin(a)], [mx + d + Math.cos(a), mz + d + Math.sin(a)], r) : [poly]));
   }
-  pieces.forEach((poly, i) => {
-    const mx = poly.reduce((a, p) => a + p[0], 0) / poly.length, mz = poly.reduce((a, p) => a + p[1], 0) / poly.length, far = Math.min(1, Math.hypot(mx, mz) / 0.4), slip = 0.03 + 0.1 * far * r(), an = r() * 6.3;
+  for (const [i, poly] of pieces.entries()) {
+    yield; const mx = poly.reduce((a, p) => a + p[0], 0) / poly.length, mz = poly.reduce((a, p) => a + p[1], 0) / poly.length, far = Math.min(1, Math.hypot(mx, mz) / 0.4), slip = 0.03 + 0.1 * far * r(), an = r() * 6.3;
     const x = cx + mx * 1.1 + Math.cos(an) * slip, z = cz + mz * 0.98 + Math.sin(an) * slip * 0.5;
     k.prop([x, ground(x, z) + 0.02 + r() * 0.06, z], () => {
       const thick = 0.05 + r() * 0.06, top = 0.012;
@@ -186,12 +186,13 @@ function court(k: Kit, r: () => number) {
         k.tube([[p[0] - mx, top, p[1] - mz], [q[0] - mx, top, q[1] - mz]], [0.013, 0.013], CHALK, 5, { glow: KOLAM + t * 0.9, ao: 0 });
       }
     }, { tilt: [0.24 + (r() - 0.5) * 0.4, 0, (r() - 0.5) * 0.4], yaw: (r() - 0.5) * (0.2 + 0.5 * far) });
-  });
+  }
 }
 
-export function city(k: Kit) {
+export function* city(k: Kit) {
   const r = rng(61), count: Record<string, number> = {}; HALOS.length = 0;
-  RUINS.forEach(([kind, x, z, yaw, s]) => {
+  for (const [kind, x, z, yaw, s] of RUINS) {
+    yield;
     const c: P3 = [x, ground(x, z), z], cs = Math.cos(yaw), sn = Math.sin(yaw), world = (a: number, b: number): [number, number] => [x + (a * cs + b * sn) * s, z + (b * cs - a * sn) * s];
     const floor: Floor = (a, b) => (ground(...world(a, b)) - c[1]) / s;
     const light: Light = (lx, ly, lz, market = false) => {
@@ -202,7 +203,7 @@ export function city(k: Kit) {
     };
     const i = count[kind] ?? 0; count[kind] = i + 1;
     k.prop(c, () => DRAW[kind](k, r, light, floor, i), { yaw, scale: s });
-  });
+  }
   for (const [x, z] of WELLS) k.prop([x, ground(x, z), z], () => well(k));
-  court(k, r);
+  yield* court(k, r);
 }

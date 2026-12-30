@@ -5,6 +5,7 @@
  */
 import { Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, NoBlending, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, Vector3, WebGLRenderer, type BufferGeometry } from 'three';
 import { buildBanner, buildBellJelly, buildGolden, buildSpotJelly, buildSweetlips } from '@/dive/fish';
+import { calm } from '@/dive/calm';
 import { buildHammerhead, buildShark, buildTurtle, buildWhale } from '@/dive/giants';
 import { FLEX } from '@/dive/shaders';
 import { EYE, isJelly, spawn, step, type Animal, type Kind, type Sea } from './life';
@@ -73,7 +74,7 @@ async function make() {
     const mesh = new InstancedMesh(g, m, n); mesh.frustumCulled = false; mesh.count = 0; mesh.instanceMatrix.setUsage(DynamicDrawUsage); scene.add(mesh); cast.push({ mesh, kind, fin });
   };
   for (const [kind, build, how, k, n] of BUILD) { add(kind, build(), water(how, k), n); await breathe(); }
-  await breathe(); const t = buildTurtle(); await breathe(); const still = water('STIFF'); add('turtle', t.body, still, 1); add('turtle', t.fin, still, 2, 1); await breathe();
+  await breathe(); const t = await calm(buildTurtle()); await breathe(); const still = water('STIFF'); add('turtle', t.body, still, 1); add('turtle', t.fin, still, 2, 1); await breathe();
 
   const f = new Vector3(), up = new Vector3(), side = new Vector3(), at = new Vector3(), M = new Matrix4(), F = new Matrix4(), q = new Quaternion(), pose = new Group();
   /** Stands an animal in the world: nose along +x, back up, rolled into its turn. */
