@@ -1,0 +1,701 @@
+---
+title: 'Bad Networks, the Video and the README'
+description: 'Chapter 11 — test under latency and packet loss, package a Windows build, record a two-minute video, and write the README.'
+series: cry-tiger
+part: 11
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+Until now both players have lived inside one PC, on a connection with no delay and no loss. Real players never have that. In this chapter you make the connection bad on purpose and watch which parts of the game bend and which do not. Then you turn the project into something a stranger can judge in two minutes: a build they can run, a short video, and a README that says what the server decides.
+
+**Built and checked with:** Unreal Engine 5.9 on Windows 11. No C++ in this chapter.
+
+**Tag at the end:** [`ch-s5-showcase`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s5-showcase)
+
+## You will build
+
+1. Two bad-network set-ups, and a list of what you saw under each one and why.
+2. A short, honest list of the project's known limits.
+3. A packaged Windows build that runs on a PC with no Unreal installed, published as a GitHub Release.
+4. A video of 60 to 90 seconds that shows the game loop, a refused request, a bad connection and the phone.
+5. A finished README, and the last tag of the series.
+
+<Callout type="note" title="Screenshot S5-01 goes here">
+
+the top of the finished README on GitHub. The title, the status line, the video image, and the first lines of "What this project demonstrates".
+
+</Callout>
+
+Nothing in this chapter changes the game. It is still on the Blueprint and settings side of the rule of this series, and most of it is not even in the editor.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Latency | The time a message takes to travel between two machines. It is measured in milliseconds; 1000 milliseconds are one second |
+| Ping | The time for a message to go to the server and for the answer to come back. It is the latency of both directions added together |
+| Packet | One small bundle of data sent over the network. Everything Unreal sends travels in packets |
+| Packet loss | Packets that never arrive. 5% loss means about one packet in twenty disappears |
+| Jitter | Latency that changes from one packet to the next |
+| Network emulation | A setting that makes Unreal delay and drop its own packets, so a perfect connection behaves like a bad one |
+| Client-side prediction | The client acts on your input at once, without waiting for the server, and corrects itself later if the server disagrees |
+| Correction | The small snap you see when the server's answer differs from what the client predicted |
+| Interpolation | Drawing another player smoothly between the positions the server sent, a little in the past |
+| Lag compensation | The server works out where a target was at the moment the shooter fired, and tests the shot against that older position |
+| Reliable | A message Unreal sends again until it arrives. It may be late. It is never lost |
+| Unreliable | A message Unreal sends once. If its packet is lost, the message is gone |
+| Packaged build | The game as a folder of files that runs without the editor |
+| Shipping | The build type meant for players. It has no console and no debug text |
+| Release | A page on GitHub that attaches downloadable files to a tag |
+| Shot list | A table that plans each piece of a video before you record it |
+
+## The idea first
+
+### A game that is correct, and a game that feels good
+
+Under a bad connection, ask two separate questions about any multiplayer game.
+
+**Is it still correct?** Do all players agree on what happened? Can anyone end up with a tiger that is asleep on one screen and running on another, or seven darts when there are six?
+
+**Does it still feel good?** Does a shot land where you aimed? Does a button answer when you press it?
+
+This game was built to pass the first question completely. Every rule is decided on one machine, and the results travel as replicated variables, which Unreal keeps sending until they arrive. Delay makes the truth late. It cannot make it different.
+
+The second question is where a bad connection costs you, and this chapter is honest about where. You will see each cost with your own eyes, and for each one you will learn the name of the technique a bigger game would use to hide it. Knowing which problems you did not solve, and what would solve them, is worth more in an interview than pretending there are none.
+
+### What travels, and how each kind behaves when the network is bad
+
+You have used four ways to move a fact between machines. A bad connection treats each one differently.
+
+| How it travels | In this game | With delay | With packet loss |
+|---|---|---|---|
+| Replicated variable | Tiger state, darts left, day, result, sighting, cage progress | Arrives late | Sent again until it arrives. A newer value may replace an older one that was lost on the way |
+| Reliable message | The fire request, the hold request, the refusal | Arrives late | Sent again. Arrives later still, and in order |
+| Unreliable Multicast | The shot (tracer and sound), the growl | Arrives late | Lost. Nothing sends it again |
+| Character movement | Your own player, the other player, the tiger | Yours is predicted. Others are shown late | Small hitches, then it catches up |
+
+Keep this table in front of you during Part 1. Every observation there is one of these rows.
+
+### Why the video comes before the README, and both come before anyone reads code
+
+A person deciding whether to talk to you gives a project about two minutes. In that time they will not clone a repository, install an engine and build C++. They will watch a video if it is short and starts at once, and they will read the first screen of a README.
+
+So the order of proof is: the video shows it works, the README says what it proves, the build lets a curious person try it, and the code is there for the one reader in ten who goes that far. Each layer has to earn the next.
+
+*Rejected: a long narrated walkthrough.* It is the video people enjoy making and nobody finishes. Ninety seconds with captions, playable with the sound off, is watched to the end.
+
+*Rejected: committing the build to the repository.* A build is hundreds of megabytes of files that can be made again from the source at any time. Git keeps every version of every file for ever, so each new build would grow every future clone. A Release attaches the file to a tag without making it part of the history.
+
+## Steps
+
+### Part 1: Make the network bad
+
+Unreal can spoil its own connection. The setting delays packets and throws some away, on the machines you choose. You will apply it to clients only. The host then keeps a perfect connection to itself, and you will see the host's advantage live.
+
+**Turn emulation on**
+
+1. Open **Edit → Editor Preferences**. In the list on the left, under **Level Editor**, click **Play**.
+2. Scroll to **Multiplayer Options** and tick **Enable Network Emulation**. More settings appear under it.
+3. Set **Emulation Target** to **Clients Only**.
+4. Open the **Network Emulation Profile** dropdown and look at the choices. **Average** and **Bad** are ready-made set-ups. Choose **Custom**, so that you know the exact numbers you are playing with.
+
+    <Callout type="note" title="Screenshot S5-02 goes here">
+
+    Editor Preferences, Level Editor, Play. Enable Network Emulation ticked, Emulation Target on Clients Only, profile on Custom, and the incoming and outgoing boxes.
+
+    </Callout>
+
+**Set-up A: an ordinary home connection on a bad evening**
+
+5. Under **Outgoing traffic** set **Min Latency** to `50`, **Max Latency** to `50` and **Packet Loss Percentage** to `1`. Set the same three values under **Incoming traffic**.
+
+    The client now waits 50 milliseconds before it sends and 50 before it accepts what it receives. Together that is a ping of about 100 milliseconds.
+
+## Your turn
+
+Before you press Play, predict. This is the piece of the chapter that is yours, and it works only if you do it before you look.
+
+Copy this table onto paper. For each line write one of three answers for the **client** window: "no change", "late but right", or "can go wrong". Then write one sentence of why, using the table in "The idea first".
+
+| What you will try | Your prediction | Why |
+|---|---|---|
+| You walk and turn | | |
+| You watch the other player walk | | |
+| You watch the tiger flee | | |
+| You dart a tiger that is standing still | | |
+| You dart a tiger that is running across your view | | |
+| You press **C** to send a false request | | |
+| You hold **E** on a sedated tiger | | |
+| You compare the day clock in the two windows | | |
+| You count tracers against shots fired | | |
+
+The answers are the two tables that follow. Where you were wrong, find the row of the "what travels" table you misjudged. That is the part of networking you now know better than you did ten minutes ago.
+
+### Part 1, continued: What you see
+
+6. Press **Play** with two players. In the client window press **N** to open the overlay from S1. The ping line reads about `100`. In the host window the overlay shows a ping of `0`, or close to it.
+
+    <Callout type="note" title="Screenshot S5-03 goes here">
+
+    both windows with the overlay open. The host's ping near 0, the client's ping near 100.
+
+    </Callout>
+7. Work down this table in the client window. Do each line, and compare what you see with your prediction.
+
+    | Try this | What you see at 100 ms and 1% loss | Why |
+    |---|---|---|
+    | Walk and turn | No change at all | Your own movement is predicted. The client moves you at once and tells the server afterwards |
+    | Watch the other player | Smooth, and very slightly behind where the host's window shows them | You are shown their positions a little in the past, with the gaps filled in |
+    | Watch the tiger flee | It starts to run a moment after the host sees it start | The state arrives 50 milliseconds late. Its movement is smooth |
+    | Dart a still tiger | Hit, as before. The tracer and the sound come a moment after the click | The server decides. You see the result when the Multicast comes back |
+    | Dart a running tiger | Most shots still hit | In 100 milliseconds a tiger at 8.5 metres a second moves 85 centimetres. That is inside the size of its `DartTarget` box most of the time |
+    | Press **C** | The overlay shows the refusal a moment later | The request travels, the server refuses, the answer travels back |
+    | Hold **E** on a sedated tiger | The bar starts a moment late, then fills as before | The server times the hold. See set-up B |
+    | Compare the day clocks | The same number in both windows | See set-up B |
+    | Count tracers | Nearly always one for each shot | 1% loss rarely catches a single message |
+
+    At this setting the game is entirely playable. Many players have a connection like this and never know.
+8. Press **Esc**.
+
+**Set-up B: a bad mobile connection**
+
+9. Go back to the emulation settings. Under **Outgoing traffic** and under **Incoming traffic** set **Min Latency** to `150`, **Max Latency** to `150` and **Packet Loss Percentage** to `5`.
+
+    That is a ping of about 300 milliseconds, with one packet in twenty lost in each direction.
+10. Press **Play**, open the overlay in the client window, and work down the same list.
+
+    | Try this | What you see at 300 ms and 5% loss | Why | What a bigger game would add |
+    |---|---|---|---|
+    | Walk and turn | Still instant. Now and then a small snap back | Prediction. A snap is a correction: a lost packet made the server's idea of your position differ from the client's | Nothing. This is the standard, and Unreal's Character gives it to you |
+    | Watch the other player | Clearly behind the host's window, with small hitches | Their positions arrive 150 milliseconds late and some are lost | More interpolation delay, which is smoother and later |
+    | Watch the tiger flee | You walk "too close" and it stands for a moment before it runs | The server saw you arrive late, and you saw it react late | Nothing that removes delay. Games hide it with a start-up animation |
+    | Dart a still tiger | Hit. The tracer and the sound come a third of a second after the click, and the darts counter drops late | Nothing shows until the server's answer returns | Play the tracer and sound at once on the firing client, and let the server's answer correct them |
+    | Dart a running tiger | Miss, again and again, with the crosshair on it. Aim two to three metres ahead and it hits | You aim at where the tiger was. The request takes time to reach the server. The server tests the shot against where the tiger is now. Together that is about 0.3 seconds, or 2.5 metres of running | **Lag compensation**: the server rewinds the tiger to where it was when you fired |
+    | Fire twice, as fast as the cooldown allows | Now and then the second shot is refused as `TooSoon` | A lost request is sent again and arrives late, so two shots that left 1.5 seconds apart arrive closer together | A small allowance on the server, and a cooldown shown on the client so the player waits |
+    | Press **C** | The refusal appears a third of a second later. It always appears | The refusal is a reliable message. Loss delays it and cannot remove it | Nothing. A refusal should be honest before it is fast |
+    | Hold **E** on a sedated tiger | The bar stays empty for a third of a second, then fills in small jumps. The win comes 3 seconds after the server heard you, not 3 seconds after you pressed | The server counts the 3 seconds on its own clock. The bar is a replicated variable, so lost updates are replaced by later ones | Show a predicted bar on the client, and still let the server decide the win |
+    | Let go of **E** early | The tiger is not caged, though your bar looked nearly full | The server heard you let go | Nothing. This is the server being right |
+    | Compare the day clocks | The seconds agree in both windows. The day number changes a moment later on the client | Only the deadline is sent, once a day. Each machine counts down against its own copy of the server's clock, so delay does not build up | Nothing. This is the right design at any scale |
+    | Count tracers and growls | About one in twenty never appears on the client | They are unreliable Multicasts. A lost one is not sent again | See below |
+    | After each of the above, read the overlay in both windows | The tiger's state and the darts left are the same in both, after a short wait | Replicated state is sent until it arrives | Nothing |
+
+    <Callout type="note" title="Screenshot S5-04 goes here">
+
+    the client window at 300 ms. The crosshair on a running tiger, a red tracer passing behind it, and the overlay showing the ping.
+
+    </Callout>
+
+    <Callout type="note" title="Screenshot S5-05 goes here">
+
+    both overlays a moment after a shot. The same tiger state and the same darts left in each, with very different pings.
+
+    </Callout>
+11. Now do everything in the host window. Nothing is late and no shot needs leading.
+
+    The host is the server, so the host has no network between its hands and the rules. In a co-operative game that is unfair in a way nobody minds. In a competitive game it would decide who wins.
+12. Press **Esc**. Go back to the emulation settings and untick **Enable Network Emulation**.
+
+    Leave it off for ordinary work. You will turn it on again for one shot of the video.
+
+**Read what you saw**
+
+Three results matter more than the rest.
+
+**The state was never wrong.** At no point did the two windows disagree for longer than the delay. No dart was spent twice, no tiger was asleep on one machine and awake on the other. That is what the authority check, the validated request and the replicated variable bought you, and you have now watched them hold under stress.
+
+**The missing tracer is acceptable. The missing growl is a real cost.** Both are unreliable, and at 5% loss both sometimes vanish. A lost tracer changes nothing: the darts counter and the tiger's state, which are state, still tell the truth. A lost growl takes away a clue the screen does not replace, and the player must find the tiger by looking. Making it reliable would not be free. Reliable messages are delivered in order, so one lost growl would hold back every reliable message behind it until it was sent again. The better fix is to keep the message unreliable and add a clue that is a state, such as the sleep effect from S3, so that no single message matters.
+
+**The dart is the weak point, and you know its name.** Without lag compensation, a client with a high ping must aim ahead of a moving target. The server cannot be asked to trust the client's claim of a hit, because U3 exists to stop that. Lag compensation is the honest middle: the server keeps a short history of where the tiger was and tests the shot against the tiger the shooter was looking at.
+
+**The same test from the console**
+
+The editor setting works only inside the editor. In a game started with **Launch game**, the same emulation is a set of console commands. In the client's window press the key to the left of **1**, above **Tab**, to open the console, and type each line.
+
+```text
+NetEmulation.PktLag 150
+```
+
+```text
+NetEmulation.PktIncomingLagMin 150
+```
+
+```text
+NetEmulation.PktIncomingLagMax 150
+```
+
+```text
+NetEmulation.PktLoss 5
+```
+
+```text
+NetEmulation.PktIncomingLoss 5
+```
+
+To return to a perfect connection:
+
+```text
+NetEmulation.Off
+```
+
+These commands do not exist in a Shipping build. That is deliberate: a player should not be able to choose their own lag.
+
+### Part 2: Say what the game does not do
+
+13. Open a text editor and write these four limits down in your own words, or copy them. They go into the README in Part 5.
+
+    | Limit | What it means | What would fix it |
+    |---|---|---|
+    | Host advantage | The host has no delay. The joining player always acts on older information and sees results later | A dedicated server, so that every player is a client |
+    | No lag compensation | A joining player with a high ping must aim ahead of a running tiger | The server keeps a short history of the tiger's position and rewinds to the shooter's view of it |
+    | Actor positions are readable | The tiger and the stray are replicated actors. A modified client could read both positions, and could tell which one is the tiger from its class. The server keeps "is this sighting real" to itself, but not this | Relevancy: do not replicate an animal to a client until that client is close enough to see it |
+    | The host leaving ends the game | The host's machine is the server. When it closes, the other player is sent back to the menu | A dedicated server, or moving the round to a new host, which Unreal does not do for you |
+
+    A list like this is not an apology. It tells the reader that you know where the edges are, and for each one you can say what the next step would be. A project that claims no limits tells the reader the author has not looked.
+
+### Part 3: A build for people without Unreal
+
+A packaged build is a folder with an `.exe` and the cooked game data. Anyone on Windows can run it. You made one for Android in U0; this is the same process for Windows.
+
+**Choose what goes in**
+
+14. Open **Edit → Project Settings → Project → Packaging**. Click the small arrow that shows the advanced settings and find **List of maps to include in a packaged build**. Click **+** twice and choose `Lvl_MainMenu` and `Lvl_Town`.
+
+    If this list is empty, Unreal packs every map it finds, and that includes the demonstration maps that came with the animal pack. Naming the two maps keeps the download small.
+
+    <Callout type="note" title="Screenshot S5-06 goes here">
+
+    Project Settings, Packaging. The list of maps to include, with Lvl_MainMenu and Lvl_Town.
+
+    </Callout>
+15. On the main toolbar open **Platforms → Windows**. Under the binary configuration choose **Shipping**.
+
+    Shipping is the build type for players. It has no console and prints no debug text on screen. The overlay still opens with **N**, and the **C** key still sends its false request, because both are part of what this project shows.
+16. In the same menu click **Package Project**. When asked for a folder, choose the `Builds` folder in the repository root, the one you made in U0.
+
+    A notice at the bottom right says the packaging has started. It takes from five minutes to half an hour the first time. Open **Window → Output Log** if you want to watch. It ends with `BUILD SUCCESSFUL`.
+
+    <Callout type="note" title="Screenshot S5-07 goes here">
+
+    the Platforms menu open at Windows, with Shipping selected and Package Project highlighted.
+
+    </Callout>
+
+**Try it as a stranger would**
+
+17. Close the editor. In File Explorer open `Builds\Windows` and double-click `CryTiger.exe`. Click **Host**.
+
+    Windows may show a blue box that says it protected your PC. That appears for any program that is not signed by a company. Click **More info**, then **Run anyway**. Windows Firewall may also ask whether to allow the game on your network. Allow it on private networks: a host that the firewall blocks cannot be joined.
+18. Play for a minute. Fire a dart, open the overlay, and check the sounds from S4 play. Then double-click `CryTiger.exe` a second time, click **Join**, and type `127.0.0.1`. The second window joins the first. Close both windows.
+
+    <Callout type="note" title="Screenshot S5-08 goes here">
+
+    the packaged game running outside the editor. Two game windows, one hosting and one joined, no editor in sight.
+
+    </Callout>
+
+**Zip it**
+
+19. In File Explorer right-click the `Windows` folder inside `Builds`, choose **Compress to**, then **ZIP File**, and name it `CryTiger-Windows.zip`.
+
+    Check its size. GitHub accepts a release file of up to 2 gigabytes. This project is far below that.
+
+    The zip stays in `Builds`, which Git ignores. It never becomes a commit. You attach it to a Release at the end of this chapter, after the last tag exists.
+
+### Part 4: The video
+
+The video has one job: in under 90 seconds, a person who has never seen the project can say what the server decides.
+
+**Plan it before you record it**
+
+20. Read this shot list. Each row is one recording, and each row proves one sentence. If a clip does not prove its sentence, record it again.
+
+    | Time | On screen | The one sentence it proves |
+    |---|---|---|
+    | 0:00 to 0:05 | Title card: "Cry Tiger. Two-player co-op in Unreal Engine 5.9. The server decides everything." | What this is |
+    | 0:05 to 0:13 | Two windows side by side. A sighting beacon appears in both, and both HUDs show the distance | The server posts a sighting, and both players receive the same one |
+    | 0:13 to 0:20 | A player reaches the beacon. It is a deer | Some sightings are false, and the clients are never told which |
+    | 0:20 to 0:30 | Overlay open in both windows. The client darts the tiger. The tracer, then the state changes in both overlays, and the darts drop by one | The client asks to fire. The server decides the hit, and both machines receive the new state |
+    | 0:30 to 0:38 | The client presses **C**. The overlay shows the refusal and its reason. The darts do not change | The server checks every request, and refuses one that lies |
+    | 0:38 to 0:47 | The tiger goes down, the growl plays, the players are too far away, and it wakes and runs | A hit only starts a chase. The server runs the sedation timer |
+    | 0:47 to 0:57 | Network emulation at set-up B. The client's overlay shows a ping near 300. The client moves smoothly, a shot at a running tiger misses, and both overlays still agree | On a bad connection the game feels worse and stays correct |
+    | 0:57 to 1:06 | The phone beside the PC screen. The phone joins and walks, and both screens show the same tiger | The same project runs on Android as a client |
+    | 1:06 to 1:17 | The tiger is sedated again. A player holds **E**, the bar fills, and both screens show the win | The server times the hold, and the result is a state that every machine receives |
+    | 1:17 to 1:25 | End card: the repository address, and three lines: "The server decides hits, timers and the round. Clients ask. Clients are told." | Where to read more |
+
+    That is 85 seconds. The six steps of the game loop are all there, in order: sighting, check, dart, chase, cage or escape, win.
+
+**Check for anything private**
+
+A recording shows everything on the screen, and a published video cannot be taken back.
+
+21. Before you record, go through this list.
+
+    - Record the game windows only. A recording of the editor shows file paths, and a file path contains your Windows user name.
+    - Close mail, chat and browser windows, and turn on **Do not disturb** in Windows so that no notification slides in.
+    - Do not record yourself typing an address into the Join box unless it is `127.0.0.1` or the hotspot address `192.168.137.1`. Those two are the same on every PC and tell nobody anything.
+    - On the phone, turn on its own do-not-disturb mode. The phone's status bar can show the name of the network it is connected to. If the hotspot is named after you or your home, rename it before recording, or crop the status bar out when you edit.
+    - Do not show the Windows taskbar, the Start menu, or a File Explorer window.
+
+**Record**
+
+22. Start the game for recording with **Launch game**, twice, as in U1: one window hosts, one joins `127.0.0.1`. Put the two windows side by side.
+
+    For the bad-network shot only, use the editor's **Play** with two windows and set-up B turned on, or type the console commands from Part 1 into the client's launched window.
+23. Press **Windows+Shift+R**. This opens the screen recorder of the Snipping Tool, which is part of Windows 11. Drag a box around both game windows and nothing else, and click **Start**.
+
+    The other built-in recorder, the Game Bar on **Windows+Alt+R**, records one window only. It is the right tool for a single-window clip and the wrong one for two windows side by side.
+
+    <Callout type="note" title="Screenshot S5-09 goes here">
+
+    the Snipping Tool recording box drawn tightly around two game windows, with the desktop outside the box.
+
+    </Callout>
+24. Record each row of the shot list as its own short clip. Click **Stop** after each one and save it with the row's start time as its name, such as `0020-dart.mp4`.
+
+    Short clips are the habit that saves you. If the dart misses, you record ten seconds again, not the whole video.
+25. For the phone row, start the phone's own screen recorder, join the PC host as you did in U6, and play for twenty seconds. Copy the recording to the PC.
+
+**Cut**
+
+26. Open **Clipchamp**, the video editor that comes with Windows 11, and place the clips on the timeline in the order of the shot list.
+27. Cut everything in this list:
+
+    - Menus and loading, after the first second
+    - Walking with nothing happening
+    - Shots that missed, except the one miss in the bad-network clip
+    - Any moment where you hesitate, aim twice, or open the wrong thing
+    - Anything on the privacy list in step 21
+28. Add one caption to each clip: the sentence from the third column of the shot list, in large plain text at the bottom of the frame.
+
+    Use captions, not your voice. Most people watch with the sound off, a caption can be read in any accent, and a caption can be fixed in ten seconds when you find a mistake. Keep the game's own sound under it, so the growl and the sting are there for those who listen.
+29. Export at 1080p. Watch the exported file from start to end, once for mistakes and once only for the privacy list. Pause on every frame that shows text you did not put there.
+
+    <Callout type="note" title="Screenshot S5-10 goes here">
+
+    the editing timeline. Ten short clips in a row, each with a caption, and a total length under 90 seconds.
+
+    </Callout>
+30. Upload the video to a video site you already use and set it so that anyone with the link can watch. Copy the link. You need it in Part 5.
+31. Take one clear screenshot from the video: two windows, the tiger, the overlay open. In the repository root make a folder named `docs` and save the picture there as `cry-tiger-hero.png`.
+
+    The README shows this picture at the top and links it to the video. A README can show a picture directly. It cannot play a video from another site, so the picture is the door to it.
+
+### Part 5: The README
+
+A README is read from the top, and most readers stop after one screen. So the first screen holds the status, the video, and what the project demonstrates. Everything a reader needs in order to run it comes after.
+
+32. Open `README.md` in the repository root in a text editor. Select everything and replace it with this:
+
+    ```markdown
+    # Cry Tiger
+
+    A two-player co-op game about catching an escaped tiger alive, built in Unreal Engine 5.9 as a teaching project. One player hosts, the other joins, and the server decides everything that matters.
+
+    **Status:** the Unreal version is complete: a full round on PC and on an Android phone, with a network overlay, animation, effects and sound. Each tutorial chapter is a Git tag, so you can open the project exactly as it stood at the end of that chapter.
+
+    [![Watch the 90-second video](docs/cry-tiger-hero.png)](PUT-YOUR-VIDEO-LINK-HERE)
+
+    REPLACE THE LINK ABOVE: put your own video address in place of PUT-YOUR-VIDEO-LINK-HERE, then delete this line.
+
+    A packaged Windows build is on the [Releases](https://github.com/bhuvigamedev/cry-tiger/releases) page. Unzip it and run `CryTiger.exe`. No Unreal install is needed.
+
+    ## What this project demonstrates
+
+    - **An authoritative server.** The tiger's state machine, the dart's hit test, the cage timer, the day clock and the win and lose rules run on the server only. Clients are shown results.
+    - **Validated requests.** A client asks to fire. The server checks the dart supply, the cooldown and the shooter's position, runs its own trace, and may refuse. Press **C** in the game to send a request with a false position and watch the overlay show the refusal.
+    - **RepNotify against Multicast.** Anything that must still be true for a player who joins late is a replicated variable: the tiger's state, darts left, the day, the result. A moment that passes, such as the tracer or the growl, is a Multicast.
+    - **Hidden information.** The server knows whether a sighting is real. That fact is never sent, so no client can read it.
+    - **Owner-only replication.** The cage progress bar is replicated to the player who is holding, and to nobody else.
+    - **Relevancy.** The tiger must be visible across the whole map, so its network cull distance is set on purpose, and the chapter on the phone explains what relevancy would hide in a larger game.
+    - **One project, two platforms.** The same project runs as a Windows host and as an Android client.
+
+    ### Who owns what
+
+    | Piece | Its job | Exists on |
+    |---|---|---|
+    | GameMode | Starts and ends the round, posts sightings | Server only |
+    | GameState | Day, darts left, sighting, result | Every machine |
+    | Character | Movement; the fire and cage requests | Every machine |
+    | Tiger | State and movement | Every machine; its logic runs on the server |
+    | Tiger's AI controller | Steers the tiger | Server only |
+
+    The server's decisions are C++. What a player sees, hears and presses is Blueprint.
+
+    ## Controls
+
+    | Action | PC | Phone |
+    |---|---|---|
+    | Move and look | **W A S D** and the mouse | The two on-screen sticks |
+    | Fire a dart | **Left mouse button** | **Fire** button |
+    | Cage a sedated tiger | Hold **E** within 3 metres | Hold the **Cage** button |
+    | Network overlay | **N** | |
+    | Send a false request (a deliberate cheat, for the demo) | **C** | |
+
+    To play: one player clicks **Host**. The other clicks **Join** and types the host's address on the local network. For two windows on one PC the address is `127.0.0.1`.
+
+    ## Progress
+
+    | Chapter | What works at this tag | Tag |
+    |---|---|---|
+    | U0: Toolchain, repository, phone | The first-person template builds, and runs on an Android phone | [`ch-u0-toolchain`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u0-toolchain) |
+    | U1: Host and join | Two players in one level through a Host/Join menu; the server counts players in C++ | [`ch-u1-host-join`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u1-host-join) |
+    | U2: The tiger roams and flees | A server-run tiger walks between hiding spots and runs from players; its state is replicated | [`ch-u2-tiger`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u2-tiger) |
+    | U3: Dart, chase, escape | A client's fire request is checked by the server; a darted tiger runs, goes down, and wakes | [`ch-u3-dart`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u3-dart) |
+    | U4: Cage, day clock, win and lose | A server-timed cage hold, seven short days, and a full round that can be won and lost | [`ch-u4-round`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u4-round) |
+    | U5: Sightings and strays | Real and false sightings; clients cannot tell which without looking | [`ch-u5-sightings`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u5-sightings) |
+    | U6: The phone joins | An Android phone joins a PC host and finishes a round | [`ch-u6-phone`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u6-phone) |
+    | S1: The network overlay and the refused request | An overlay shows server or client, ping, the tiger's state and the last refusal | [`ch-s1-overlay`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s1-overlay) |
+    | S2: The tiger walks: animation | The tiger and the deer idle, walk and run | [`ch-s2-animation`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s2-animation) |
+    | S3: Effects with Niagara | Tracer, hit, sleep, cage burst, beacon and dust effects | [`ch-s3-vfx`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s3-vfx) |
+    | S4: Art, light and sound | Coloured graybox with landmarks, a seven-day dusk with fog, five sounds | [`ch-s4-art-sound`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s4-art-sound) |
+    | S5: Bad networks, the video and the README | Played under 300 ms and 5% packet loss; packaged Windows build; this README | [`ch-s5-showcase`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s5-showcase) |
+
+    The written tutorial for each chapter is on [uv-i.vercel.app/lab](https://uv-i.vercel.app/lab).
+
+    ## Open the project
+
+    You need:
+
+    - Unreal Engine 5.9
+    - Visual Studio 2022 with the **Game development with C++** workload
+    - Git and [Git LFS](https://git-lfs.com)
+
+    ```powershell
+    git lfs install
+    ```
+
+    ```powershell
+    git clone https://github.com/bhuvigamedev/cry-tiger.git
+    ```
+
+    To open the project at the end of a chapter, check out its tag:
+
+    ```powershell
+    git checkout ch-u4-round
+    ```
+
+    Add the asset pack listed below. Then right-click `unreal/CryTiger/CryTiger.uproject`, choose **Generate Visual Studio project files**, open the solution file that appears beside it, and press **F5**.
+
+    ## Assets you download yourself
+
+    Asset packs from Fab are not in this repository. Their licence does not allow them to be shared here. Add them to the project from Fab and leave them in the folder Fab puts them in, so the levels can find them.
+
+    | Needed from | Asset | Lands in |
+    |---|---|---|
+    | U2 onwards | [Animals FREE](https://www.fab.com/listings/0c8f3917-2461-4775-a853-b995bb93bac5) | `Content/Animals_FREE` |
+
+    Chapters U0 and U1 need no downloads. Nothing else is needed at any tag: the map is built from basic shapes, and the materials, effects and sounds are in the repository.
+
+    ## Known limits
+
+    These are deliberate edges of a teaching project, with what each would need in a larger game.
+
+    | Limit | What it means | What would fix it |
+    |---|---|---|
+    | Host advantage | The host has no network delay. The joining player acts on older information | A dedicated server |
+    | No lag compensation | A joining player with a high ping must aim ahead of a running tiger | The server rewinds the target to where the shooter saw it |
+    | Actor positions are readable | The tiger and the stray are replicated actors, so a modified client could read their positions and tell them apart. Whether a sighting is real is never sent | Relevancy: replicate an animal only to clients close enough to see it |
+    | The host leaving ends the game | The host's machine is the server | A dedicated server, or host migration |
+
+    Tested with Unreal's network emulation at about 100 ms with 1% packet loss and about 300 ms with 5% packet loss. Under both, every machine agreed on the tiger's state, the darts left, the day and the result. What got worse was feel: results arrive late, and one unreliable effect in twenty is not shown.
+
+    ## Repository layout
+
+    | Folder | Holds |
+    |---|---|
+    | `unreal/CryTiger` | The Unreal project |
+    | `docs/` | Pictures used by this README |
+    | `unity/` | A Unity client, planned next |
+    | `server/` | A Colyseus server for the Unity client, planned |
+
+    ## Credits
+
+    - Tiger, deer and other animals: [Animals FREE](https://www.fab.com/listings/0c8f3917-2461-4775-a853-b995bb93bac5) on Fab, used under the Fab Standard License. Not included in this repository.
+    - First-person template, its characters and weapons: Epic Games, part of Unreal Engine.
+    - Materials and Niagara effects: made for this project.
+    - Sounds, one line each, copied from `AUDIO-SOURCES.md`:
+      - Tiger growl: REPLACE with source, author and licence
+      - Dart shot: REPLACE with source, author and licence
+      - Refused click: REPLACE with source, author and licence
+      - Win sting: REPLACE with source, author and licence
+      - Lose sting: REPLACE with source, author and licence
+
+    ## Licence
+
+    The code and Blueprints written for Cry Tiger are released under the [MIT License](LICENSE).
+
+    That licence does not cover the files that came with Unreal's first-person template, which remain Epic Games' and are subject to the Unreal Engine EULA, or any Fab asset.
+    ```
+
+33. Fill in the lines that are yours. Search the file for `PUT-YOUR-VIDEO-LINK-HERE` and paste your video link over it, then delete the line that begins `REPLACE THE LINK ABOVE`. Search for `REPLACE` and write each sound's source, author and licence from your `AUDIO-SOURCES.md`.
+
+    If your repository is your own copy and not the one in the links, search for `bhuvigamedev/cry-tiger` and put your own account and repository name in its place.
+34. Read the first screen of the file as a stranger would. In one minute, with no scrolling, can you say what the game is, where the video is, and what the server decides? If not, move things up until you can.
+
+    <Callout type="note" title="Screenshot S5-11 goes here">
+
+    the README's "What this project demonstrates" list and the "Who owns what" table, as GitHub shows them.
+
+    </Callout>
+
+### Part 6: The last tag, and what you can now say
+
+The tag at the end of this chapter is the last one of the Unreal series. It marks the project as you would show it. Eleven tags came before it, and each one is a place a reader can stop and open a working project.
+
+You started with a template that ran on a phone. You can now say each of these in an interview and point to the chapter and the tag where you built it.
+
+| You can say | Built in |
+|---|---|
+| "On a listen server one machine is both a player and the server. A client has no GameMode, and I can say why." | U1 |
+| "My AI runs on the server only. Clients receive its state through a RepNotify variable, not a Multicast, so a late joiner is correct." | U2 |
+| "A client asks to fire. The server checks supply, cooldown and position, runs its own trace, and can refuse. I built a cheat key to prove it." | U3, S1 |
+| "The cage hold is timed on the server's clock, and its progress is replicated to the owner only." | U4 |
+| "The day clock sends a deadline once, not a countdown, so it stays in step under any delay." | U4, S5 |
+| "The server knows which sightings are false and never sends that fact, so no client can read it." | U5 |
+| "The same project runs on Android as a client, and I know what relevancy and cull distance do." | U6 |
+| "Presentation is made locally from facts the server already sends: animation from speed, effects and sound from events and states. None of it added a replicated variable." | S2, S3, S4 |
+| "I played it at 300 milliseconds with 5% loss. The state stayed correct. The dart needs lag compensation, and I can explain how that would work." | S5 |
+| "I know its limits: host advantage, no lag compensation, readable actor positions, no host migration." | S5 |
+
+Read the list aloud once. Every line is something you did, not something you read about.
+
+<InstructorNotes title="teaching this live">
+
+Run Part 1 as a prediction game. Put the "Your turn" table on the board and have the room vote on each line before anyone presses Play. The line that splits the room is nearly always the day clock, and working out why it stays in step is the best ten minutes of the session. For Part 4, show a three-minute video with a voice-over and a 90-second one with captions, both with the sound off, and ask which project they understood.
+
+</InstructorNotes>
+
+## The code
+
+There is no code in this chapter, and no graph. What it produced is three artefacts, and each has one line that carries the most weight.
+
+| Artefact | The part that matters most | Why |
+|---|---|---|
+| The observation tables | "The state is never wrong, only late" | It is the claim the whole series was built to make true, and you have now seen it hold |
+| The shot list | The third column | A clip with no sentence to prove is a clip to cut |
+| The README | The first screen | It is the only part most readers see |
+
+### C++ or Blueprint
+
+Neither. Everything here is settings, files outside the project, and writing. The fact that a whole chapter of stress testing needed no change to the rules is the result. Had the dart supply gone wrong at 5% loss, this chapter would have sent you back to `DartGunComponent.cpp`.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| The client's ping stays near `0` with emulation on | **Emulation Target** is set to the server only, or the values were typed under a profile other than **Custom** | Steps 3 to 5 |
+| The ping is twice what you expected | **Emulation Target** is set to everyone, so both ends add the delay | Step 3: **Clients Only** |
+| The client cannot connect at all, or drops after a few seconds | **Packet Loss Percentage** is far too high. A typing slip turned `5` into `50` | Step 9 |
+| The client's own movement stutters badly at set-up A | The PC is short of frame rate with two windows open, which looks like lag and is not | Make both windows smaller, and close other programs |
+| Shots are refused as `BadPosition` while you run and fire | The delay is far above set-up B. The server's idea of where you stand is more than 3 metres behind the client's | Use the values in step 9. The 3 metre allowance in U3 exists to cover normal delay |
+| The console says a `NetEmulation` command is unknown | The game is a Shipping build, which has no emulation | Use **Launch game** from the project, or the editor setting |
+| Packaging fails with `Unknown Cook Failure` | An asset has an error, often a Blueprint that does not compile | Scroll up in the Output Log to the first line marked `Error`, and fix that asset |
+| The packaged game opens to a black screen | `Lvl_MainMenu` is not the **Game Default Map**, or it is missing from the list of maps | U1 step 57, and step 14 of this chapter |
+| In the packaged game **Host** does nothing | `Lvl_Town` was not included in the build | Step 14 |
+| The packaged game has no tiger, only a capsule | The animal pack was not cooked because its folder was moved or renamed | Put the pack back in `Content/Animals_FREE` and package again |
+| A second PC cannot join the packaged host | Windows Firewall blocked the game when it first asked | Open **Windows Security → Firewall → Allow an app**, and tick `CryTiger` for private networks |
+| `git status` lists files from `Builds` | The root `.gitignore` lost its `Builds/` line | Put the line back. Run `git rm -r --cached Builds` if the files were already added |
+| The recording is a black box | The recorder was pointed at a window that was showing in exclusive fullscreen | Run the game windowed and record again |
+| The README shows a broken picture | The file name or folder differs from the link. GitHub treats capital and small letters as different | The file must be `docs/cry-tiger-hero.png`, exactly |
+| The README picture shows, and clicking it opens an error page | The placeholder text is still in the link | Step 33 |
+| GitHub refuses the zip on the Release page | The file is over 2 gigabytes | Check step 14. A build that packed every map is several times larger than it needs to be |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next. The last one is the question you are certain to be asked.
+
+**How did you test your game under bad network conditions, and what did you see?**
+I used Unreal's network emulation on the client only, at about 100 milliseconds with 1% loss and about 300 milliseconds with 5% loss, and played a full round each time with an overlay showing what each machine had received. The state never disagreed between machines: darts, tiger state, day and result all matched after the delay. What got worse was feel: shots at a running tiger missed without leading, results appeared late, and about one tracer in twenty was not shown.
+*Follow-up: why the client only?* On a listen server the host has no network to itself. Emulating on the client shows the real situation, including the host's advantage.
+
+**What does client-side prediction do, and where does your game have it?**
+The client applies the player's input at once and sends it to the server. The server runs the same move and sends back its result, and the client corrects itself if they differ. My game has it in one place: player movement, which Unreal's Character provides. Firing and caging are not predicted. They wait for the server.
+*Follow-up: what would you predict next?* The dart's tracer and sound on the firing client. They are cosmetic, so being wrong now and then costs little, and it removes the most noticeable delay.
+
+**Your game has no lag compensation. What would it add, and how does it work?**
+It would let a player with a high ping aim at what they see. The server keeps a short history of each target's position. When a shot arrives, it works out how long ago the shooter fired, moves the target back to where it was then, and tests the shot there. The server still decides. It only decides against the past the shooter was looking at.
+*Follow-up: what is the cost?* The target can be hit after it has moved behind cover on its own screen. So the rewind is given a limit, often a few hundred milliseconds.
+
+**What happens to an unreliable RPC under packet loss, and why is that acceptable here?**
+It is sent once. If its packet is lost, it never arrives. My tracer and growl are unreliable Multicasts, and the outcome they announce is carried separately by replicated state, which always arrives. A lost tracer changes nothing a player can act on. A reliable message would be sent again, and it would also hold back every reliable message queued after it, so a cosmetic effect could delay a real request.
+*Follow-up: is the growl really only cosmetic?* No, and that is the honest weak spot. It gives a search direction. I would add a state-based clue before I made it reliable.
+
+**Why does your day clock stay in step when the connection is delayed?**
+The server does not send the time left. It sends the moment the day ends, once per day, as a replicated variable. Each machine subtracts its own copy of the server's clock from that deadline every frame. A late packet makes the deadline arrive late, but once it has arrived the countdown is right.
+*Follow-up: what would drift?* A countdown sent every second. Each update would be as old as the delay, and it would cost a message a second for nothing.
+
+**Under delay, how long does your three-second cage hold take?**
+Three seconds on the server's clock, from the moment the server receives the hold request to the moment it ends the round. For the player it is three seconds plus the trip there and back. The progress bar is replicated to the owner, so it starts late and stays a little behind the server.
+*Follow-up: could the client time the hold?* Then a modified client would report a finished hold at once. The timer is on the server for the same reason the hit test is.
+
+**What is host advantage, and when does it matter?**
+On a listen server one player is the server. That player's inputs reach the rules with no delay and their screen shows the true state. Every other player is behind by their latency. In my co-op game it is a comfort difference. In a competitive game it decides fights, which is why those use dedicated servers.
+*Follow-up: what else does a dedicated server fix?* The game no longer ends when one particular player leaves.
+
+**Why is the build on a Release page and not in the repository?**
+A build is made from the source, so it does not need version history, and it is large. Git keeps every version of every file, so each committed build would make every clone bigger for ever. A Release attaches the file to a tag and leaves the history small.
+*Follow-up: what else do you never commit?* Anything the engine can make again, such as `Binaries` and `Intermediate`, and anything I do not have the right to share, such as the Fab packs.
+
+**Could a cheating client find the tiger?**
+Yes, and I say so in the README. The tiger and the stray are replicated actors, so their positions are in the client's memory, and their classes differ. What a client cannot learn is whether a sighting is real, because the server never sends that. To hide the positions I would use relevancy, so an animal is replicated only to clients near enough to see it.
+*Follow-up: why did you not do it?* The design needs the tiger visible across the whole map, so the cull distance was raised on purpose. Hiding it would be a design change, not only a networking one.
+
+**Walk me through your project in two minutes.**
+It is a two-player co-op game in Unreal 5.9 where you catch an escaped tiger, with one player hosting on a PC and the other joining from a PC or an Android phone. I built it to learn server authority, so every rule is in C++ on the server: the tiger's five-state machine, the dart's hit test, the cage timer and the round. A client only asks. When you fire, the client sends a request, and the server checks the dart supply, the cooldown and your claimed position, runs its own trace, and can refuse; there is a key that sends a false request so you can watch it be refused in an overlay. State that must survive a late join is replicated variables with RepNotify, and passing moments such as the tracer are Multicasts. The server also keeps a secret: half the sightings are false, and that fact is never sent. I played it under 300 milliseconds and 5% loss, and the state stayed correct, while the dart showed me exactly why real shooters need lag compensation. Its limits are in the README: host advantage, no lag compensation, readable actor positions, and no host migration.
+*Follow-up: what would you build next?* The same game on a server I write myself, so that replication and prediction stop being things the engine does for me.
+
+## Checkpoint
+
+- [ ] With set-up A the client's overlay shows a ping near 100, and with set-up B near 300, while the host's stays near 0.
+- [ ] You filled in the prediction table before you pressed Play, and you can name one line you got wrong and why.
+- [ ] At set-up B your own movement is still instant, and a shot at a running tiger misses unless you aim ahead.
+- [ ] After any action under set-up B, both overlays show the same tiger state and the same darts left.
+- [ ] You can say why the day clock stays in step, and why a lost tracer is acceptable.
+- [ ] **Enable Network Emulation** is unticked again.
+- [ ] `Builds\Windows\CryTiger.exe` runs with the editor closed, hosts, and can be joined at `127.0.0.1`.
+- [ ] `git status` shows nothing from `Builds`.
+- [ ] The video is under 90 seconds, every clip has a caption, and you watched it once only for the privacy list.
+- [ ] The README has your video link, no line containing `REPLACE`, the full progress table and the four known limits.
+- [ ] You can give the two-minute walkthrough aloud without notes.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show `README.md`, `docs/cry-tiger-hero.png` and the project's settings file `DefaultGame.ini`, which holds the list of maps from step 14. Nothing from `Builds` should be listed, and no video file.
+
+```powershell
+git commit -m "S5: tested under latency and loss, known limits, showcase README"
+```
+
+```powershell
+git tag ch-s5-showcase
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Publish the build**
+
+The tag now exists on GitHub, so the build can be attached to it.
+
+35. Open the repository page on GitHub and click **Releases** in the right-hand column, then the button that makes a new release.
+36. Open **Choose a tag** and pick `ch-s5-showcase`. Set the title to `Cry Tiger, Unreal showcase build`.
+37. In the description write three lines: what the game is, the controls, and "Unzip and run CryTiger.exe. One player hosts, the other joins by address."
+38. Drag `CryTiger-Windows.zip` from `Builds` onto the box that asks for files. Wait for the upload bar to finish.
+39. Click **Publish release**. Open the repository's front page in a private browser window, where you are not signed in, and check three things as a stranger: the picture shows, the picture opens the video, and the Releases link offers the zip.
+
+**Next → the Unity and Colyseus series.** The Unreal series ends here. The same game is rebuilt next in Unity with a Colyseus server, where everything Unreal did for free has to be written by hand: replication, the server's clock, movement prediction, and a server that is no longer one of the players.

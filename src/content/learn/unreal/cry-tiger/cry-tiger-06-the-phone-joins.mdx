@@ -1,0 +1,553 @@
+---
+title: 'The Phone Joins'
+description: 'Chapter 6 — an Android phone joins a PC host over a real network: touch controls, relevancy, cull distance, and a full round on two devices.'
+series: cry-tiger
+part: 6
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+One of the two players moves to a phone. The PC hosts, the phone joins over Wi-Fi, and you play a whole round that way. Nothing in the rules changes and you write no C++. What changes is everything around the rules: a real network between the two machines, a device with no keyboard, and a server that has to choose what is worth sending to a player who is far away.
+
+**Built and checked with:** Unreal Engine 5.9, Visual Studio 2022 (17.14), and an Android 13 phone running OpenGL ES 3.2.
+
+**Tag at the end:** [`ch-u6-phone`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u6-phone)
+
+## You will build
+
+1. Both levels included in the build that goes to the phone.
+2. Two touch buttons on the HUD, **FIRE** and **CAGE**, that appear on a phone and stay hidden on a PC.
+3. A PC host and a phone client on the same small network, joined by typing an address.
+4. An experiment that shows relevancy: the server stops sending an actor to a player who is too far from it.
+5. One full round, won or lost, with one of you on the phone.
+
+<Callout type="note" title="Screenshot U6-01 goes here">
+
+the finished result. The phone held in front of the PC monitor, both showing the same town, the phone with its FIRE and CAGE buttons.
+
+</Callout>
+
+This chapter is on the Blueprint side of the line from start to finish. The server's decisions were finished in U5.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Relevancy | The server's choice, for each player, of which actors that player is sent |
+| Net cull distance | How far an actor can be from a player before the server stops sending it to that player |
+| Always Relevant | A switch on an actor that says "send me to every player, whatever the distance" |
+| Latency | The time a message takes to cross the network. Often called ping, and measured in milliseconds |
+| Packet | One small parcel of data sent over the network |
+| Packet loss | Packets that never arrive. Rare on a cable, normal on Wi-Fi |
+| UDP | The way of sending packets that games use. It is fast, and it does not promise that a packet arrives |
+| Port | A numbered door on a machine. Unreal's server listens at door `7777` |
+| Firewall | The part of Windows that decides which programs may receive packets from other machines |
+| Hotspot | A small Wi-Fi network that your PC creates itself |
+| Touch interface | Controls drawn on the screen for fingers: the two sticks, and the buttons you add |
+| Frame rate | How many pictures the device draws each second. Written as fps |
+| OpenGL ES | The graphics system this project uses on Android. You chose it in U0 when the other one, Vulkan, crashed |
+
+## The idea first
+
+### One PC was hiding the network from you
+
+Since U1, "two players" has meant two windows on one PC. Messages between them did not travel anywhere. They arrived at once, in order, and none were lost. Both players also ran on the same fast machine.
+
+A real network takes all of that away.
+
+| On one PC | Over Wi-Fi |
+|---|---|
+| A message arrives in the same instant | It takes time, usually 5 to 50 milliseconds at home, and the time changes from moment to moment |
+| Every message arrives | Some are lost |
+| Nothing stands between the players | A firewall and a router stand between them, and either can refuse |
+| Both players draw at the same speed | One draws at 120 fps, the other at 30 |
+
+The good news is that you built for this from the first chapter. The server decides and clients ask. State is in replicated variables, which Unreal sends again until they arrive. Moments such as the growl are sent once and may be lost, and you chose that on purpose, because a lost growl does no lasting harm. A game that kept its state in one-time messages would work on one PC and fall apart here.
+
+### Relevancy: the server chooses what each player is sent
+
+So far you have talked about replication as "the server copies the actor to every client". That was a simplification, and it is time to correct it.
+
+For each player, many times a second, the server asks about each replicated actor: **does this actor matter to this player right now?** If the answer is no, it sends that player nothing about the actor. This is relevancy. It exists because a large game cannot afford to send every player everything, and, as you saw in U5, because a player who is never sent something cannot read it.
+
+The usual test is distance. Every actor has a setting named **Net Cull Distance Squared**. If the actor is farther than that from the player's view, it is not relevant to that player.
+
+A few kinds of actor skip the test:
+
+- The game state is relevant to everyone. Its job is to hold what everyone knows.
+- A player's own character and controller are always relevant to that player.
+- A player controller is relevant to its own player and to no one else. That is the reason, from the table in U1, that you cannot find another player's controller on your client.
+
+What happens on the client when an actor stops being relevant depends on how the actor came to exist:
+
+| The actor was | On the client, when it stops being relevant | When it is relevant again |
+|---|---|---|
+| Spawned during play, like the deer | It is removed. The client no longer has it | It is created again, with the current values |
+| Placed in the level in the editor, like the tiger | It stays, but the server stops updating it. The client is left holding an old picture | The server sends what changed, and the picture is corrected |
+
+In both cases the client is brought up to date the same way a late joiner is: it receives the values as they are now. It is never sent the history it missed.
+
+### The arithmetic for this map
+
+The tiger must be visible from anywhere in the town. Two players split up to search, and one of them spotting it from the far side is half the game. So the tiger's cull distance must be longer than the longest straight line on the map.
+
+The map is a square, 100 metres on each side. Its longest line is the diagonal, from corner to corner:
+
+```text
+diagonal = square root of (100 x 100 + 100 x 100)
+         = square root of 20000
+         = about 141 metres
+```
+
+Unreal's default for **Net Cull Distance Squared** is `225000000`. The setting holds the distance multiplied by itself, in centimetres:
+
+```text
+square root of 225000000 = 15000 centimetres = 150 metres
+```
+
+150 metres is more than 141. The default fits this map, with 9 metres to spare. You change nothing, and now you know why nothing needed changing. If you ever make the town bigger, this is the first number to check.
+
+The setting is stored squared for speed. To compare two distances, Unreal would need a square root, which is slow. Comparing the squares gives the same answer without one, and the server makes this comparison for every actor and every player, again and again.
+
+### Always Relevant, and what it costs
+
+There is a shortcut: a tick box named **Always Relevant**. An actor with it ticked is sent to every player at any distance, and the cull distance is ignored.
+
+It is the right choice for a small number of actors that everyone needs all the time: the game state, a scoreboard, a ball in a sports game. It would work for the tiger.
+
+The cost is that you have switched the saving off. For one tiger and two players that cost is nothing. The habit is the danger. Tick it on every enemy in a game with 60 players and 200 enemies, and the server is sending 12,000 actor updates where a few hundred were needed. So the rule is: **work out the distance first. Use Always Relevant when no distance is right.** Here a distance is right, so the box stays empty.
+
+### What is different on a phone
+
+| On the PC | On the phone |
+|---|---|
+| Keyboard and mouse | Two thumbs on glass. Every action needs something on screen to press |
+| A graphics card that draws this town without effort | A small graphics chip that can be ten or more times slower |
+| The newest graphics system | OpenGL ES 3.2 on this project. Some effects are simpler or missing |
+| Mains power and fans | A battery, and no fan. A phone that gets hot slows itself down to cool, so the frame rate after ten minutes is lower than in the first minute |
+| A cable or strong Wi-Fi | Wi-Fi only, shared with everything else in the house |
+
+None of this touches the rules of the game. The phone is a client, and a client's job is to send input and draw what it is told. A slow client makes the game worse for the player holding it and for nobody else.
+
+### The PC hosts, and why not the phone
+
+*Rejected: hosting on the phone.* It would work. The menu has the same Host button on both devices. It is still the wrong way round, for four reasons.
+
+- **A listen server does two jobs.** It draws the game for its own player, and it runs the game for everyone: the tiger's mind, the pathfinding, every dart check, the day clock. Give both jobs to the weakest device, and when it slows down the whole game slows down for both players.
+- **Heat.** A phone that has been hosting for ten minutes runs slower than when it started. The server would get worse as the round goes on.
+- **Phones put apps to sleep.** A call comes in, or the screen locks. On a client, that player drops out. On the host, the round ends for everyone.
+- **The host leaving ends the game.** You saw that in U1. The device most likely to lose its connection should not be the one the game depends on.
+
+The rule for a listen server: **the strongest, most stable machine hosts.**
+
+## Steps
+
+Open the project the C++ way: open `CryTiger.slnx` in Visual Studio and press **F5**.
+
+### Part 1: Put both levels in the build
+
+When Unreal prepares the game for a phone, it includes the levels it can prove are needed, and whatever those levels use. Your game reaches `Lvl_Town` through a name typed into a node, and by joining a server. Unreal cannot follow either of those. You tell it by name.
+
+1. Choose **Edit → Project Settings**. In the search box at the top, type `List of maps`.
+
+    One setting is left on the page: **List of maps to include in a packaged build**, in the **Packaging** section.
+2. Click the **+** beside it twice. Two empty rows appear.
+3. On the first row, click the **…** button, open `Content/CryTiger/Maps`, and choose `Lvl_MainMenu`.
+4. On the second row, click **…** and choose `Lvl_Town`.
+
+    <Callout type="note" title="Screenshot U6-02 goes here">
+
+    Project Settings, Packaging, with the list of maps holding Lvl_MainMenu and Lvl_Town.
+
+    </Callout>
+5. Clear the search box. Open **Project → Maps & Modes** and read **Game Default Map**. It must say `Lvl_MainMenu`, as you set it in U1.
+
+    This is the level the phone falls back to when it loses the server. You will see that happen in this chapter.
+
+### Part 2: Controls for two thumbs
+
+The template already draws two sticks on a touch screen. The left one moves you and the right one turns your view. You used them in U0. The game has gained two actions since then, firing and caging, and both are on keys a phone does not have.
+
+**Add the buttons**
+
+6. Open `Content/CryTiger/UI/WBP_HUD`. In the **Designer**, drag a **Button** from the Palette onto the **Canvas Panel** in the Hierarchy. Rename it `Btn_Fire`.
+7. With `Btn_Fire` selected, in Details:
+    - Open the **Anchors** dropdown and choose the bottom right preset.
+    - Set **Alignment** to `1` and `1`.
+    - Set **Position X** to `-60` and **Position Y** to `-380`.
+    - Set **Size X** to `180` and **Size Y** to `180`.
+
+    With the anchor and the alignment both at the bottom right, the position is measured from that corner. The button sits 60 units in from the right edge, above the right stick, where your thumb reaches it by moving straight up.
+8. Drag a **Text** from the Palette onto `Btn_Fire`. Set its **Text** to `FIRE`.
+9. Drag a second **Button** onto the **Canvas Panel** and rename it `Btn_Cage`. Give it the same settings as in step 7, but set **Position X** to `-280`. Drag a **Text** onto it and set the text to `CAGE`.
+
+    The buttons are large on purpose. A finger is not a mouse pointer, and a player looking at a tiger is not looking at the button.
+
+    <Callout type="note" title="Screenshot U6-03 goes here">
+
+    the WBP_HUD Designer with Btn_Fire and Btn_Cage side by side near the bottom right corner.
+
+    </Callout>
+
+**Make them do what the keys do**
+
+The buttons call the same two components as the mouse button and the **E** key. Nothing new is sent to the server. The server cannot tell a tap from a key press, and it has no reason to.
+
+10. Select `Btn_Fire`. At the bottom of Details, under **Events**, click the **+** beside **On Pressed**. The view switches to the **Graph** with a new node, **On Pressed (Btn_Fire)**.
+
+    Use **On Pressed**, not **On Clicked**. A click is counted when the finger lifts. A dart should leave when the finger lands.
+11. Right-click the graph and add **Get Owning Player Pawn**. Drag from its **Return Value**, type `Cast To BP_FirstPersonCharacter`, and choose it. Connect the white pin of **On Pressed (Btn_Fire)** to the white input pin of the cast.
+12. Drag from the **As BP First Person Character** pin, type `Dart Gun`, and choose **Get Dart Gun**.
+13. Drag from **Dart Gun**, type `Fire`, and choose **Fire**. Check that it is the plain **Fire**, not **Fire From Fake Position**. Connect the white output pin of the cast to it.
+14. Click **Designer**, select `Btn_Cage`, and click the **+** beside **On Pressed**.
+15. Build the same chain for it: **Get Owning Player Pawn**, then **Cast To BP_FirstPersonCharacter** connected to the event's white pin, then from **As BP First Person Character** choose **Get Cage**.
+16. Drag from **Cage**, type `Set Holding`, and choose it. Tick its **New Holding** box. Connect the white output pin of the cast to it.
+17. Click **Designer**, select `Btn_Cage` again, and click the **+** beside **On Released**. Build the same chain a third time, ending in **Set Holding** with **New Holding** not ticked.
+
+    Pressed means "I am holding". Released means "I let go". The server times the hold, as it did in U4. If the released half is missing, the server believes you are still holding after you lift your thumb.
+
+    <Callout type="note" title="Screenshot U6-04 goes here">
+
+    the three button graphs. On Pressed (Btn_Fire) ending in Fire, On Pressed (Btn_Cage) ending in Set Holding ticked, On Released (Btn_Cage) ending in Set Holding not ticked.
+
+    </Callout>
+
+**Show them on a phone only**
+
+18. In the graph, find **Event Construct**. It runs once, when the widget is created. If something is already connected to it, you will add to the end of that chain.
+19. Right-click the graph and add **Get Platform Name**. Drag from its **Return Value**, type `==`, and choose **Equal (String)**. In the second box type `Android`, with a capital A.
+20. Drag from the white pin at the end of the **Event Construct** chain and add **Branch**. Connect the red output of **Equal (String)** to its **Condition** pin.
+21. Drag `Btn_Fire` from the **Variables** list into the graph and choose **Get**. Drag from it, type `Set Visibility`, and choose it. Set **In Visibility** to **Collapsed**. Connect the **False** pin of the **Branch** to it.
+22. Do the same for `Btn_Cage`, and connect the white output pin of the first **Set Visibility** to the second.
+
+    Read it as: "if this is not an Android device, fold both buttons away". Collapsed means the button is not drawn and takes no space. On the phone the branch goes the other way and the buttons stay as you placed them.
+
+    <Callout type="note" title="Screenshot U6-05 goes here">
+
+    the Event Construct graph. Get Platform Name compared with Android, a Branch, and two Set Visibility nodes on the False side set to Collapsed.
+
+    </Callout>
+23. Click **Compile**, then **Save**.
+
+**Make the menu usable with a thumb**
+
+The address box was built for a keyboard and a mouse. On a phone, tapping it opens the on-screen keyboard, and that keyboard covers the lower half of the screen.
+
+24. Open `WBP_MainMenu`. In the Designer, select `Txt_Address` and check four things in Details:
+    - **Select All Text when Focused** is ticked. The box starts with `127.0.0.1` in it. With this ticked, the first key you tap replaces the old address, and you do not have to delete it one character at a time.
+    - **Keyboard Type** is **Default**. The address needs digits and dots, and the default keyboard has both on its number page.
+    - In **Style → Font**, **Size** is at least `28`. You must be able to read what you typed.
+    - **Is Read Only** is not ticked.
+25. Select the **Vertical Box**. Open the **Anchors** dropdown and choose the top centre preset. Set **Alignment** to `0.5` and `0`, **Position X** to `0`, and **Position Y** to `60`.
+
+    The menu now hangs from the top of the screen, above where the keyboard opens.
+26. Click **Compile**, then **Save**. Press **Ctrl+Shift+S** to save everything.
+
+### Part 3: A network the two devices can share
+
+In U0 you found that the phone and the PC could not reach each other through the home router, and you joined the phone to the PC's own hotspot. The game needs the same thing, for the same reason: many routers keep Wi-Fi devices apart.
+
+27. On the PC, open **Settings → Network & internet → Mobile hotspot** and turn it **On**. Note the network name and password shown on that page.
+28. On the phone, open the Wi-Fi settings and join that network.
+
+    The hotspot page on the PC now shows one connected device.
+
+    <Callout type="note" title="Screenshot U6-06 goes here">
+
+    the Windows Mobile hotspot page, switched on, listing the phone as a connected device.
+
+    </Callout>
+29. On the PC, open a terminal and run:
+
+    ```powershell
+    ipconfig
+    ```
+
+    Look through the list for an **IPv4 Address** of `192.168.137.1`. That is the PC's address on its own hotspot, and it is the address the phone will type. If the number in your list is different, use yours wherever this chapter says `192.168.137.1`.
+30. Connect the phone for wireless debugging, as in U0. On the phone open **Settings → Developer options → Wireless debugging** and read **IP address & Port**. In a terminal opened in the `platform-tools` folder, connect with that address:
+
+    ```powershell
+    .\adb connect 192.168.137.25:41847
+    ```
+
+    Your address and port will differ. Then check the phone is listed with the word `device` beside it:
+
+    ```powershell
+    .\adb devices
+    ```
+31. In the Windows search box, type `Allow an app through Windows Firewall` and open it. Find **UnrealEditor** in the list and check that its **Private** box is ticked.
+
+    A host receives. Its first packet from the phone is a stranger knocking, and the firewall decides whether Unreal is allowed to hear it. The knock arrives on UDP port `7777`. You allowed this once in U1, when Windows asked. This step checks that the answer was kept.
+
+    <Callout type="note" title="Screenshot U6-07 goes here">
+
+    the Windows Firewall allowed apps list with the UnrealEditor row and its Private box ticked.
+
+    </Callout>
+
+### Part 4: The phone joins
+
+The order matters here. The day clock starts when the host starts, and the first build for the phone is slow. If you host first and build second, the round is lost before the phone arrives. So the phone goes first.
+
+32. In the editor, open `Lvl_MainMenu`.
+
+    Launching to a device starts the game in the level that is open in the editor. A player's game starts at the menu, so the menu is what you open.
+33. Open the **Platforms** menu on the toolbar and click your phone's name.
+
+    The editor compiles your C++ for Android, which it has not done since U0, and prepares the content. Allow 15 minutes or more. The phone then shows the Unreal splash, and after it, your menu.
+
+    <Callout type="note" title="Screenshot U6-08 goes here">
+
+    the Platforms menu with the phone listed, and Lvl_MainMenu open behind it.
+
+    </Callout>
+34. Leave the phone on the menu. Leave the editor open: the phone reads its content from the editor while it plays.
+35. On the PC, in File Explorer, right-click `CryTiger.uproject` and choose **Launch game**. A game window opens on your menu. Press **Alt+Enter** if it fills the screen.
+
+    You host from a launched game and not from the **Play** button. A game started with Play lives inside the editor and is set up for windows on the same PC. A launched game is a separate program, started the way a player starts it, and it listens on the network.
+36. In that window, click **Host a game**. If Windows asks about the firewall, allow it on private networks.
+37. On the phone, tap the address box. The keyboard opens and the old address is selected. Switch the keyboard to its number page and type:
+
+    ```text
+    192.168.137.1
+    ```
+
+    Close the keyboard with its tick or done key. Read the box. It must hold the address and nothing else: no space before or after it.
+
+    <Callout type="note" title="Screenshot U6-09 goes here">
+
+    the phone's menu with the keyboard open and 192.168.137.1 typed in the address box.
+
+    </Callout>
+38. Tap **Join**.
+
+    The phone goes dark for a moment and then you are standing in the town. Look at the PC: a second player has appeared beside the host. On the phone you see the two sticks, your HUD, and the **FIRE** and **CAGE** buttons. On the PC there are no buttons.
+
+    <Callout type="note" title="Screenshot U6-10 goes here">
+
+    a screen capture from the phone, in Lvl_Town: the two sticks, the HUD lines, and the FIRE and CAGE buttons.
+
+    </Callout>
+39. On the phone, move with the left stick and look with the right. Watch your character on the PC's screen as you do it.
+40. Tap **FIRE**. **Darts Left** drops by one on both screens.
+
+    Your thumb touched glass. The phone asked the server to fire. The PC checked the request, took a dart from the shared supply, and told both machines. That is the same path as in U3, with a real network in the middle of it for the first time.
+41. On the PC, close the host window with **Alt+F4**. Watch the phone.
+
+    After a short wait the phone drops back to your menu. It lost its server and went to the Game Default Map, as the second window did in U1.
+
+### Part 5: See relevancy with your own eyes
+
+You read the numbers in "The idea first". Now make the distance short enough to walk past, and watch what the server stops sending. This part is done in the editor with two windows, because you need to see both sides at once.
+
+**The tiger: an actor placed in the level**
+
+42. Open `BP_Tiger` and click **Class Defaults**. In the Details search box type `Net Cull`. Read **Net Cull Distance Squared**: `225000000.0`. That is the 150 metres from the arithmetic.
+
+    <Callout type="note" title="Screenshot U6-11 goes here">
+
+    BP_Tiger Class Defaults, Replication category, showing Net Cull Distance Squared at 225000000.0 and Always Relevant not ticked.
+
+    </Callout>
+43. Change it to `25000000`. **Compile** and **Save**.
+
+    The square root of 25,000,000 is 5,000 centimetres. The tiger is now sent only to players within 50 metres of it.
+44. Open `Lvl_Town`. Check the play settings say `2` players and **Play As Listen Server**, and press **Play**.
+45. Find the tiger in the host window and keep that window where you can see it. In the **client** window, run to the side of the map farthest from the tiger, and turn to look back.
+
+    A few seconds after you pass 50 metres, the client's tiger stops matching the host's. In the host window the tiger walks on to its next spot. In the client window it is still where it was when the updates stopped, or it slides on in a straight line. The client is holding an old picture.
+
+    The delay of a few seconds is deliberate. Unreal keeps sending for a short time after an actor leaves the distance, so that an actor at the edge does not flicker.
+
+    <Callout type="note" title="Screenshot U6-12 goes here">
+
+    both windows at the same moment. The host window shows the tiger at one hiding spot; the client window shows it somewhere else.
+
+    </Callout>
+46. In the **host** window, walk up to the tiger and scare it.
+
+    The screen prints `Server: Tiger: Flee`. No `Client 1:` line follows. The server changed the state and sent that change to nobody, because nobody else was in range.
+47. In the client window, run back towards the middle of the map.
+
+    When you come within 50 metres of where the tiger really is, the client's tiger jumps to the right place, and the client prints the state the tiger is in now. It is not told that the tiger fled and then calmed down. It receives the current position and the current state, and **Show State** runs with that.
+48. Press **Esc**. Open `BP_Tiger`, set **Net Cull Distance Squared** back to `225000000`, then **Compile** and **Save**.
+
+This is the same thing that happens to a player who joins late, from U2. The server does not keep a list of what each player missed. It sends what is true now. That only works because the tiger's state is a variable. Had it been a Multicast, the client in step 47 would have gone on showing the old state for the rest of the round.
+
+**The deer: an actor spawned during play**
+
+For this one you want a deer at every sighting, and time to walk away from it.
+
+49. Open `BP_FirstPersonGameMode`. In the **Sightings** category set **Real Chance** to `0` and **Sighting Interval** to `60`. **Compile** and **Save**.
+50. Open `BP_Stray`, click **Class Defaults**, and set **Net Cull Distance Squared** to `25000000`. **Compile** and **Save**.
+51. Press **Play**. When the beacon appears, run to it in the **client** window. The deer is there.
+52. Turn around, run 60 metres away, and look back.
+
+    The beacon is still standing. The deer is gone. In the host window, look towards the beacon: the host still has its deer.
+
+    The deer was spawned, so when it stopped being relevant the client's copy was removed. The beacon is not replicated at all. It is the client's own, and no distance can take it away.
+53. Run back towards the beacon. Inside 50 metres the deer appears again.
+
+    This is the fix that U5 named. With a distance like this one, a client far from a false sighting has no deer in its memory to find.
+54. Press **Esc**. Put all three values back:
+    - `BP_Stray`: **Net Cull Distance Squared** to `225000000`.
+    - `BP_FirstPersonGameMode`: **Real Chance** to `0.5`.
+    - `BP_FirstPersonGameMode`: **Sighting Interval** to `20`.
+
+    **Compile** and **Save** both, then press **Ctrl+Shift+S**.
+
+### Part 6: One full round
+
+55. Open `Lvl_MainMenu` and launch to the phone again, as in step 33. This launch is much shorter than the first.
+
+    You changed Blueprints after the last launch and changed them back. Launching again makes sure the phone and the PC are playing exactly the same game.
+56. When the phone shows the menu, launch the game on the PC as in step 35 and click **Host a game**.
+57. On the phone, type the address and tap **Join**.
+58. Play the round to its end. One of you follows the sightings and the other cuts across the map. Dart the tiger, follow the growl, and hold **CAGE** beside it until the bar fills.
+
+    Both screens show the result panel with the same result.
+
+    <Callout type="note" title="Screenshot U6-13 goes here">
+
+    the phone and the PC side by side at the end of the round, both showing the result panel.
+
+    </Callout>
+59. While you play, notice how the phone feels: how smoothly the view turns, and how warm the phone is by the last day.
+
+**If the phone is slow**
+
+Measure before you change anything. On the phone, tap the screen with four fingers at once. A console line opens. Type this and press Enter:
+
+```text
+stat fps
+```
+
+The frame rate appears in the corner. Thirty or more is comfortable for this game. If yours is well below that, turn these down in this order, and launch again after each one so you know which helped:
+
+- **The sun's shadows.** In `Lvl_Town`, select the **DirectionalLight** and set **Dynamic Shadow Distance MovableLight** to `3000`. Shadows are then drawn for 30 metres around the player and not for the whole town. Shadows are the largest single cost in this level.
+- **The clouds.** In the Outliner, select **VolumetricCloud** and untick **Visible**. Real clouds are expensive on a phone, and the sky is still blue without them.
+- **The picture size.** Open the console again with four fingers and type `r.ScreenPercentage 70`. The phone draws a smaller picture and stretches it. It looks softer and runs faster. This one lasts until you close the app, which is enough to learn whether it helps.
+
+Leave the PC's own settings alone. The host has to run the game for both of you.
+
+<InstructorNotes title="teaching this live">
+
+Do Part 5 before Part 4 if the room has one phone and many students. It needs no device, and it gives everyone the idea the phone only illustrates. Before step 45, ask: "When the tiger is out of range, what will the client see: nothing, or a tiger?" Most will say nothing. Then do the deer, where the answer is nothing, and ask what is different about the two actors.
+
+</InstructorNotes>
+
+## When it breaks
+
+Find what you see in the first column. The rows about the phone connection are the ones you met in U0; they come back here because the network is the same.
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| On your home Wi-Fi, `ping` to the phone's address answers "Destination host unreachable", and **Join** never connects | The router keeps wireless devices apart. This is named AP isolation or client isolation | Use the PC's Mobile hotspot, steps 27 and 28. Do not try to fix the game: nothing is wrong with it |
+| `adb pair` or `adb connect` answers "error: protocol fault (couldn't read status message): No error" | The PC cannot reach the phone, or the port on the phone has changed since you last connected | Check the phone is on the hotspot. Run `.\adb kill-server`, read the new **IP address & Port** on the phone, and repeat step 30 |
+| The phone is not in the **Platforms** menu | The editor was opened before the phone connected, or the wireless debugging port changed | Repeat step 30, then close and reopen the editor |
+| The launch fails at "Making .apk with Gradle" with "Unsupported class file major version 69" | `JAVA_HOME` points at a Java that is too new for the Gradle that Unreal uses | Set `JAVA_HOME` back to the Java 21 folder from U0, restart the PC, and launch again |
+| The app starts, shows the splash, goes black and closes, and the log has "signal 11 (SIGSEGV)" with lines in `libGLES_mali.so` | The phone's Vulkan driver crashed while compiling shaders | **Project Settings → Platforms → Android → Build**: untick **Support Vulkan**, tick **Support OpenGL ES3.2**, close the editor, launch again |
+| The phone starts in the town, alone, with no menu | `Lvl_Town` was the open level when you launched | Step 32: open `Lvl_MainMenu`, then launch |
+| The Mobile hotspot switch turns itself off, or cannot be turned on | The PC has no internet connection of its own to share | Connect the PC to your normal Wi-Fi or a cable first, then turn the hotspot on |
+| You tap **Join** and nothing happens for a long time, then the menu is still there | The phone's packets are not reaching the game. The host has not clicked **Host a game**, the address is wrong, or the firewall refused | Host first. Check the address against step 29. Then step 31. If the **UnrealEditor** row is ticked for Private and it still fails, tick its **Public** box too for this test, and untick it when you finish |
+| You tap **Join** and the phone shows a black screen that never ends | `Lvl_Town` is not in the build, or the editor was closed and the phone can no longer read its content | Steps 3 and 4, and step 34 |
+| The phone joins, and the PC shows "the round is over" straight away | The host was started long before the phone was ready, and the days ran out | Step 34 before step 35. Close the host and launch it again |
+| The **FIRE** and **CAGE** buttons are missing on the phone | The word in step 19 is not exactly `Android`, or the **Branch** pins are the wrong way round | Steps 19 to 21. The **Set Visibility** nodes hang from **False** |
+| The buttons show on the PC as well | **Event Construct** is not connected to the **Branch** | Step 20 |
+| **FIRE** does nothing | The event is **On Clicked**, or the cast is not connected to the event's white pin | Steps 10 and 11 |
+| The cage bar fills, then keeps filling after you lift your thumb | **On Released** is missing, or its **New Holding** box is ticked | Step 17 |
+| There are no sticks on the phone | The touch interface is not set | **Project Settings → Input → Mobile**: set **Default Touch Interface** to the default virtual joysticks, as in U0 |
+| The keyboard covers the address box | The menu is still anchored to the centre | Step 25 |
+| The phone joins, and the tiger stands still or is in the wrong place, while the PC shows it moving | **Net Cull Distance Squared** on `BP_Tiger` was left at the experiment's value | Step 48 |
+| The phone joins, then drops to the menu after a minute of play | The phone's Wi-Fi fell asleep, or the phone moved the app to the background | Keep the screen on and the app in front. Turn off battery saving for the session |
+| The game on the phone is a slideshow | The level's lighting is too heavy for the phone | "If the phone is slow", in Part 6 |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**What is relevancy?**
+It is the server deciding, for each player, which actors that player is sent. The usual test is distance: each actor has a net cull distance, and a player farther away than that is sent nothing about it. It saves bandwidth, and it means a player is not handed information about things they are nowhere near.
+*Follow-up: which actors skip the distance test?* Actors marked Always Relevant, such as the game state. A player's own pawn and controller are always relevant to that player, and a controller is relevant only to its owner.
+
+**How did you choose the tiger's net cull distance?**
+From the map. The tiger has to be visible from anywhere, so the distance must exceed the longest line on the map, which is the diagonal: about 141 metres for a 100 metre square. Unreal's default is 150 metres, stored squared as 225,000,000, so the default already fits. I left it and wrote down why.
+*Follow-up: why is it stored squared?* Comparing squared distances avoids a square root. The server does this comparison for every actor and every player many times a second.
+
+**When would you tick Always Relevant, and what does it cost?**
+For an actor every player needs at any distance: the game state, a scoreboard, an objective. The cost is that the actor is sent to everyone all the time, so the saving that relevancy gives is gone for it. One such actor is free. Hundreds of them in a large game will fill the connection.
+*Follow-up: why not tick it on the tiger, to be safe?* It would work. But a number I worked out tells the next person something about the map, and a tick box tells them nothing. I use the box when no distance is right.
+
+**An actor goes out of relevancy for a client. What does that client see?**
+It depends on where the actor came from. An actor spawned during play is removed from that client, and created again when it comes back into range. An actor that was placed in the level stays on the client, but stops being updated, so the client is left with an old position and state until it is in range again.
+*Follow-up: and when it comes back?* The client is sent the current values, not the changes it missed. That is why state belongs in replicated variables. A one-time message sent while the actor was out of range is never seen.
+
+**What changes when a client moves from a PC to a phone?**
+Input, first: there is no keyboard, so every action needs a control on screen, and the on-screen keyboard covers half the menu. Then performance: a slower graphics chip, an older graphics system with fewer features, and heat that lowers the frame rate over time. Then the network: Wi-Fi only, with delay and lost packets. The game rules do not change at all, because the phone is a client and the server still decides.
+*Follow-up: what did you have to change in your game's code?* Nothing in C++. The touch buttons call the same components as the keys, and the server cannot tell the difference.
+
+**Why does the PC host, and not the phone?**
+A listen server draws for its own player and runs the simulation for everyone. The weakest device would be doing both jobs, and when it slowed down, everyone would feel it. A phone also gets hot, and it suspends apps when a call arrives or the screen locks. If the host is suspended, the game ends for all players.
+*Follow-up: what would you use if neither player's machine should be trusted with that?* A dedicated server: a copy of the game with no player and no picture, running on a machine that stays up.
+
+**Does the host have an advantage on a listen server?**
+Yes. The host's input reaches the server with no delay, because it is the server. A client's request arrives one network trip later, and the result comes back one trip after that. The host sees the true state. A client sees it slightly late. The host's machine also holds everything the server knows.
+*Follow-up: does that matter in your game?* Little. The two players are on the same side. In a competitive game it is unfair enough that listen servers are avoided.
+
+**The phone loses its Wi-Fi in the middle of a round. What happens?**
+The server stops hearing from it. For a while nothing changes: the phone's character stands where it was. When the connection times out, which takes about a minute by default, the server removes that player, and the round carries on with one. On the phone, the picture freezes, and then the game returns to the default map, which is my menu.
+*Follow-up: can that player come back?* Yes. They join again by address. They are a late joiner, and they receive the current day, darts, sighting and tiger state, because all of it is in replicated variables.
+
+**Your game worked with two windows on one PC. Why might it fail between two real machines?**
+On one PC nothing stands between the players. Between two machines there is a firewall that must allow the host to receive on its port, and a router that may refuse to pass traffic between wireless devices. There is also delay and loss, which do not exist on one machine. And the second device needs the content: a level opened by name must be listed in the build, or it is not there to load.
+*Follow-up: which of those did you meet?* The router. My home router isolates Wi-Fi devices, so the phone could not reach the PC. I put both on the PC's own hotspot.
+
+**Why do games use UDP when it can lose packets?**
+A game sends the newest state many times a second. If one update is lost, the next one replaces it, so waiting to send the old one again would only add delay. UDP sends without waiting. Unreal adds its own guarantee on top for the few things that must arrive, such as a Reliable call.
+*Follow-up: give one thing in your game that may be lost and one that may not.* The growl is unreliable; a lost growl is a missed sound. A request to fire is reliable; a lost request would be a dart that never left.
+
+## Checkpoint
+
+- [ ] **List of maps to include in a packaged build** holds `Lvl_MainMenu` and `Lvl_Town`.
+- [ ] The phone starts on your menu, and the address box can be filled in with the phone's keyboard without the keyboard covering it.
+- [ ] The phone joined a game hosted on the PC at `192.168.137.1`.
+- [ ] **FIRE** and **CAGE** are on the phone's screen and not on the PC's.
+- [ ] A tap on **FIRE** lowered **Darts Left** on both screens.
+- [ ] You closed the host and saw the phone return to the menu.
+- [ ] You can do the arithmetic from a map size to a diagonal, and from **Net Cull Distance Squared** to metres.
+- [ ] You saw the client's tiger go out of date at 50 metres, and saw it corrected with the current state.
+- [ ] You saw the client's deer removed at 50 metres while the beacon stayed, and you can say why the two behave differently.
+- [ ] You played one full round with one player on the phone, and both screens showed the same result.
+- [ ] You can give two reasons the phone should not host.
+- [ ] **Net Cull Distance Squared** is `225000000` on `BP_Tiger` and `BP_Stray`, **Real Chance** is `0.5`, and **Sighting Interval** is `20`.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show `WBP_HUD`, `WBP_MainMenu` and `DefaultGame.ini`, which is where the list of maps is kept. `BP_Tiger`, `BP_Stray` and `BP_FirstPersonGameMode` may be listed too, because you saved them. `Lvl_Town` is listed only if you changed its light for the phone. No C++ file should be listed.
+
+```powershell
+git commit -m "U6: touch buttons, both maps in the build, a phone joins a PC host"
+```
+
+```powershell
+git tag ch-u6-phone
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → S1: The network overlay and the refused request.** The game is complete, and nobody watching it can see the part you are proudest of. You put the server's decisions on screen: who is the server, what the ping is, and the moment a request is refused.

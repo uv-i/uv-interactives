@@ -1,0 +1,680 @@
+---
+title: 'The Tiger Walks: Animation'
+description: 'Chapter 8 — an Animation Blueprint and a blend space driven by speed, and why animation needs no networking at all.'
+series: cry-tiger
+part: 8
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+The tiger stops sliding. It stands, walks and runs with its legs moving, and it lies on its side when it is sedated. The deer gets the same treatment. You do all of it without sending one new value across the network, because every machine already knows how fast the tiger is moving.
+
+**Built and checked with:** Unreal Engine 5.9 and Visual Studio 2022 (17.14).
+
+**Tag at the end:** [`ch-s2-animation`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s2-animation)
+
+## You will build
+
+1. `BS_Tiger_Move`, a blend space that mixes the pack's idle, walk and run clips by speed.
+2. `ABP_Tiger`, an Animation Blueprint that measures the tiger's speed on each machine and picks the pose.
+3. A tiger that lies down when its state is Sedated or Caged, and stands up when it wakes.
+4. `BS_Stray_Move` and `ABP_Stray`, the same pattern for the deer, which you build yourself.
+5. The confusion test: the tiger and the deer side by side, 60 metres away, on the phone.
+
+<Callout type="note" title="Screenshot S2-01 goes here">
+
+the finished result. Two windows side by side, the tiger in mid-stride in both, the same leg forward in each.
+
+</Callout>
+
+This chapter is Blueprint, assets and settings. Animation is something the player sees, so by the rule of this series it is not C++, and the tiger's rules do not change by one line.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Skeleton | The set of bones inside a model. Animation moves the bones, and the bones move the skin |
+| Skeletal Mesh | A model that has a skeleton, so it can be animated. The tiger is one |
+| Clip | One recorded movement, such as a walk. Unreal calls the asset an Animation Sequence |
+| Pose | The position of every bone at one moment. A clip is a list of poses |
+| Loop | A clip whose last pose leads back into its first, so it can repeat for ever |
+| Animation Blueprint | An asset that decides, every frame, which pose a Skeletal Mesh takes. Its short name is ABP |
+| Event Graph | The half of an Animation Blueprint that collects numbers, such as speed |
+| Anim Graph | The half of an Animation Blueprint that turns those numbers into a pose |
+| Blend space | An asset that mixes several clips according to a number. Here the number is speed |
+| Sample | One clip placed at one value inside a blend space |
+| Velocity | How fast something moves and in which direction. It is a vector |
+| Speed | How fast something moves, with no direction. It is the length of the velocity |
+| Foot sliding | The feet move over the ground when they should be planted. The legs and the body disagree about speed |
+| Presentation | Everything that shows the game to a player and decides nothing: models, animation, sound, effects |
+
+## The idea first
+
+### Animation is presentation
+
+Ask of anything in a networked game: if this were wrong on one machine, would the game's result change?
+
+If the tiger's state were wrong on one machine, yes. One player would try to cage a tiger that the server says is awake. That is why the state is decided by the server and replicated.
+
+If the tiger's left front leg were in a different place on your screen than on your partner's, nothing would change. No rule reads the position of a leg. The server's dart check uses the `DartTarget` box, not the model. So animation needs no authority, and each machine can work it out alone.
+
+### Two graphs with two jobs
+
+An Animation Blueprint has two graphs, and keeping their jobs apart is most of what there is to learn.
+
+| Graph | Job | Looks like |
+|---|---|---|
+| Event Graph | Gather numbers about the character, once a frame | An ordinary Blueprint graph with white wires |
+| Anim Graph | Turn those numbers into one pose | A flow of poses that ends in a node named **Output Pose** |
+
+The Event Graph asks "how fast am I going?" and stores the answer in a variable. The Anim Graph reads the variable and mixes clips. The Anim Graph never asks the world a question, and the Event Graph never touches a bone.
+
+### A blend space mixes clips by a number
+
+The pack gives you three clips that matter: an idle, a walk and a run. A blend space puts them on a line:
+
+```text
+Speed:   0 ------------ 200 ---------------------------------- 850
+         idle           walk                                   run
+```
+
+Give it a speed and it gives back a pose. At 0 you get the idle. At 200 you get the walk. At 525, halfway between 200 and 850, you get a pose that is half walk and half run: each bone is placed halfway between where the two clips would put it. This mixing between samples is called interpolation. It is why the tiger does not snap from a walk to a run, but passes through a trot that nobody animated.
+
+The numbers 200 and 850 are not chosen for looks. They are **Walk Speed** and **Run Speed** in `BP_Tiger`, the speeds the server moves the tiger at.
+
+### Speed drives the animation, and the state does not
+
+The tiger already tells every machine its state. It is tempting to say "Roam plays the walk, Flee plays the run".
+
+That is wrong, and the reason is in U2's rules. A roaming tiger walks to a hiding spot and then waits there for up to 40 seconds. For most of the Roam state it is standing still. A walk clip chosen by state would have it walking on the spot for 40 seconds. A fleeing tiger also needs a moment to build up speed and a moment to stop.
+
+State says what the tiger intends. Speed says what its body is doing. Legs follow the body.
+
+*Rejected: playing a clip from **Event Show State**.* A **Play Animation** node on the mesh would be three nodes and no Animation Blueprint. It gives you the walking-on-the-spot bug above, it cannot blend from one clip to the next, and each new state starts its clip from the first frame with a visible jump.
+
+There is one case where speed is not enough. A tiger resting at a hiding spot and a sedated tiger both have a speed of 0. For lying down, and only for that, you read the state.
+
+### Nothing new is replicated
+
+Here is everything the animation needs, and where each machine gets it:
+
+| Needed | Where it comes from | New in this chapter? |
+|---|---|---|
+| The tiger's velocity | Unreal's Character class replicates movement, since U2 | No |
+| The tiger's state | Your replicated variable with its RepNotify, since U2 | No |
+| Which clip, how far through it, how the legs are placed | Worked out on each machine from the two values above | Yes, and none of it is sent |
+
+The server's copy of the tiger and your client's copy each have their own Animation Blueprint, running on their own. They agree because they are given the same two inputs, not because they talk to each other.
+
+*Rejected: replicating which animation is playing.* It would cost traffic every time the gait changed. It would arrive late, by the ping, so the legs would lag behind the body they belong to. And it solves a problem that does not exist, because the movement that causes the animation is already on every machine. Two machines may be a few hundredths of a second apart in the walk cycle. No player can see that, and no rule depends on it.
+
+## Steps
+
+Open the project the C++ way: open `CryTiger.slnx` in Visual Studio, check the toolbar reads **Development Editor** and **Win64**, and press **F5**. You will not change any C++.
+
+### Part 1: Three clips on one line
+
+**Find what the pack gives you**
+
+1. In the Content Browser, click the `Content/Animals_FREE` folder and type `tiger` in the search box above the assets.
+
+    You see the tiger's Skeletal Mesh, its Skeleton, and several clips with a green bar under them. The clip names contain `idle`, `walk` and `run`. One more is a rare idle, a longer clip with extra movement. This chapter leaves the rare idle out.
+
+    <Callout type="note" title="Screenshot S2-02 goes here">
+
+    the Content Browser filtered by "tiger". The Skeletal Mesh, the Skeleton and the idle, walk and run clips are all in view.
+
+    </Callout>
+2. Hold the mouse over the tiger's **Skeletal Mesh** without clicking. A panel of facts appears. Read the line that begins **Skeleton** and remember the name.
+
+    Every animation asset belongs to one skeleton. A clip made for the tiger's bones cannot move the deer's, because the bones have different names and lengths. Everything you make in Parts 1 and 2 must name this skeleton.
+3. Double-click the **walk** clip. The tiger walks in a preview window, and it stays in the middle of the window while its legs move. Close the window.
+
+    A clip that stays in place is what you need. The game moves the tiger across the floor, and the clip only moves the legs.
+
+**Make the blend space**
+
+4. Clear the search box. Open `Content/CryTiger`, make a new folder, and name it `Animation`.
+5. Inside `Animation`, right-click, and choose **Animation → Legacy → Blend Space 1D**. In the list that opens, choose the tiger's skeleton. Name the asset `BS_Tiger_Move` and double-click it.
+
+    "1D" means one dimension: the clips sit along one line, and one number picks a point on it.
+6. In the **Asset Details** panel on the left, open **Axis Settings → Horizontal Axis**. Set **Name** to `Speed`.
+7. Set **Minimum Axis Value** to `0` and **Maximum Axis Value** to `850`.
+8. Set **Grid Divisions** to `17`.
+
+    The line is now marked every 50 units, so 0, 200 and 850 all fall on a mark.
+9. In the **Asset Browser** panel at the bottom right, type `idle`. Drag the tiger's idle clip onto the left end of the line at the bottom of the editor. A small marker appears at `0`.
+10. Type `walk` in the Asset Browser. Drag the walk clip onto the line, near the left. Click the marker you made, and in the small box that appears set **Speed** to `200`.
+11. Type `run` in the Asset Browser. Drag the run clip onto the right end of the line, at `850`.
+12. Hold **Ctrl** and move the mouse slowly along the line, from left to right.
+
+    The preview tiger goes from standing, to a walk, through a trot, to a full run. The trot between 200 and 850 is the blend space interpolating. It also keeps the two clips in step, so that the same leg is forward in both while they mix.
+
+    <Callout type="note" title="Screenshot S2-03 goes here">
+
+    BS_Tiger_Move. The line with three markers at 0, 200 and 850, the Axis Settings on the left, and the preview tiger partway between walk and run.
+
+    </Callout>
+13. Click **Save**.
+
+### Part 2: The Animation Blueprint
+
+**Create it**
+
+14. In `Content/CryTiger/Animation`, right-click and choose **Animation → Animation Blueprint**. In the window that opens, choose the tiger's skeleton and click **Create**. Name it `ABP_Tiger` and double-click it.
+15. In the **My Blueprint** panel click the **+** beside **Variables**. Name the variable `Speed` and set its type to **Float**.
+
+**Event Graph: gather the number**
+
+16. Click the **Event Graph** tab. Unreal has placed two nodes there: **Event Blueprint Update Animation**, which runs once every frame, and **Try Get Pawn Owner**, which gives you the character this Animation Blueprint is animating.
+17. Drag from the **Return Value** of **Try Get Pawn Owner** and add **Is Valid**. Two nodes have that name. Choose the one with a white question mark, which has white pins.
+18. Connect the white pin of **Event Blueprint Update Animation** to the **Exec** pin of **Is Valid**.
+
+    The check is needed because this graph also runs inside the editor's preview window, where there is a tiger model and no character behind it. Without the check, the preview fills the log with errors.
+19. Drag from the **Return Value** of **Try Get Pawn Owner** again and add **Get Velocity**.
+20. Drag from the **Return Value** of **Get Velocity** and add **Vector Length XY**.
+
+    Velocity has three parts: X, Y and Z. X and Y are along the ground, and Z is up and down. This node measures the ground part only. A tiger that drops off a kerb is moving fast downwards, and its legs should not run because of that.
+21. Drag `Speed` from the Variables list into the graph and choose **Set Speed**. Connect the **Is Valid** output pin to its white input pin.
+22. Connect the **Return Value** of **Vector Length XY** to the **Speed** input pin.
+
+    <Callout type="note" title="Screenshot S2-04 goes here">
+
+    the Event Graph of ABP_Tiger. Event Blueprint Update Animation, Try Get Pawn Owner, Is Valid, Get Velocity, Vector Length XY and Set Speed.
+
+    </Callout>
+
+**Anim Graph: turn the number into a pose**
+
+23. In the **My Blueprint** panel, under **Animation Graphs**, double-click **AnimGraph**. It holds one node, **Output Pose**. Whatever pose reaches that node is the pose the tiger takes.
+24. In the **Asset Browser** panel at the bottom right, find `BS_Tiger_Move` and drag it into the graph. It becomes a node with a green **Speed** pin on its left and a small white figure on its right.
+25. Drag `Speed` from the Variables list into the graph and choose **Get Speed**. Connect it to the **Speed** pin of the blend space node.
+26. Drag from the white figure on the blend space node to the **Result** pin of **Output Pose**.
+27. Click **Compile**.
+
+    The preview tiger stands and breathes: `Speed` is 0, so the blend space gives the idle.
+28. In the **Anim Preview Editor** panel at the bottom right, find `Speed` and type `200`. The preview tiger walks. Type `850` and it runs. Type `0` again.
+
+    You have checked the Anim Graph without starting the game. That is what the preview is for.
+
+    <Callout type="note" title="Screenshot S2-05 goes here">
+
+    the AnimGraph of ABP_Tiger. Get Speed feeding the BS_Tiger_Move node, which feeds Output Pose, with the preview tiger walking.
+
+    </Callout>
+29. Click **Save**.
+
+### Part 3: Give it to the tiger
+
+30. Open `BP_Tiger` from `Content/CryTiger/Blueprints`. In the **Components** panel click **Mesh**.
+31. In Details, find the **Animation** group and set **Animation Mode** to **Use Animation Blueprint**.
+32. Set **Anim Class** to `ABP_Tiger`.
+
+    <Callout type="note" title="Screenshot S2-06 goes here">
+
+    BP_Tiger with Mesh selected. The Animation group shows Use Animation Blueprint and ABP_Tiger.
+
+    </Callout>
+33. Click **Class Defaults**. In the **Tiger** category set **Wait Min** to `3` and **Wait Max** to `5`.
+
+    These are the test values from U2, so that the tiger stops and starts often. You will put the real values back in step 73.
+34. Click **Compile**, then **Save**.
+
+**Give the floor a pattern**
+
+You cannot judge a foot against a plain grey floor. You need lines on the ground to compare it with.
+
+35. Open `Lvl_Town` and select `Ground` in the Outliner. In Details, find **Materials** and open the dropdown beside **Element 0**.
+36. In the dropdown, click the gear icon and tick **Show Engine Content**. Type `WorldGrid` and choose **WorldGridMaterial**.
+
+    The floor is now covered in a grid of squares. Leave it like this. It also helps you judge distance, and S4 replaces it with real materials.
+37. Press **Ctrl+S**.
+
+**Watch it on two screens**
+
+38. Check the play settings say `2` players and **Play As Listen Server**, then press **Play**.
+
+    In both windows the tiger walks to a hiding spot with its legs moving. When it arrives it stops and stands, breathing, until it sets off again. Its state is Roam the whole time. Its speed is what changed.
+39. Put the two windows side by side and watch the legs in both while the tiger walks.
+
+    The same gait plays in both, at the same moment. No message about animation crossed between them. Each window measured the speed of its own copy of the tiger and reached the same answer.
+
+    <Callout type="note" title="Screenshot S2-07 goes here">
+
+    both windows, the tiger walking across the grid floor, the same gait in each.
+
+    </Callout>
+40. In the client window, walk up to the tiger. It breaks into a run in both windows, passing through the trot as it speeds up, and it slows back through the trot when it arrives.
+
+**Fix foot sliding by eye**
+
+41. Follow the walking tiger and watch one front paw against the grid lines.
+
+    A paw on the ground should stay on its square until it lifts. If the paw drifts forward over the lines while it is down, the legs are too slow for the body. If it is dragged backward, the legs are too fast.
+42. Press **Esc**. Open `BS_Tiger_Move`, click the **walk** marker, and change its **Speed** by this table. Then **Save**.
+
+    | What you saw | Change the walk marker's Speed |
+    |---|---|
+    | Paws drift forward. Legs too slow | Lower it. Try `150` |
+    | Paws dragged backward. Legs too fast | Raise it. Try `260` |
+    | Paws stay planted | Leave it at `200` |
+
+    Moving the marker changes which mix the blend space gives at the tiger's real walking speed. With the walk marker at 150, a tiger moving at 200 gets mostly walk with a little run mixed in, which is a longer and quicker stride.
+43. Press **Play** and look again. Repeat steps 41 and 42 until the paws stay planted, then press **Esc**.
+
+    Change the marker, and leave **Walk Speed** in `BP_Tiger` alone. The tiger's speed is a rule of the game. It decides whether a player on foot can catch it, and the server owns it. A clip is only a picture of that speed. When a picture and a rule disagree, you change the picture.
+44. Now watch the run. If the paws slide while the tiger runs, open `BS_Tiger_Move`, click the **run** marker, and change its **Rate Scale**: `1.2` makes the legs 20 percent faster, `0.8` makes them 20 percent slower. **Save**.
+
+    The run marker is at the end of the line, so there is nothing beyond it to mix with. Rate Scale changes how fast that one clip plays.
+
+    <Callout type="note" title="Screenshot S2-08 goes here">
+
+    a close view of the walking tiger on the grid floor, one front paw planted on a grid line.
+
+    </Callout>
+
+### Part 4: Lying down
+
+The pack has no sleeping clip. You will turn the model onto its side when the tiger goes down, and slow its breathing.
+
+This is the one place where state is the right input. A resting tiger and a sedated tiger both stand still. Only the state tells them apart, and the state is already on every machine.
+
+**Find the lying values by eye**
+
+45. Open `BP_Tiger`, click **Mesh** in the Components panel, and click the **Viewport** tab.
+46. In Details, read the **Location** and **Rotation** of the Mesh and write all six numbers down. These are the standing values you set in U2. They are probably `0`, `0`, `-88` and `0`, `0`, `-90`.
+47. Set **Rotation X** to `90`.
+
+    The tiger lies on its side. If it stands on its nose or on its tail, set **Rotation X** back to `0` and set **Rotation Y** to `90`. Which box is right depends on which way the model was built.
+48. Change **Location Z** until the tiger's side rests at the lowest point of the capsule, which is where the floor is. Try `-70` first.
+49. Change **Location X** or **Location Y** until the body lies under the capsule and not beside it.
+
+    <Callout type="note" title="Screenshot S2-09 goes here">
+
+    the BP_Tiger Viewport with the tiger lying on its side at the bottom of the capsule, and the Mesh Location and Rotation values in Details.
+
+    </Callout>
+50. Write down the six numbers you have now. These are the lying values.
+51. Type the six standing values from step 46 back in.
+
+    Do not skip this step. The Blueprint must be saved with the tiger standing, because the standing values are what a new tiger starts with.
+
+**Lie down and stand up from Show State**
+
+52. Click the **Event Graph** tab of `BP_Tiger` and find **Event Show State** from U2. Select the **Print String**, the **Append** and the small conversion node, and press **Delete**.
+
+    The overlay from S1 shows the state now, and it does so without covering the screen in text.
+53. Drag from the white pin of **Event Show State** and add **Switch on ETigerState**. Connect the **New State** pin of the event to its **Selection** pin.
+
+    A Switch has one white output pin for each value of the enum: Roam, Flee, Groggy, Sedated and Caged. The white wire leaves through the pin that matches the state.
+54. Drag **Mesh** from the Components panel into the graph. Drag from it and add **Set Relative Location and Rotation**.
+55. Type the three lying location values into **New Location** and the three lying rotation values into **New Rotation**. The boxes are in the same order as in Details: X, Y, Z.
+56. Connect the **Sedated** pin of the Switch to the white input pin of this node. Then connect the **Caged** pin to the same input pin. One input pin can take several white wires.
+57. Right-click the graph and add **Cache Initial Mesh Offset**. Connect the white output of **Set Relative Location and Rotation** to it, and type the same six lying values into **Mesh Relative Location** and **Mesh Relative Rotation**.
+
+    This node is the difference between a tiger that lies down on the host only and one that lies down everywhere. On a client, the tiger's position arrives in small jumps, a few times a second. To hide the jumps, Unreal slides the model smoothly towards each new position, every frame. To do that, it remembers where the model belongs inside the capsule, and puts it back there. If you turn the model and do not tell Unreal, the client's tiger lies down for one frame and stands straight up again. This node says: "the model belongs here now".
+58. Drag from **Mesh** again and add a second **Set Relative Location and Rotation**. Type the six standing values into it.
+59. Connect the **Roam**, **Flee** and **Groggy** pins of the Switch to this second node.
+60. Add a second **Cache Initial Mesh Offset** after it, with the six standing values.
+61. Click **Compile**, then **Save**.
+
+    <Callout type="note" title="Screenshot S2-10 goes here">
+
+    the Show State graph. The Switch on ETigerState with Sedated and Caged wired to the lying pair of nodes, and Roam, Flee and Groggy wired to the standing pair.
+
+    </Callout>
+
+**Slow the breathing**
+
+A tiger on its side that still looks around like an alert animal is wrong. You will tell the Animation Blueprint that the tiger is down, and it will play the idle slowly.
+
+62. Open `ABP_Tiger`. Add a variable named `IsDown` and set its type to **Boolean**. A Boolean is a value that is either true or false.
+63. In the **Event Graph**, drag from the white output pin of **Set Speed** and add **Cast To Tiger**. Connect the **Return Value** of **Try Get Pawn Owner** to its **Object** pin.
+
+    Choose **Cast To Tiger**, the C++ class, and not **Cast To BP_Tiger**. `BP_Tiger` already names `ABP_Tiger` as its Anim Class. If `ABP_Tiger` named `BP_Tiger` back, each would need the other loaded first. The C++ class has everything you need here.
+64. Drag from **As Tiger** and add **Get Tiger State**.
+65. Drag from its output pin and add **Equal (Enum)**. Set the dropdown to **Sedated**.
+66. Drag from **Get Tiger State** again and add a second **Equal (Enum)**. Set its dropdown to **Caged**.
+67. Right-click the graph and add **OR Boolean**. Connect the two red pins to its two inputs.
+68. Drag `IsDown` into the graph and choose **Set IsDown**. Connect the top white output pin of the cast to it, and connect the output of **OR Boolean** to its red input pin.
+69. Open the **AnimGraph**. Right-click the graph and add **Blend Poses by bool**. Connect its output figure to the **Result** pin of **Output Pose**. This replaces the wire from the blend space.
+70. Connect the blend space node's figure to **False Pose**. Drag `IsDown` into the graph, choose **Get IsDown**, and connect it to **Active Value**.
+71. From the Asset Browser, drag the tiger's **idle** clip into the graph and connect its figure to **True Pose**. Click the idle node, and in Details set **Play Rate** to `0.3`.
+
+    At 0.3 the idle plays at less than a third of its speed, which reads as slow, deep breathing. At `0` the tiger would be frozen like a statue.
+72. On the **Blend Poses by bool** node, set **True Blend Time** and **False Blend Time** to `0.4`. Click **Compile**, then **Save**.
+
+    When `IsDown` changes, the node takes 0.4 seconds to move from one pose to the other. The turn onto its side still happens in one frame, because there is no clip of a tiger lying down. S3 covers that moment with an effect.
+
+    <Callout type="note" title="Screenshot S2-11 goes here">
+
+    the AnimGraph with Blend Poses by bool. The blend space on False Pose, the slow idle on True Pose, IsDown on Active Value.
+
+    </Callout>
+
+### Part 5: Three tests with two players
+
+73. Open `BP_Tiger`, click **Class Defaults**, and set **Wait Min** back to `25` and **Wait Max** back to `40`. In the **Tiger | Dart** category set **Sedation Near** to `120`. Click **Compile**, then **Save**.
+
+    The long sedation is a test value. It gives you two minutes to look at a sleeping tiger. You will put `25` back in step 80.
+
+**Test 1: both windows agree**
+
+74. Press **Play** and press **N** in both windows to show the overlay from S1.
+75. Walk up to the tiger and dart it from close by.
+
+    Both overlays read `Tiger: Groggy`, and the tiger runs with a full run cycle. It then drops onto its side in both windows, and both overlays read `Tiger: Sedated`. It lies on the floor, not above it and not sunk into it, and its sides rise and fall slowly.
+
+    <Callout type="note" title="Screenshot S2-12 goes here">
+
+    both windows, the tiger lying on its side in each, both overlays reading "Tiger: Sedated".
+
+    </Callout>
+
+**Test 2: a late joiner**
+
+76. Press **Esc**. Open the dropdown beside the **Play** button and choose **Advanced Settings**. Under **Multiplayer Options**, tick **Allow Late Joining**. Close the settings.
+77. Press **Play**, dart the tiger from close by, and wait for it to go down. Then click **Add Client** on the main toolbar.
+
+    A third window opens. Walk its player to the tiger. The tiger is lying on its side in the new window too.
+
+    This player was not in the game when the tiger went down. They were never sent "the tiger has fallen over". They were sent the tiger with its current state, Sedated. That state is not the default, so the RepNotify ran, **Event Show State** ran, and the Switch chose the lying values. The Animation Blueprint in the new window read the same state on its first frame and set `IsDown`.
+
+    <Callout type="note" title="Screenshot S2-13 goes here">
+
+    the third window, opened after the tiger went down, showing the tiger lying on its side.
+
+    </Callout>
+
+**Test 3: it wakes**
+
+78. Do not cage it. Wait for the two minutes of sedation to end.
+
+    The tiger stands up in every window and runs. Its state is Flee, the Switch chose the standing values, and its speed chose the run.
+79. Press **Esc**.
+80. Open `BP_Tiger`, click **Class Defaults**, and set **Sedation Near** back to `25`. Click **Compile**, then **Save**.
+
+## Your turn
+
+Animate the deer. `BP_Stray` from U5 is a Character with the deer's model, and it stands as stiff as a statue. It needs the same pattern as the tiger, on its own skeleton.
+
+```text
+BS_Stray_Move    a Blend Space 1D on the deer's skeleton
+                 axis Speed, 0 to 850
+                 idle at 0, walk at 200, run at 850
+
+ABP_Stray        an Animation Blueprint on the deer's skeleton
+    Event Graph: every frame, if there is a pawn owner,
+                 Speed = the length of its velocity along the ground
+    Anim Graph:  BS_Stray_Move, fed by Speed  →  Output Pose
+
+BP_Stray         Mesh uses ABP_Stray
+```
+
+- Type `deer` in the Content Browser to find the model, its skeleton and its clips, the way you found the tiger's in step 1.
+- You cannot reuse `ABP_Tiger`. Try to pick it as the deer's **Anim Class** and see what the list offers. Then explain to yourself why.
+- The deer has no `IsDown`. Nobody darts the stray to sleep, so it needs Parts 1 to 3 only.
+- Put both new assets in `Content/CryTiger/Animation`.
+
+Build it before you read "The graphs".
+
+81. When it is built, press **Play** and watch the Output Log for a line that ends `real: 0`. That is a false sighting. Go to the beacon and look at the deer: it stands and breathes, and it turns its head.
+
+The deer never walks. The server spawns it at a hiding spot and it stays there until the next sighting. You gave it a walk and a run anyway, for two reasons. An animal driven by speed will animate correctly on the day something does move it. And the tiger and the deer now stand and breathe by the same logic, which matters for Part 6.
+
+*Rejected: making the deer wander.* A wandering deer needs a mind on the server, a path on the NavMesh and a rule for how far it may stray from its sighting. That is C++, and the C++ is finished. It would also weaken the game: the beacon marks where the deer is, and a deer that walks away from its beacon breaks the promise the beacon makes.
+
+### Part 6: The confusion test
+
+The game rests on one joke: from far away, in poor light, you cannot tell the tiger from a stray, so you have to go and look. Now that both animals move like animals, you can find out whether the joke works. No number decides this. You decide it, by looking, on the phone, because the phone has the smallest screen.
+
+**Build the test**
+
+82. Open `Lvl_Town`. From the Content Browser, drag the tiger's **Skeletal Mesh** straight into the level. Rename it `Test_Tiger` and set its **Location** to `-300`, `4500`, `0`.
+
+    This is the model alone, with no mind and no rules. It will stand where you put it.
+83. With `Test_Tiger` selected, in Details find the **Animation** group. Set **Animation Mode** to **Use Animation Asset** and set **Anim to Play** to the tiger's idle clip.
+84. Drag the deer's **Skeletal Mesh** into the level. Rename it `Test_Deer`, set its **Location** to `300`, `4500`, `0`, and give it the deer's idle clip in the same way.
+
+    If you changed the **Scale** of the Mesh inside `BP_Tiger` or `BP_Stray`, give each test animal the same scale.
+85. From **Place Actors**, drag a **Cube** into the level. Rename it `Test_Stand`, set its **Scale** to `0.5`, `0.5`, `0.5` and its **Location** to `0`, `-1500`, `25`.
+
+    This cube marks where to stand. It is 60 metres from the two animals, with a clear view between the houses.
+86. Open `BP_FirstPersonGameMode`, click **Class Defaults**, and in the **Round** category set **Day Length** to `20`. Click **Compile**, then **Save**. Press **Ctrl+Shift+S** to save everything.
+
+    With 20-second days, the last and darkest day begins two minutes after the start. This is a test value. You will put `60` back in step 92.
+
+**Look**
+
+87. Host the game on the PC and join it from the phone, as you did in U6. On the phone, walk to `Test_Stand` and face the two animals.
+88. Tap **NET** to show the overlay from S1. Look at the two animals in the light of day 1. Then stay where you are until the overlay reads `Day 7 of 7`, and look again. You have 20 seconds of day 7 before the round ends and the result panel covers the view.
+
+    Ask these four questions each time:
+
+    | Look at | The joke fails if |
+    |---|---|
+    | Outline | One shape is plainly the deer: antlers, a long upright neck, or thin legs with daylight between them |
+    | Size | One animal is clearly taller at the shoulder |
+    | Colour | You can see orange and stripes on one, and brown on the other |
+    | Movement | One idles in a way the other never does, such as a tail that swings |
+
+    <Callout type="note" title="Screenshot S2-14 goes here">
+
+    the phone's screen at Test_Stand on day 7. Two small animal shapes 60 metres away between the houses.
+
+    </Callout>
+89. Hand the phone to someone who has not seen the game. Ask one question: "Which one is the tiger?" Count how long they take.
+
+    Then press **Esc** on the PC, swap the **Location X** values of `Test_Tiger` and `Test_Deer`, start again, and ask a different person, or the same person a day later.
+90. Change **Anim to Play** on both test animals to their walk clips, and look once more from `Test_Stand`.
+
+    In the game a stray never walks, so a walking animal is always the tiger. That clue is fair: it rewards the player who watches. What you are checking here is that the two walks do not look so different that the idle poses give the same answer.
+
+**Decide**
+
+The joke works if, in day 7 light, a new person hesitates or guesses wrong, and if you yourself want to walk closer before you would spend a dart. It also needs the opposite to be true: walk to 20 metres, and there must be no doubt.
+
+If the answer comes at once in every light, change one thing from this table and repeat steps 87 to 89.
+
+| What gave it away | What to change |
+|---|---|
+| The outline | Use a different stray. Look through the pack for the animal whose body is nearest to the tiger's: low, long, four legs of similar length. Set it as the Mesh in `BP_Stray` and repeat "Your turn" for its skeleton |
+| The size | In `BP_Stray`, select **Mesh** and change **Scale** until the two shoulders are level |
+| The colour | Add distance haze. Select the **ExponentialHeightFog** actor in the Outliner, or drag one in from **Place Actors → Visual Effects** if the level has none. Set **Fog Density** to `0.05` and **Start Distance** to `2000`, and pick a dark grey-blue for **Fog Inscattering Color**. Beyond 20 metres, shapes lose their colour and keep their outline |
+| Only days 1 to 3 are too clear | Change nothing. The early days are meant to be the kind ones, and the light does the work later |
+
+S4 sets the final light and materials. Repeat this test at the end of S4, because both change the answer.
+
+**Clear up**
+
+91. Delete `Test_Tiger`, `Test_Deer` and `Test_Stand` from the level.
+92. Open `BP_FirstPersonGameMode`, click **Class Defaults**, and set **Day Length** back to `60`. Click **Compile**, then **Save**. Press **Ctrl+Shift+S**.
+
+<InstructorNotes title="teaching this live">
+
+Before step 38, ask the room: "How many bytes will this chapter add to the network traffic?" Write the guesses on the board. After step 39, show `stat net` from S1 before and after: the answer is none. Before step 57, run the game without the **Cache Initial Mesh Offset** nodes and let the room watch the tiger lie down in the host window and stay standing in the client window. Ask them which machine is wrong. Neither is: the state is right on both, and only the picture differs.
+
+</InstructorNotes>
+
+## The graphs
+
+Here is the deer. Compare it with yours.
+
+```text
+BS_Stray_Move  (Animation → Legacy → Blend Space 1D, deer skeleton)
+    Horizontal Axis:  Name Speed, Minimum 0, Maximum 850, Grid Divisions 17
+    Samples:          deer idle at 0, deer walk at 200, deer run at 850
+
+ABP_Stray  (Animation → Animation Blueprint, deer skeleton)
+    Variable:     Speed (Float)
+    Event Graph:  Event Blueprint Update Animation
+                    → Is Valid (Try Get Pawn Owner)
+                    → Set Speed = Vector Length XY ( Get Velocity ( Try Get Pawn Owner ) )
+    Anim Graph:   BS_Stray_Move ( Speed )  →  Output Pose
+
+BP_Stray
+    Mesh → Animation Mode: Use Animation Blueprint
+    Mesh → Anim Class:     ABP_Stray
+```
+
+Three things to check in yours:
+
+- **Both assets name the deer's skeleton.** `ABP_Tiger` is not offered in the deer's **Anim Class** list, and the tiger's clips are not offered in the deer's blend space. Unreal filters every list by skeleton, because a clip is a list of movements for named bones, and the deer does not have the tiger's bones.
+- **The Is Valid check is there.** It is as necessary for the deer's preview window as it was for the tiger's.
+- **You did not copy `IsDown`.** A **Cast To Tiger** in the deer's graph would always fail, because the deer is not a Tiger.
+
+### The tiger's graphs, complete
+
+```text
+ABP_Tiger, Event Graph, every frame:
+    if there is a pawn owner:
+        Speed  = length of its velocity along the ground
+        if the owner is a Tiger:
+            IsDown = (its state is Sedated) or (its state is Caged)
+
+ABP_Tiger, Anim Graph:
+    if IsDown:   the idle clip at 0.3 speed
+    otherwise:   BS_Tiger_Move at Speed
+    take 0.4 seconds to change from one to the other
+    → Output Pose
+
+BP_Tiger, Event Show State (New State):
+    Sedated, Caged:        put the Mesh at the lying values, and tell Unreal it belongs there
+    Roam, Flee, Groggy:    put the Mesh at the standing values, and tell Unreal it belongs there
+```
+
+### New nodes in this chapter
+
+| Node | What it does |
+|---|---|
+| **Event Blueprint Update Animation** | Runs once a frame on each machine, for each animated character. The place to gather numbers |
+| **Try Get Pawn Owner** | The character this Animation Blueprint is animating, or nothing if there is none, as in the preview |
+| **Get Velocity** | How fast the character is moving, and in which direction. On a client this comes from replicated movement |
+| **Vector Length XY** | The length of a vector, ignoring its up-and-down part. For a velocity, that is ground speed |
+| Blend space node | Takes the axis value and gives the mixed pose |
+| **Output Pose** | The end of the Anim Graph. The pose that reaches it is shown |
+| **Switch on ETigerState** | Sends the white wire out through the pin named after the enum's value |
+| **Set Relative Location and Rotation** | Moves and turns a component inside its actor. "Relative" means measured from the capsule, not from the world |
+| **Cache Initial Mesh Offset** | Tells the Character where the model now belongs inside the capsule, so that client-side smoothing does not put it back |
+| **Cast To Tiger** | "Treat this pawn as a Tiger." Fails, and does nothing, if it is not one |
+| **Equal (Enum)** | True when the enum has the value in the dropdown |
+| **OR Boolean** | True when either input is true |
+| **Blend Poses by bool** | Gives one of two poses according to a true-or-false value, and blends between them over the time you set |
+
+### C++ or Blueprint
+
+The server still decides the speed and the state in C++, and it decided them before this chapter existed. Everything you added reads those two values and draws a picture. If you deleted `ABP_Tiger`, the round would play out the same, shot for shot. That is the test for presentation: remove it, and the result does not change.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| The Asset Browser in `BS_Tiger_Move` is empty, or shows another animal's clips | The blend space was made on the wrong skeleton | Delete it and make it again, choosing the tiger's skeleton in step 5 |
+| `ABP_Tiger` is not in the **Anim Class** list of `BP_Tiger` | The Animation Blueprint was made on a skeleton other than the tiger mesh's | Delete it and make it again, choosing the skeleton you read in step 2 |
+| The tiger stands with its legs stiff and straight, and slides | The Mesh is not using the Animation Blueprint, or the Anim Graph's last wire is missing | Steps 31 and 32, then step 26. Compile `ABP_Tiger` |
+| The tiger breathes but never walks, and slides in the idle pose | `Speed` is never set, or is not wired into the blend space | Check the white wire from the event in step 18, and the green wire in step 25 |
+| The log fills with `Accessed None trying to read property` and names `ABP_Tiger` | The **Is Valid** check is missing, or the white wire skips it | Steps 17 and 18 |
+| The legs move in the server window, and the tiger slides in the client window | The Event Graph reads something that only the server has. The AI controller exists on the server only, and **Max Walk Speed** is set on the server only | Read **Get Velocity** from **Try Get Pawn Owner**, as in steps 19 and 20. Velocity is replicated |
+| The paws slide over the grid | The clip's stride does not match the tiger's speed | Steps 41 to 44 |
+| The walking tiger looks like it is limping, or walks at half speed | The walk marker snapped to a different value when you dropped it | Click the marker and type its **Speed** again, as in step 10 |
+| The tiger runs ahead of its capsule and jumps back, once every cycle | The clip moves the model forward by itself. This is called root motion | Open the clip, and in **Asset Details** tick **Enable Root Motion** and **Force Root Lock**, then **Save**. This changes a file inside the pack, which Git does not track, so write the change in your README |
+| The tiger lies down in the server window and stands in the client window | The **Cache Initial Mesh Offset** node is missing or has different values, so the client's smoothing puts the model back | Steps 57 and 60 |
+| The tiger lies in the air, or half under the floor | The lying **Location Z** is wrong | Steps 48 to 50, then type the new numbers into both nodes of the lying pair |
+| The tiger stands on its nose when sedated | The wrong rotation box holds the 90 | Step 47 |
+| The tiger stays on its side after it wakes | Roam, Flee or Groggy is not wired to the standing pair | Step 59 |
+| The tiger turns sideways or sinks the first time its state changes | The standing values in the graph are not the ones in the Mesh's Details | Step 46, then steps 58 and 60 |
+| A new tiger placed in the level is lying down | `BP_Tiger` was saved with the lying values in the Mesh | Step 51 |
+| A late joiner sees the tiger standing while everyone else sees it lying | The lying nodes hang from **Event Play Growl**, which is a moment, not from **Event Show State** | Move them to **Event Show State** |
+| The sedated tiger still looks around quickly | `IsDown` is never true, or the poses are on the wrong pins | Steps 63 to 71. The slow idle goes on **True Pose** |
+| **Cast To Tiger** is not offered | You are dragging from a pin that is not an object, or searching with a space | Drag from the **Return Value** of **Try Get Pawn Owner** and type `Cast To Tiger` |
+| The deer stands stiff | `BP_Stray` does not use `ABP_Stray` yet | Finish "Your turn" |
+| **Add Client** is not on the toolbar | **Allow Late Joining** is not ticked, or the game is not running | Step 76 |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**Why is the tiger's animation not replicated?**
+Animation is presentation. No rule of the game reads where a leg is, so no machine needs authority over it. Each machine already has what it needs to work the animation out: the tiger's movement and its state. Sending the animation as well would cost traffic and arrive late, and it would fix nothing.
+*Follow-up: can two machines show slightly different poses?* Yes. They may be a fraction of a second apart in the walk cycle. Nobody can see it, and nothing depends on it.
+
+**What is replicated that makes the animation work?**
+Two things, and both were there before any animation. The Character class replicates movement, so every machine has the tiger's position and velocity. And the tiger's state is a replicated variable with a RepNotify. The Animation Blueprint on each machine reads those two local values.
+*Follow-up: where does a client get the velocity from?* From the replicated movement of the character. The client never has the AI controller or the path, only the result.
+
+**What is a blend space?**
+An asset that holds several clips at positions along one or two axes, and gives back a mix of them for any point between. Mine has idle, walk and run along a speed axis. At a speed between two samples it interpolates, so each bone is placed part of the way between the two clips, and the gait changes smoothly.
+*Follow-up: when would you use two axes?* When two numbers shape the movement, such as speed and direction for a character who can walk sideways and backwards.
+
+**What is the difference between the Event Graph and the Anim Graph?**
+The Event Graph runs ordinary Blueprint logic once a frame and gathers values such as speed into variables. The Anim Graph is a flow of poses: it reads those variables, mixes clips, and ends in the output pose. Keeping questions about the world in one and pose work in the other makes both readable and lets the engine run the pose work efficiently.
+*Follow-up: what goes wrong if you mix them?* Logic inside the Anim Graph is hard to debug, and it stops the engine from evaluating the graph on a worker thread.
+
+**Why drive the animation from velocity and not from the AI state?**
+State is intent, and velocity is what the body is doing. My tiger's Roam state includes standing at a hiding spot for up to 40 seconds, so a walk tied to the state would walk on the spot. Velocity also handles speeding up and slowing down for free, because the blend follows the real speed.
+*Follow-up: is state ever the right input?* Yes, when speed cannot tell two cases apart. A resting tiger and a sedated one both have zero speed, so lying down reads the state.
+
+**A player joins while the tiger is sedated. What do they see, and why?**
+A tiger lying on its side. The new client receives the tiger with its current replicated state. The state differs from the default, so the RepNotify runs and the Blueprint puts the model in the lying position. The Animation Blueprint reads the same state every frame and plays the slow idle.
+*Follow-up: what would have broken this?* Hanging the lying-down logic on a Multicast, such as the growl. A late joiner never receives a Multicast that was sent before they arrived.
+
+**Your tiger lay down on the host and stood back up on the client. What happened?**
+On a client, the Character smooths the model's position between network updates. To do that it remembers the model's offset inside the capsule and writes it back every frame. I had turned the model without updating that remembered offset, so the smoothing undid my change. The fix was to cache the new offset on the Character.
+*Follow-up: why did the host not have the problem?* The server moves the tiger itself and has nothing to smooth. It is a client-only code path, which is why it must be tried with two players.
+
+**The feet slide. Do you change the animation or the movement speed?**
+The animation. Movement speed is a gameplay value that the server owns, and it affects balance: whether a player can catch the animal. The clip is a picture of that speed. I adjust where the clip sits in the blend space, or its play rate, until the stride matches the ground.
+*Follow-up: what if the art cannot be made to fit?* Then it is a design conversation, not a quiet change. The speed is in the tuning table, and changing it changes the game.
+
+**Why did your Animation Blueprint cast to the C++ Tiger class and not to the Blueprint?**
+The Blueprint tiger already refers to the Animation Blueprint as its anim class. A cast back to the Blueprint would make each asset depend on the other, which slows loading and can cause errors when either is changed. The C++ class already exposes the state, so the animation depends on code, and only the Blueprint depends on the animation.
+*Follow-up: what is the general rule?* Depend downwards. Presentation may know about rules. Rules should never know about presentation.
+
+**When would you replicate something for animation?**
+When the animation shows a fact the other machines cannot work out. Where a player is aiming is one: it comes from that player's input, so it has to be sent. A one-off action, such as a wave, is another: it is sent as an event. In both cases I send the cause, a small value, and never the pose.
+*Follow-up: how do you keep that cheap?* Send it compressed and unreliable, at a low rate, and smooth it on the receiving side.
+
+## Checkpoint
+
+- [ ] In `BS_Tiger_Move`, holding **Ctrl** and moving along the line takes the tiger from idle, through a walk and a trot, to a run.
+- [ ] With two players, the tiger walks with its legs moving and stands still while it waits, and both windows show the same gait.
+- [ ] A paw on the ground stays on its grid square while the tiger walks.
+- [ ] A darted tiger runs, then lies on its side on the floor in both windows, and breathes slowly.
+- [ ] A client added after the tiger went down sees it lying down.
+- [ ] The tiger stands up and runs when it wakes.
+- [ ] You built `BS_Stray_Move` and `ABP_Stray` yourself, and you can say why `ABP_Tiger` cannot animate the deer.
+- [ ] You looked at both animals from 60 metres on the phone in day 7 light, and you can say what you decided and why.
+- [ ] You can say what each of the two graphs in an Animation Blueprint is for.
+- [ ] You can explain why this chapter added nothing to the network traffic.
+- [ ] **Wait Min**, **Wait Max**, **Sedation Near** and **Day Length** are back to `25`, `40`, `25` and `60`, and the three test actors are gone from the level.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show `BS_Tiger_Move`, `ABP_Tiger`, `BS_Stray_Move`, `ABP_Stray`, `BP_Tiger`, `BP_Stray` and `Lvl_Town`. Nothing from `Animals_FREE` should be listed, and no `.h` or `.cpp` file.
+
+```powershell
+git commit -m "S2: tiger and stray animate from speed, tiger lies down when sedated"
+```
+
+```powershell
+git tag ch-s2-animation
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → S3: Effects with Niagara.** A dart is still a red debug line, and a sleeping tiger gives no sign from a distance. You replace the line with a tracer, and you put dust, a hit flash and a sleep effect on the same events you used today.

@@ -1,0 +1,491 @@
+---
+title: 'Host and Join'
+description: 'Chapter 1 — two players in one level, proof that a client has no GameMode, your first C++ on the server, and a Host/Join menu.'
+series: cry-tiger
+part: 1
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+Until now you have had one player in one world. In this chapter a second player walks into the same level from a second window, and each of you sees the other move. You also meet the rule that the rest of this series is built on: in a multiplayer game, one machine decides what is true, and every other machine is shown the result.
+
+**Built and checked with:** Unreal Engine 5.9 and Visual Studio 2022 (17.14).
+
+**Tag at the end:** [`ch-u1-host-join`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u1-host-join)
+
+## You will build
+
+1. Two game windows on your PC, both in the first-person level, each showing the other player.
+2. Proof, on your own screen, that the game's rule-keeper exists on one machine only.
+3. Your first C++ in this project: the server counts players as they join and leave.
+4. A small menu with **Host** and **Join** buttons, so the game can be started the way a player would start it.
+
+There is no tiger yet. Do not skip ahead: every later chapter assumes you can start two players and tell which one is the server.
+
+<Callout type="note" title="Screenshot U1-01 goes here">
+
+Two launched copies of the game, one hosting and one joined, each showing the other player.
+
+</Callout>
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Server | The one copy of the game that decides what is true: who is where, what was hit, who won |
+| Client | A copy of the game that shows a player the server's world and sends that player's input to the server |
+| Host | The player whose machine runs the server |
+| Listen server | A server that is also a player's game. The host plays on it while it serves everyone else |
+| Dedicated server | A server with no player and no screen. It only serves |
+| Replication | Unreal copying something from the server to the clients, and keeping the copies up to date |
+| Authority | The right to decide. The server has authority over the game; a client does not |
+| GameMode | Unreal's rule-keeper for a level: who may join, where they start, when the round ends |
+| PlayerController | The object that stands for one human: it takes their input and owns their screen |
+| IP address | A machine's number on a network, such as `192.168.1.20` |
+| `127.0.0.1` | The address that always means "this same machine". Also called localhost |
+| Port | A numbered door on a machine. Unreal games listen on port `7777` unless told otherwise |
+| Travel | Unreal's word for a game moving to another level, or connecting to a server |
+| Log | A running list of text messages the game writes about what it is doing |
+
+## The idea first
+
+### One machine decides
+
+Picture two people playing a board game by phone, each with their own board at home. If both move pieces freely, the boards soon disagree, and nobody can say which is right. The fix is a referee with the only board that counts. Players tell the referee what they want to do. The referee decides, updates the real board, and tells everyone the result.
+
+In Unreal the referee is the **server**. Each **client** has its own copy of the level, but that copy is a picture of the server's world. When you press a key on a client, you are asking the server for something. When the other player moves on your screen, you are being shown something the server decided.
+
+This is why cheating is hard in a well-made multiplayer game. A player can change their own copy as much as they like. It changes nothing on the board that counts.
+
+### Listen server, and why not a dedicated one
+
+Cry Tiger uses a **listen server**. One player presses Host. Their game becomes the server and they play on it. The second player joins it as a client.
+
+*Rejected: a dedicated server.* It is what large online games use, because no player's machine has the advantage of being the referee, and the server keeps running when players leave. It also needs a separate server build, somewhere to run it, and Unreal compiled from source code. A two-player co-op game on one Wi-Fi network needs none of that.
+
+The price of a listen server is real, and you should be able to say it out loud: the host has no lag and the other player does, and when the host quits, the game ends for everyone.
+
+### What exists where
+
+This table explains more multiplayer bugs than any other. Read it now and come back to it often.
+
+| Object | On the server | On your client | On another player's client |
+|---|---|---|---|
+| GameMode | Yes | **No** | **No** |
+| GameState | Yes | Yes | Yes |
+| Your PlayerController | Yes | Yes | **No** |
+| Your Character | Yes | Yes | Yes |
+
+The GameMode holds the rules, so it lives only where rules are decided. A client that asks for the GameMode gets nothing back. You will see that with your own eyes in Part 2.
+
+The Character is copied to everyone, because everyone has to see it. Its movement is replicated for you by Unreal's built-in Character class. That is why two players can see each other move in this chapter before you have written a line of networking code.
+
+### Join by address, and why not a server list
+
+To join, the client needs the host's IP address. The player types it in. On one PC, both windows use `127.0.0.1`.
+
+*Rejected: sessions and a server browser.* Unreal can advertise a game and list it for others to pick, through its Online Subsystem. That needs a service behind it, such as Steam or Epic Online Services, and an account setup that has nothing to do with learning replication. Typing an address is plain, and it never breaks because of someone else's service.
+
+## Steps
+
+Open the project the C++ way: open `CryTiger.slnx` in Visual Studio, check the toolbar reads **Development Editor** and **Win64**, and press **F5**.
+
+You will notice folders named `Variant_Horror` and `Variant_Shooter` in the Content Browser and in the code. They are extra examples that came with the template. Leave them alone. They cost nothing, and deleting template code is an easy way to break the build.
+
+### Part 1: Two players, no code
+
+1. In the Content Browser open `Content/FirstPerson` and double-click the level `Lvl_FirstPerson`, if it is not already open.
+2. On the main toolbar, find the **Play** button. Click the three dots beside it to open the play settings menu.
+3. Under **Multiplayer Options**, set **Number of Players** to `2`.
+4. In the same menu, set **Net Mode** to **Play As Listen Server**.
+
+    <Callout type="note" title="Screenshot U1-02 goes here">
+
+    The play settings menu: Number of Players 2, Net Mode Play As Listen Server.
+
+    </Callout>
+
+5. Press **Play**.
+
+Two games start. One plays inside the editor, and its title or top corner says **Server**. The other opens in its own window and says **Client 1**. Unreal has done the hosting and joining for you, which is exactly what you want while developing.
+
+6. Click inside the server view and walk forward with W.
+7. Look at the client window. The other player's body moves.
+
+    <Figure src="/learn/cry-tiger/u1-03.jpg" alt="The server view on the left and the Client 1 window on the right, each showing the other player." caption="The server view on the left and the Client 1 window on the right, each showing the other player." />
+
+8. Click inside the client window, walk, and watch from the server view.
+9. Press **Esc** to stop. If the mouse is trapped in a window, press **Shift+F1** to free it first.
+
+That movement crossed a network connection, even though both ends are on your PC. The client sent your key presses to the server. The server moved the character. Replication copied the new position to the other window.
+
+### Part 2: See that a client has no GameMode
+
+You are going to ask both games the same question, "do you have a GameMode?", and let each one answer on screen.
+
+10. On the main toolbar, click the Blueprint icon (a small node graph) and choose **Open Level Blueprint**. This is a graph that belongs to the level, and it runs on every machine that loads the level.
+11. Find the node **Event BeginPlay**. If it is not there, right-click the empty graph, type `BeginPlay`, and choose **Event BeginPlay**. It fires once when the level starts.
+12. Right-click the empty graph, type `Get Game Mode`, and choose it. This node asks for the level's GameMode.
+13. Drag from the blue **Return Value** pin of **Get Game Mode**, release, type `Is Valid`, and choose the one with a question mark icon. It has two white output pins: **Is Valid** and **Is Not Valid**.
+14. Drag from the white pin of **Event BeginPlay** to the white **Exec** pin of the **Is Valid** node. White wires say what happens next.
+15. Drag from the **Is Valid** output, release, type `Print String`, and choose it. In its **In String** box type `I have a GameMode`.
+16. Drag from the **Is Not Valid** output and add a second **Print String**. Type `No GameMode here`.
+
+    <Callout type="note" title="Screenshot U1-04 goes here">
+
+    The finished Level Blueprint graph: BeginPlay, Get Game Mode, Is Valid, and two Print String nodes.
+
+    </Callout>
+
+17. Click **Compile** at the top left of the Blueprint window, then press **Play**.
+
+Each window prints one line, and Unreal puts the speaker's name in front:
+
+- `Server: I have a GameMode`
+- `Client 1: No GameMode here`
+
+    <Callout type="note" title="Screenshot U1-05 goes here">
+
+    The two printed lines: the server has a GameMode and the client does not.
+
+    </Callout>
+
+The same graph ran on both machines and got two different answers. Keep this picture in your head. When something later "works for the host but not for the other player", the first thing to ask is whether the code tried to use a server-only object on a client.
+
+18. Stop the game. In the Level Blueprint, select the nodes you added and press **Delete**. Compile, and save with **Ctrl+S**. Test graphs left in a level turn into mysteries a month later.
+
+### Part 3: The server counts its players
+
+Now your first C++. The server will keep a count of connected players and write a line to the log when the count changes. It is small on purpose. What matters is where the code lives: in the GameMode, so it can only ever run on the server.
+
+First check which GameMode the level uses.
+
+19. Open **Edit → Project Settings → Project → Maps & Modes**. Read the **Default GameMode** box. It names a Blueprint, `BP_FirstPersonGameMode`.
+20. Click the magnifying glass beside it to find that Blueprint in the Content Browser, and double-click it. At the top right of the Blueprint window read **Parent class**. It says **Cry Tiger Game Mode**. That parent is a C++ class, and it is the file you will edit. The Blueprint is a child of it and gets everything you add.
+21. Close the editor. You are about to change a header file, and the editor must not be running while that is compiled.
+
+Before you write anything, read the plan in plain words. This is called pseudocode:
+
+```text
+When a player has finished joining (server only):
+    add 1 to the player count
+    write "a player joined" and the new count to the log
+
+When a player leaves (server only):
+    take 1 from the player count
+    write "a player left" and the new count to the log
+```
+
+22. In Visual Studio's **Solution Explorer**, open **Games → CryTiger → Source → CryTiger** and double-click `CryTigerGameMode.h`.
+
+    A C++ class in Unreal is split across two files. The `.h` file, the header, is the list of what the class has. The `.cpp` file, the source, is what each of those things does.
+23. Find the last line of the class, which is `};`. Just above it, add:
+
+    ```cpp
+    public:
+    	/** Runs on the server each time a player has finished joining. */
+    	virtual void PostLogin(APlayerController* NewPlayer) override;
+
+    	/** Runs on the server each time a player leaves. */
+    	virtual void Logout(AController* Exiting) override;
+
+    private:
+    	/** How many players are connected right now. Only the server keeps this count. */
+    	int32 ConnectedPlayers = 0;
+    ```
+
+    Leave everything that was already in the file as it is.
+24. Open `CryTigerGameMode.cpp` from the same folder. Go to the very end of the file and add:
+
+    ```cpp
+    void ACryTigerGameMode::PostLogin(APlayerController* NewPlayer)
+    {
+    	Super::PostLogin(NewPlayer);
+
+    	ConnectedPlayers = ConnectedPlayers + 1;
+    	UE_LOG(LogTemp, Display, TEXT("CryTiger: a player joined. Players now: %d"), ConnectedPlayers);
+    }
+    ```
+
+    That is the joining half. The leaving half is yours.
+
+## Your turn
+
+Write `Logout` yourself, in `CryTigerGameMode.cpp`, below `PostLogin`. Use the pseudocode and the function you just typed as your guide. Three hints:
+
+- The first line of the function names the class, the function, and what it is given. The header in step 23 tells you all three.
+- A function that replaces one of Unreal's must still let Unreal do its own part. `PostLogin` does that with its `Super::` line.
+- The count goes down, and the message says a player left.
+
+Try it before you read on. Getting it wrong here costs a minute. Reading the answer first costs you the lesson.
+
+25. When you have written it, press **F5**. Visual Studio compiles and starts the editor. If the build fails, read the first error in the **Error List**, not the last. The first one is the cause, and the rest are usually its echoes.
+26. In the editor open **Window → Output Log**. In its search box type `CryTiger:` so only your lines show.
+27. Check the play settings still say `2` players and **Play As Listen Server**, then press **Play**.
+
+    The log shows `Players now: 1`, then `Players now: 2`.
+
+    <Callout type="note" title="Screenshot U1-06 goes here">
+
+    The Output Log filtered to CryTiger: with the player count going up.
+
+    </Callout>
+
+28. Press **Esc**. The log shows your leaving messages as the game shuts down.
+
+Each line appears once, however many windows are open. Two windows were running and only one of them owns a GameMode.
+
+## The code
+
+Here is the complete addition to `CryTigerGameMode.cpp`, including `Logout`. Compare it with yours.
+
+```cpp
+void ACryTigerGameMode::PostLogin(APlayerController* NewPlayer)
+{
+	Super::PostLogin(NewPlayer);
+
+	ConnectedPlayers = ConnectedPlayers + 1;
+	UE_LOG(LogTemp, Display, TEXT("CryTiger: a player joined. Players now: %d"), ConnectedPlayers);
+}
+
+void ACryTigerGameMode::Logout(AController* Exiting)
+{
+	Super::Logout(Exiting);
+
+	ConnectedPlayers = ConnectedPlayers - 1;
+	UE_LOG(LogTemp, Display, TEXT("CryTiger: a player left. Players now: %d"), ConnectedPlayers);
+}
+```
+
+### The header, line by line
+
+| Line | What it means |
+|---|---|
+| `public:` | Everything below this label can be used by code outside the class. Unreal itself calls these two functions, so they must be public |
+| `virtual void PostLogin(APlayerController* NewPlayer) override;` | A promise that this class has a function named `PostLogin`. `void` means it hands nothing back. The part in brackets is what it is given: the PlayerController of the player who joined. `virtual` and `override` together say "Unreal's GameMode already has this function, and mine replaces it" |
+| `override` | A safety net. If you misspell the name or get the brackets wrong, the compiler refuses to build, instead of quietly making a new function that nothing ever calls |
+| `private:` | Everything below this label can only be used inside this class |
+| `int32 ConnectedPlayers = 0;` | A variable: a named box that holds a value. `int32` means a whole number. It starts at 0 |
+| `/** ... */` | A comment. The compiler ignores it. It is for the next person to read the file, who is often you |
+
+### The source, line by line
+
+| Line | What it means |
+|---|---|
+| `void ACryTigerGameMode::PostLogin(...)` | "Here is what `PostLogin` of the class `ACryTigerGameMode` does." The `::` joins a class to something that belongs to it. Unreal puts an `A` in front of the name of every class that can be placed in a level |
+| `{` and `}` | Where the function starts and ends |
+| `Super::PostLogin(NewPlayer);` | "First do what Unreal's own version does." `Super` means the parent class. Unreal's version finishes setting the player up. Leave this line out and joining breaks in ways that are hard to trace |
+| `ConnectedPlayers = ConnectedPlayers + 1;` | Take the current count, add one, and store the result back in the same box |
+| `UE_LOG(LogTemp, Display, TEXT("..."), ConnectedPlayers);` | Write a line to the log. `LogTemp` is the general category. `Display` is the importance level, high enough to show in the Output Log. `TEXT("...")` wraps the message so it works on every platform |
+| `%d` | A placeholder inside the message. It is replaced by the whole number that follows the message, here `ConnectedPlayers` |
+| `;` | Ends a statement, as a full stop ends a sentence. Forgetting one is the most common first error |
+
+Notice what is missing. Nothing in this code asks "am I the server?". It does not need to. The GameMode only exists on the server, so code inside it can only run there. Putting a rule in the right class is the first and simplest protection you have.
+
+### C++ or Blueprint
+
+The count is a server rule, so it is C++. The menu in the next part is something the player sees and presses, so it is Blueprint. That is the dividing line for the whole series.
+
+## Steps, continued
+
+### Part 4: A menu to host and join
+
+Pressing Play with two players is the developer's shortcut. A real player starts the game, sees a menu, and chooses. You build that now. It is plain on purpose; looks come later.
+
+**Make the folders and the menu level**
+
+29. In the Content Browser open `Content/CryTiger`. Right-click the empty area, choose **New Folder**, and name it `Maps`. Make a second folder named `UI`.
+30. Choose **File → New Level**, pick **Empty Level**, and click **Create**. The view goes black. That is correct: the level holds nothing but a menu.
+31. Choose **File → Save Current Level As**, open `Content/CryTiger/Maps`, and name it `Lvl_MainMenu`.
+32. Open **Window → World Settings**. Find **GameMode Override** and set it to **GameModeBase**. Without this, the menu level would use the first-person GameMode and drop a character into an empty black level.
+
+**Build the menu**
+
+33. In the Content Browser open `Content/CryTiger/UI`. Right-click, choose **User Interface → Widget Blueprint**, pick **User Widget**, and name it `WBP_MainMenu`. Double-click it. A widget is a piece of screen interface.
+34. You are in the **Designer** view. From the **Palette** on the left, drag a **Canvas Panel** onto the name `WBP_MainMenu` in the **Hierarchy** panel. A canvas lets you place things anywhere on the screen.
+35. Drag a **Vertical Box** from the Palette onto the **Canvas Panel** in the Hierarchy. A vertical box stacks its children top to bottom.
+36. Select the **Vertical Box**. In the **Details** panel on the right:
+    - Open the **Anchors** dropdown and choose the centre preset.
+    - Set **Position X** and **Position Y** to `0`.
+    - Set **Alignment** to `0.5` and `0.5`.
+    - Tick **Size To Content**.
+
+    The box now sits in the middle of any screen size.
+37. Drag a **Button** from the Palette onto the **Vertical Box**. In the Details panel, rename it at the very top to `Btn_Host`.
+38. Drag a **Text** from the Palette onto `Btn_Host`. In Details, set its **Text** to `Host a game`.
+39. Drag an **Editable Text Box** onto the **Vertical Box**. Rename it `Txt_Address`. Set its **Text** to `127.0.0.1` and its **Hint Text** to `Host address`. Check **Is Variable** at the top of Details is ticked, so the graph can read it.
+40. Drag a second **Button** onto the **Vertical Box** and rename it `Btn_Join`. Drag a **Text** onto it and set the text to `Join`.
+
+    <Callout type="note" title="Screenshot U1-07 goes here">
+
+    The widget Designer and its Hierarchy: a Canvas Panel, a Vertical Box, two buttons and the address box.
+
+    </Callout>
+
+**Make the buttons work**
+
+41. Select `Btn_Host`. At the bottom of the Details panel, under **Events**, click the **+** beside **On Clicked**. The view switches to the **Graph** and shows a new node, **On Clicked (Btn_Host)**.
+42. Drag from that node's white pin, release, type `Open Level`, and choose **Open Level (by Name)**.
+43. In the node's **Level Name** box type `Lvl_FirstPerson`. Click the small arrow at the bottom of the node to show more pins. A text box named **Options** appears. Type the word `listen` into it. Leave **Absolute** ticked.
+
+    That one word is the whole of hosting. It tells the game to open the level and accept other players.
+
+    <Figure src="/learn/cry-tiger/u1-08.jpg" alt="The Host button graph: Open Level (by Name) with Lvl_FirstPerson and the option listen." caption="The Host button graph: Open Level (by Name) with Lvl_FirstPerson and the option listen." />
+
+44. Click **Designer** at the top right to go back. Select `Btn_Join` and click the **+** beside **On Clicked**.
+45. In the graph, drag `Txt_Address` from the **Variables** list on the left into the graph and choose **Get**.
+46. Drag from the `Txt_Address` pin, type `GetText`, and choose **Get Text (Editable Text Box)**.
+47. Drag from its **Return Value**, type `To String`, and choose **To String (Text)**.
+48. Drag from the white pin of **On Clicked (Btn_Join)** and add another **Open Level (by Name)**.
+49. Drag the string output from step 47 onto this node's **Level Name** pin. Unreal adds a small conversion node between them. Leave **Options** empty.
+
+    Joining uses the same node as hosting. Give it an address where a level name would go, and Unreal connects to that machine and loads whatever level the server is in.
+
+    <Callout type="note" title="Screenshot U1-09 goes here">
+
+    The Join button graph: the address box feeding Open Level (by Name).
+
+    </Callout>
+
+50. Click **Compile**, then **Save**.
+
+**Show the menu when the level starts**
+
+51. With `Lvl_MainMenu` open, choose **Open Level Blueprint** as you did in step 10.
+52. From **Event BeginPlay**, drag the white pin and add **Create Widget**. In its **Class** dropdown choose `WBP_MainMenu`.
+53. Right-click the graph and add **Get Player Controller**. Connect its output to the **Owning Player** pin of **Create Widget**.
+54. Drag from the **Return Value** of **Create Widget** and add **Add to Viewport**. The white wire connects for you.
+55. Drag from **Get Player Controller** again, type `Set Show Mouse Cursor`, and choose it. Tick its box, and connect the white wire from **Add to Viewport** to it.
+56. **Compile**, then press **Ctrl+Shift+S** to save everything.
+
+**Make the menu the first thing a player sees**
+
+57. Open **Edit → Project Settings → Project → Maps & Modes**. Set **Game Default Map** to `Lvl_MainMenu`. Leave **Editor Startup Map** as it is; that one only decides what the editor opens.
+
+### Part 5: Host and join for real
+
+First the fast check inside the editor.
+
+58. With `Lvl_MainMenu` open, open the play settings menu and set **Net Mode** to **Play Standalone**. Keep **Number of Players** at `2`. Standalone means each window starts alone, connected to nobody, which is how a player's game starts.
+59. Press **Play**. Both windows show your menu.
+60. In the first window click **Host a game**. That window loads the first-person level. The log shows `Players now: 1`.
+61. In the second window leave `127.0.0.1` in the box and click **Join**. It loads the same level, and the log shows `Players now: 2`.
+62. Walk in each window and watch the other. Then press **Esc**.
+
+Now the true check, with no editor involved.
+
+63. Close the editor.
+64. In File Explorer, right-click `CryTiger.uproject` and choose **Launch game**. A game window opens on your menu. If it fills the screen, press **Alt+Enter** to make it a window.
+65. Launch a second copy the same way.
+66. In the first, click **Host a game**. Windows may ask whether to allow Unreal through the firewall. Allow it on private networks. The host cannot receive players without this.
+67. In the second, click **Join**.
+68. Walk in each. Then close the **host** window and watch the other one.
+
+The client drops back to the menu. It lost its server, so Unreal sent it to the Game Default Map, which you set in step 57. This is the listen server's price, seen first-hand: when the host leaves, the game is over.
+
+69. Before you commit, set the play settings back to **Play As Listen Server**, and open `Lvl_FirstPerson` again. That is the setup you will use every day from the next chapter on.
+
+<InstructorNotes title="teaching this live">
+
+Run Part 2 before you explain anything, and ask the room to predict what the client prints. Most will guess both windows have a GameMode. Let the wrong guess stand for a moment before you press Play. Then draw the "What exists where" table on the board and ask where a "darts left" number should live, and why not in the GameMode.
+
+</InstructorNotes>
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| Only one game starts when you press Play | **Number of Players** is still `1` | Play settings menu, set it to `2` |
+| The second window shows the level but you cannot see the other player | The two players started at the same spot and are standing inside each other, or one is behind you | Walk forward a few steps in one window and turn around in the other |
+| Both windows print `I have a GameMode` | **Net Mode** is **Play Standalone**, so each window is its own server | Set **Net Mode** to **Play As Listen Server** |
+| The build fails with "member function not found" or "does not override any base class methods" | The function name or the brackets in the header do not match Unreal's exactly | Compare step 23 letter by letter. `PostLogin` takes `APlayerController*`; `Logout` takes `AController*` |
+| The build fails with "unresolved external symbol ... Logout" | The header promises `Logout` but the `.cpp` has no `Logout` yet | Finish "Your turn" |
+| The build fails with "cannot open output file" or says a file is in use | The editor was still running while Visual Studio built | Close the editor, then press F5 |
+| No `CryTiger:` lines in the Output Log | The level is using a different GameMode, or the search box is hiding them | Clear the search box and look again. Then check step 19 and step 20 |
+| Clicking **Host a game** shows a black screen and nothing else | The level name is misspelled, so there was nothing to open | Step 43: the name must be exactly `Lvl_FirstPerson` |
+| The menu appears but the buttons do not react | The mouse cursor is hidden, or the window does not have focus | Click once inside the window. Check step 55 |
+| After hosting, you cannot look around with the mouse | The window lost focus when the level changed | Click once inside the window |
+| **Join** does nothing in the editor windows | Some editor setups keep both windows in one process, which can block a manual join | Use the real check from step 63, which is the one that counts |
+| **Join** fails in the launched games | The host has not clicked Host yet, or the firewall blocked it | Host first. Then search Windows for "Allow an app through Windows Firewall" and tick Unreal for private networks |
+| A character falls through the black menu level | **GameMode Override** was not set on the menu level | Step 32 |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**What is the difference between a listen server and a dedicated server?**
+A listen server is one player's game acting as the server while that player plays. A dedicated server is a separate program with no player and no rendering. Listen servers are cheap and need no hosting, which suits small co-op games. Dedicated servers are fair to every player and stay up when players leave, which suits competitive or large games.
+*Follow-up: what are the weaknesses of a listen server?* The host has no latency while everyone else does, the host's machine pays for both playing and serving, and the session dies when the host leaves.
+
+**Why does a client have no GameMode?**
+The GameMode holds the rules of the match, and rules are decided on the server. Unreal never creates it on clients, so a client cannot read or change the rules. On a client, asking for the GameMode returns nothing.
+*Follow-up: then how does a client learn the score or the time left?* Through the GameState, which the server replicates to everyone. The GameMode decides, the GameState tells.
+
+**A feature works for the host and not for the joining player. Where do you look first?**
+At what runs where. The usual causes are code that reads a server-only object such as the GameMode on a client, a value that was changed on the server and never replicated, or a client changing its own copy and expecting the server to know.
+*Follow-up: how would you check?* Play with two players and print or log from both sides. In the editor, Print String labels each line with Server or Client.
+
+**What does adding `listen` to the level's options do?**
+It opens the level and also starts accepting connections on the game's port, 7777 by default. Without it the level opens as a standalone game that nobody can join.
+*Follow-up: what does the joining player do?* They travel to the host's address. The client connects, the server tells it which level to load, and then the server creates a PlayerController and a Character for the new player.
+
+**Where does `PostLogin` run, and when?**
+On the server only, once for each player, after that player's PlayerController exists and is ready to be used. It is the usual place to react to a new player.
+*Follow-up: why call `Super::PostLogin` first?* The parent class finishes setting the player up there. Skipping it leaves the player half-initialised.
+
+**What moved the other player's character on your screen?**
+The Character is a replicated actor, and its movement component handles networking for you. The owning client sends its input to the server, the server moves the character, and the result is replicated to the other clients.
+*Follow-up: does the owning client wait for the server before moving?* No. It moves at once, which is called prediction, and corrects itself if the server disagrees. Unreal's Character gives you this for free.
+
+**What is `127.0.0.1`?**
+The loopback address. It always means the same machine the program is running on, so it is how you connect two copies of a game on one PC.
+*Follow-up: what address would a second PC use?* The host's address on the local network, usually starting `192.168`. Both machines must be on the same network and allowed to reach each other.
+
+**Why did you join by IP address instead of using sessions?**
+A session system needs an online service to advertise and find games. For two players on one network that is setup with no learning value, and one more thing that can fail. Typing an address has no dependencies.
+*Follow-up: when would you add sessions?* When players are not on the same network, or should not have to know an address. Then a platform service, or a relay, is worth its cost.
+
+**Why does this code never check whether it is running on the server?**
+It lives in the GameMode, which exists only on the server. Choosing the right class made the check unnecessary.
+*Follow-up: when do you need the check?* In classes that exist on both sides, such as a Character. There you test for authority before changing anything that matters.
+
+## Checkpoint
+
+- [ ] With two players and **Play As Listen Server**, each window shows the other player moving.
+- [ ] You saw `Server: I have a GameMode` and `Client 1: No GameMode here`, and you can say why.
+- [ ] You wrote `Logout` yourself, and the Output Log counts players up and down.
+- [ ] You can explain what `Super::`, `override` and `%d` each do.
+- [ ] Two launched copies of the game can host and join through your menu.
+- [ ] You closed the host and watched the client fall back to the menu.
+- [ ] You can draw the "What exists where" table from memory.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show your two C++ files, the new `Content/CryTiger` files, and a `Config` file. Nothing from `Saved`, `Intermediate` or a Fab pack.
+
+```powershell
+git commit -m "U1: host and join, server counts players"
+```
+
+```powershell
+git tag ch-u1-host-join
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → U2: The tiger roams and flees.** The level gets its first creature with a mind of its own. It thinks on one machine only, and both of you watch it change its mind.

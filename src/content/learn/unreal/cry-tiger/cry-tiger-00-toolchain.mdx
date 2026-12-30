@@ -1,0 +1,687 @@
+---
+title: 'Toolchain, Repository, and the Template on Your Phone'
+description: 'Chapter 0 — install Unreal 5.9 and its Android tools, put a C++ first-person project on GitHub with the right files ignored, and run it on your phone.'
+series: cry-tiger
+seriesTitle: 'Cry Tiger'
+seriesDescription: 'Build a two-player co-op game in Unreal Engine 5.9, one playable step at a time. One player hosts, the other joins, and you learn multiplayer by deciding what the server owns. Server rules are C++, what the player sees is Blueprint. Written for people who have never coded.'
+prereqs:
+  - 'A Windows PC that can run Unreal Engine 5.9, with about 150 GB of free disk space'
+  - 'A free Epic Games account and a free GitHub account'
+  - 'An Android phone (Android 11 or later) if you want to follow the phone steps'
+  - 'No coding experience. Every line of C++ is explained'
+part: 0
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+**Built and checked with:** Unreal Engine 5.9, Visual Studio 2022 (17.14), Android Studio 2026.2, JDK 21, Android NDK r27c, and a phone running Android 13.
+
+Menu names move a little between versions. If a name on your screen differs from the one here, look for the nearest match first, then check "When it breaks".
+
+**Tag at the end:** [`ch-u0-toolchain`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u0-toolchain)
+
+## You will build
+
+Nothing of the game yet. By the end you have three things:
+
+1. An Unreal 5.9 project made from the first-person template, set up for C++.
+2. That project on GitHub, with the right files ignored.
+3. The template running on your Android phone.
+
+This chapter comes first because it is the part most likely to go wrong. Installing tools and getting a build onto a phone can cost a whole day. It is better to lose that day now, with an empty project, than at the end with a finished game.
+
+<Callout type="note" title="Screenshot U0-01 goes here">
+
+The first-person template running on an Android phone, with the on-screen sticks.
+
+</Callout>
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Engine | The program that runs the game and gives you the editor: Unreal Engine |
+| Project | One game's folder: its levels, code and settings |
+| Template | A small starter project Epic provides, such as a first-person character in a test room |
+| Compile | Turn the C++ text you write into a program the computer can run |
+| Package | Turn the project into something that runs without the editor, such as an app on a phone |
+| APK | The file type of an Android app |
+| SDK | Software Development Kit. The Android SDK is Google's set of tools for building Android apps |
+| NDK | Native Development Kit. The extra Android tools needed to build C++ code for a phone |
+| JDK | Java Development Kit. Android's build tools are written in Java and need it to run |
+| Repository (repo) | A project folder whose history Git is recording |
+| Commit | One saved point in that history, with a message saying what changed |
+| Push | Send your commits from your computer to GitHub |
+| Tag | A name attached to one commit, so you can find it again |
+| Git LFS | Large File Storage. An add-on that lets Git handle big files that are not text |
+| `.gitignore` | A list of files and folders Git must not record |
+
+## The idea first
+
+### Why a C++ project when most of the game is Blueprint
+
+Unreal lets you build with Blueprint (boxes joined by wires), with C++ (typed code), or with both. A project created as "Blueprint" has no code folder. A project created as "C++" has one, and can still use Blueprint everywhere.
+
+In this series the server's decisions are written in C++ and everything the player sees is Blueprint. So the project needs the code folder from the start.
+
+*Rejected: start as Blueprint and add C++ later.* It works, but it adds a conversion step at the exact moment you are learning your first C++ class. Starting as C++ costs nothing.
+
+### Why Git and GitHub
+
+Git records every saved point of the project, so a mistake can always be undone. GitHub stores a copy online and gives the project a public link.
+
+*Rejected: Lore, Epic's own version control.* It has no stable release yet and no public link that a reader can open. A tutorial needs a link.
+
+### Why most of the project folder is not committed
+
+An Unreal project folder holds two kinds of files:
+
+- **Files you made:** levels, Blueprints, C++ code, settings. Small, and nobody can get them back if they are lost.
+- **Files the engine made from yours:** compiled programs, caches, logs. Huge, and the engine rebuilds them whenever asked.
+
+Only the first kind goes into Git. Committing the second kind makes the repository gigabytes larger and causes pointless conflicts.
+
+### Why Git LFS
+
+Git was built for text. It stores each change to a text file as a small difference. Unreal's `.uasset` and `.umap` files are not text, so every change stores a whole new copy, and the repository grows quickly. Git LFS keeps those files in separate storage and puts a small pointer in Git instead.
+
+### Why the Fab folder is ignored
+
+Later chapters use free asset packs from Fab. Their licence does not allow handing the packs on to other people, and a public repository does exactly that. So the folder each pack is imported into is ignored. Anyone who clones the project downloads the same packs from the same links and gets the same result.
+
+## Steps
+
+Keep a text file open as you go. Write down every version number you install. You will need them for "When it breaks", and readers will need them too.
+
+### Part 1: Install the tools
+
+1. Install the **Epic Games Launcher** from Epic's website and sign in.
+2. In the launcher, open **Unreal Engine → Library** and add engine version **5.9**. Before installing, open **Options** and tick **Android** under target platforms.
+3. Open Epic's page "Setting Up Visual Studio Development Environment for C++ Projects" and find the row for Unreal 5.9. Install the Visual Studio version it names. Epic's current general advice is Visual Studio 2026; the 5.9 row is the one to trust.
+4. In the Visual Studio installer, tick these workloads:
+   - **Game development with C++**
+   - **Desktop development with C++**
+   - **.NET desktop development**
+5. Install **Git** from git-scm.com. Accept the default options. Recent installers include Git LFS.
+6. Open a terminal (PowerShell) and check both are present:
+
+   ```powershell
+   git --version
+   ```
+
+   ```powershell
+   git lfs version
+   ```
+
+   Each should print a version number. If the second one fails, install Git LFS from git-lfs.com.
+7. Tell Git who you are. This name and email appear on every commit, and on a public repository anyone can read them:
+
+   ```powershell
+   git config --global user.name "Your Name"
+   ```
+
+   ```powershell
+   git config --global user.email "you@example.com"
+   ```
+
+### Part 2: Create the repository folder and the project
+
+The repository will hold more than the Unreal project later, so the project goes in a subfolder.
+
+8. Create the folder `D:\cry-tiger`. Keep the path short. Android builds on Windows fail when file paths get too long.
+9. Inside it, create a folder named `unreal`.
+10. Start Unreal 5.9 from the launcher.
+11. In the project browser choose **Games → First Person**.
+12. Set the project options:
+    - **C++**, not Blueprint
+    - Target platform: **Mobile**
+    - Quality: **Scalable**
+    - Starter Content: **off**
+    - If a "Variant" choice is offered, choose **None**
+
+    <Callout type="note" title="Screenshot U0-02 goes here">
+
+    The project options: C++, Mobile, Scalable, Starter Content off.
+
+    </Callout>
+
+13. Set the location to `D:\cry-tiger\unreal` and the name to `CryTiger`. Click **Create**.
+14. Visual Studio opens, and the editor compiles the project. The first compile takes several minutes.
+
+    The first time, Visual Studio shows a page titled **Unreal Engine Integration Configuration** with red crosses on it. This is not an error in your project. The page lists optional helpers that Visual Studio can add for Unreal, and a red cross only means "not installed". Your code compiles without any of them.
+
+    Deal with it once:
+
+    1. **Yellow bar at the top of Solution Explorer** ("you might need to install extra components"): click **Install**. This is the one item that matters. It adds Visual Studio parts the project needs, usually a workload missed in step 4. Let it finish and reopen the solution.
+    2. **Visual Studio Integration Tool:** click **Install to Engine**. This is a small Unreal plugin that lets Visual Studio show which Blueprints use a C++ class or function. Choose Engine, not Project, so the plugin does not end up in your repository. If the install fails, skip it.
+    3. **Unreal Engine Test Adapter:** leave it. It runs automated tests, and this series has none.
+    4. **Naming Convention Checker:** leave it. It needs an extra settings file, and the chapters explain Unreal's naming rules as they come up.
+    5. **HLSL Tools:** leave it. It is for writing shaders, which this project does not do.
+    6. Untick **Show on startup** at the top of the page and close the tab.
+
+    The "Overall Configuration Status" cross stays red because of the items you skipped. Ignore it.
+
+    <Callout type="note" title="Screenshot U0-03 goes here">
+
+    The Unreal Engine Integration Configuration page. Red crosses here mean optional helpers are not installed.
+
+    </Callout>
+
+    Now check the thing that does matter. On the Visual Studio toolbar, the two dropdowns should read **Development Editor** and **Win64**. Choose **Build → Build Solution**. The Output window must end with a line saying the build succeeded, with 0 failed.
+
+    <Callout type="note" title="Screenshot U0-04 goes here">
+
+    The Visual Studio toolbar reading Development Editor and Win64.
+
+    </Callout>
+
+15. In the editor, press **Play**. Walk around with W, A, S, D and the mouse. Press Esc to stop.
+16. Close the editor and Visual Studio before the next part.
+
+#### How to open the project from now on
+
+If you have used Unity, you opened projects from Unity Hub. The Epic launcher is not the same kind of tool. It installs engine versions and keeps a list of recent projects, and that is all; it manages nothing inside your project. Every route below runs the same editor on the same project.
+
+| Route | Use it when | Why |
+|---|---|---|
+| Open `CryTiger.slnx` in Visual Studio, set **Development Editor** and **Win64**, press **F5** (or **Ctrl+F5** to start without the debugger) | You are changing C++ | The code is compiled first and the editor starts after, so the editor never runs old code. Compile errors appear in Visual Studio, where you can read them |
+| Double-click `CryTiger.uproject` | You are only changing Blueprints, levels or settings | Fastest. If the C++ is out of date the editor offers to rebuild it, but when that build fails it shows almost nothing about why |
+| Launcher → engine **Launch** → project browser or recent list | You have no reason to | It works, but it starts an empty editor and then restarts it into your project |
+
+Before the first F5, do this once:
+
+1. Close the editor if it is open. Visual Studio cannot rebuild code the editor is using.
+2. Check the title bar says `CryTiger`. The project folder also holds `Automation_CryTiger.sln`, which is a different solution and will not start the game.
+3. In **Solution Explorer**, open the **Games** folder, right-click **CryTiger** and choose **Set as Startup Project**. Its name turns bold. F5 starts whichever project is bold, and Visual Studio does not always pick the game.
+
+    <Callout type="note" title="Screenshot U0-05 goes here">
+
+    Solution Explorer with CryTiger in bold: it is the startup project.
+
+    </Callout>
+
+Two things to know about the `.uproject` file:
+
+- It records which engine version the project belongs to. Double-clicking it always opens that version. The launcher's **Launch** button opens whichever version is selected in the launcher, which may be a different one if you have two installed.
+- If double-clicking it does nothing or asks which program to use, right-click it and choose **Switch Unreal Engine version**, or open the launcher once so it registers the file type.
+
+### Part 3: Put it under Git
+
+17. Open a terminal in `D:\cry-tiger`.
+18. Start the repository:
+
+    ```powershell
+    git init -b main
+    ```
+
+19. Create two files named `.gitignore`, with the content shown under "The code" below:
+    - one in `D:\cry-tiger`
+    - one in `D:\cry-tiger\unreal\CryTiger`, beside the `.uproject` file
+
+    **Windows hides file endings by default, and Notepad adds `.txt` without telling you.** A file that looks like `.gitignore` in File Explorer may really be `.gitignore.txt`, which Git does not read. Before saving, turn on **View → Show → File name extensions** in File Explorer. In Notepad's Save dialog, set **Save as type** to **All files**. The Type column in Explorer must not say "Text Document".
+20. Turn on Git LFS and tell it which files to handle. This must happen before the first commit:
+
+    ```powershell
+    git lfs install
+    ```
+
+    ```powershell
+    git lfs track "*.uasset" "*.umap"
+    ```
+
+    The second command creates a file named `.gitattributes`.
+21. Look at what Git is about to record:
+
+    ```powershell
+    git add .
+    ```
+
+    ```powershell
+    git status
+    ```
+
+    Read the list. You should see `Config`, `Content`, `Source`, the `.uproject` file and the two dot-files. You should **not** see `Binaries`, `Intermediate`, `Saved` or `DerivedDataCache`. If you do, the ignore file is in the wrong folder or misspelled.
+
+    <Callout type="note" title="Screenshot U0-06 goes here">
+
+    A clean git status: Config, Content, Source and the dot-files, with no Binaries, Intermediate or Saved.
+
+    </Callout>
+
+22. Make the first commit:
+
+    ```powershell
+    git commit -m "First-person template, C++ project"
+    ```
+
+### Part 4: Put it on GitHub
+
+23. Sign in at github.com and create a **New repository**:
+    - Name: `cry-tiger`
+    - Visibility: **Public**
+    - Do **not** add a README, a `.gitignore` or a licence. The repository must start empty.
+24. Connect your folder to it and push. Replace the username:
+
+    ```powershell
+    git remote add origin https://github.com/YOUR-USERNAME/cry-tiger.git
+    ```
+
+    ```powershell
+    git push -u origin main
+    ```
+
+    A browser window opens the first time and asks you to sign in.
+25. Refresh the GitHub page. Your files are there. Click into `unreal/CryTiger/Content` and open any `.umap` file: GitHub should say it is "Stored with Git LFS".
+
+    <Callout type="note" title="Screenshot U0-07 goes here">
+
+    A .umap file on GitHub marked Stored with Git LFS.
+
+    </Callout>
+
+### Part 5: Set up Android
+
+26. Find out which Android tool versions your engine version needs. Unreal does not work with "the latest" of each tool; every engine version is tested against one specific set, and Epic lists them on one page of its documentation.
+
+    1. Open this page in a browser: [Android Development Requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/android-development-requirements-for-unreal-engine). It is part of Epic's Unreal Engine documentation at dev.epicgames.com. You do not need to sign in.
+    2. Scroll to the heading **Current SDK Information**. Read the line **Current UE Version** under it. This tells you which engine version the list below it is for.
+    3. From that list, write down these five values:
+
+       | Value | What it is | Example: the values listed for 5.8 |
+       |---|---|---|
+       | Android Studio | The version of Google's Android tool to install, if you need the manual route in step 28 | Koala 2024.1.2 Patch 1 |
+       | Android SDK | Recommended version, and the minimum that will compile | 35 recommended, 34 minimum |
+       | NDK | Version of the C++ tools for Android | r27c |
+       | Build-tools | Version of the SDK's packaging tools | 35.0.1 |
+       | Java runtime (JDK) | Version of Java the build uses | OpenJDK 21.0.3 |
+
+    4. Scroll to the heading **Version History**. This is a table with one row per engine version. Find the row for your version in the **UE Version** column and check that its Android Studio, SDK and NDK values match what you wrote down. If they differ, use the row for your version.
+    5. If there is no row for your engine version, use the values under **Current SDK Information**. Epic sometimes updates this page after an engine release, so the newest row can be one version behind yours. For 5.9, the 5.8 values work.
+
+    You only type these numbers in yourself if you take the manual route in step 28. Step 27 installs the right versions for you. Write them down anyway: when a build fails, the first check is whether the installed versions match this list.
+27. Open the project in the editor. On the toolbar open **Platforms → SDK Management → Android → Install SDK** and let it finish. On 5.9 the entry is named **Force Reinstall Sdk**. If it asks for Android Studio, go to step 28. Installing Android Studio by hand is the normal route, not a mistake.
+28. If that menu is missing or fails, use the manual route instead:
+    1. Install the Android Studio version from step 26 and run it once, accepting its default setup. Use that version, not the newest one on Google's download page: a newer Android Studio brings a newer Java than Unreal's build can use, and the launch to the phone fails at the last stage (see "When it breaks").
+    2. In Android Studio's welcome window open **More Actions → SDK Manager**. Open the **SDK Tools** tab, tick **Android SDK Command-line Tools (latest)**, click **Apply** and wait for it to finish. `SetupAndroid.bat` uses this tool to download everything else, and Android Studio does not install it by default.
+
+    <Callout type="note" title="Screenshot U0-08 goes here">
+
+    The SDK Tools tab with Android SDK Command-line Tools ticked.
+
+    </Callout>
+
+    3. Close Android Studio. Run `SetupAndroid.bat` from the engine's `Engine\Extras\Android` folder. To find the engine folder, open the project, find **Unreal Editor** in Task Manager, right-click it and choose **Open file location**, then go up two folders to `Engine`. Close the editor before running the file.
+    If your Windows user name contains a space (for example `C:\Users\John Doe`), Android Studio warns that the SDK location contains whitespace and that this causes problems with the NDK. The warning is correct, and the fix is to put the SDK somewhere else. Do not rename your user folder; that breaks other programs.
+
+    1. Create the folder `C:\Android\Sdk`.
+    2. In Android Studio's welcome window open **More Actions → SDK Manager**. Beside **Android SDK Location** click **Edit**, choose `C:\Android\Sdk`, and let it download.
+    3. Open the Windows Start menu, search for **Edit environment variables for your account**, and under "User variables" set `ANDROID_HOME` to `C:\Android\Sdk` (click **New** if it is not listed).
+    4. Install the command-line tools into the new location (sub-step 2 above), then run `SetupAndroid.bat`. Its second line must read `Android Studio SDK Path: C:\Android\Sdk`. The file finds the SDK through `ANDROID_HOME`, which is why you set it first.
+    5. After step 29, open the environment variables window again and check that `NDKROOT` and `NDK_ROOT` begin with `C:\Android\Sdk\ndk`. If they still point into your user folder, edit them by hand to the `ndk` folder inside `C:\Android\Sdk`.
+    6. In the editor open **Project Settings → Platforms → Android SDK**. You will find the three location boxes (SDK, NDK, JAVA) empty, with **SDK API Level** set to `latest` and **NDK API Level** set to `android-26`. Leave all of it as it is. An empty box means "use the environment variables", which `SetupAndroid.bat` has set. Only if a box is filled in with a path inside your user folder, clear it.
+29. Restart the computer. The tools set environment variables that running programs do not pick up until a restart.
+30. Open the project again. First check the engine can see the SDK: on the toolbar open **Platforms → SDK Management → Android**. The bottom of that menu reads "Allowed SDK Versions: r27c through r29" with "Installed: r27c" under it. If "Installed" shows a version in the allowed range, the SDK is found. Nothing is set in this menu.
+
+    <Callout type="note" title="Screenshot U0-09 goes here">
+
+    Platforms, SDK Management, Android: the Installed line shows a version inside the allowed range.
+
+    </Callout>
+
+    The settings are in a different place. Open the **Edit** menu at the top left (not the Platforms menu) and choose **Project Settings**. A window opens with a long list down its left side. Scroll that list to the heading **Platforms** and click **Android** under it. On that page:
+    - At the top, click **Configure Now** if the banner offers it.
+    - Set **Android Package Name** to `com.YourName.CryTiger`, using letters only.
+    - Click **Accept SDK License** if the button is active.
+    - Check that **Support arm64** is ticked.
+
+    <Callout type="note" title="Screenshot U0-10 goes here">
+
+    The Android page of Project Settings with the package name set.
+
+    </Callout>
+
+31. Close the editor so the settings are saved to the `Config` folder.
+
+### Part 6: Run it on the phone
+
+There are three ways to get the game onto the phone. Use Option 1 if you can; it is one click per test. If the phone never shows the "Allow USB debugging?" prompt, your cable carries power only: use Option 3, or Option 2 if Option 3 will not connect.
+
+| | Option 1: launch over USB | Option 2: package an APK, install from Google Drive | Option 3: wireless debugging |
+|---|---|---|---|
+| Needs | A cable that carries data | Only an internet connection on both devices | Android 11 or later; phone and PC on the same Wi-Fi |
+| Each test costs | One click, a few minutes after the first time | Package, upload, download, install: 15 minutes or more | One click, slower than USB because the app is sent over Wi-Fi |
+| Phone's log on the PC | Yes | No | Yes |
+
+#### Option 1: launch over USB
+
+32. On the phone, open **Settings → About phone** and tap **Build number** seven times. This unlocks Developer options.
+33. Open **Settings → Developer options** and turn on **USB debugging**.
+34. Connect the phone to the PC with a cable that carries data. Many charging cables do not.
+35. The phone asks "Allow USB debugging?". Tick "Always allow from this computer" and accept.
+36. Open the project in the editor. Open the **Platforms** menu on the toolbar. Your phone should be listed by name near the top, under the quick-launch section.
+
+    <Callout type="note" title="Screenshot U0-13 goes here">
+
+    The Platforms menu listing the phone near the top.
+
+    </Callout>
+
+37. Click the phone's name. The editor compiles the code for Android, prepares the content, installs the app and starts it. The first time is slow: allow half an hour or more.
+38. On the phone, move with the on-screen sticks. If there are no sticks, go to **Project Settings → Input → Mobile** and set **Default Touch Interface** to the default virtual joysticks, then launch again.
+
+#### Option 2: package an APK and install it from Google Drive
+
+Menu names here can differ slightly between engine versions.
+
+Packaging builds the whole game into one APK file. You then move that file to the phone by any route; Google Drive is used here. Steps 32 to 37 are skipped. Parts 1 to 5 are still required, because the PC still builds for Android.
+
+- **B1.** In the editor open **Edit → Project Settings → Platforms → Android → APK Packaging**. Tick **Package game data inside .apk?**. Without it the game is split into an APK and a separate `.obb` data file, and the APK alone will not start.
+- **B2.** On the same page, make sure **Generate bundle (AAB)** is off. An AAB is the Play Store's format and cannot be installed directly.
+- **B3.** Open the **Platforms** menu on the toolbar, then **Android**. Under the binary configuration choose **Development**. A Development build is signed with a test key automatically; a Shipping build needs a signing key you do not have yet.
+- **B4.** In the same menu click **Package Project**. When asked for a folder, create and choose `Builds` in the repository root (beside `unreal`). The root `.gitignore` already ignores it.
+- **B5.** Wait. The first package is slow: allow half an hour or more. The Output Log ends with `BUILD SUCCESSFUL`.
+- **B6.** Open `Builds\Android_ASTC` (the folder name may differ). Find the file ending `-arm64.apk`. Ignore the `.bat` files; they install over USB.
+- **B7.** Upload the APK to your Google Drive in a browser. Leave sharing as Restricted: you only need it on your own account.
+- **B8.** On the phone, open the Drive app, tap the APK, and choose to install with the package installer. Android blocks this the first time: tap **Settings** on the warning, turn on **Allow from this source** for Drive, and go back.
+- **B9.** If Play Protect warns that the app is unknown, choose **Install anyway**. The warning appears because the app has a test signature, not a Play Store one.
+- **B10.** Open **CryTiger** from the app list. Continue at step 38.
+
+To test a newer build, repeat B4 to B10. Installing over the old one works as long as both were built on the same PC; if Android says the app was not installed, uninstall the old one first.
+
+What you lose without USB debugging: the phone's log does not reach the PC, so a crash on the phone gives you nothing to read. From U1 onward that matters, so prefer Option 3 if it works for you.
+
+#### Option 3: wireless debugging
+
+The names on the phone come from stock Android and differ a little between phone makers.
+
+The editor finds phones through a small Android tool named `adb` (Android Debug Bridge), which was installed with the SDK in Part 5. Over USB, `adb` finds the phone by itself. Over Wi-Fi you introduce them once (pairing) and then connect. After that the editor treats the phone exactly as if it were plugged in.
+
+- **C1.** Put the phone and the PC on the same Wi-Fi network. A guest network will not work; guest networks stop devices from talking to each other.
+- **C2.** On the phone, do step 32 to unlock Developer options. Open **Settings → Developer options**, turn on **Wireless debugging**, and accept "Allow wireless debugging on this network".
+- **C3.** Tap the words **Wireless debugging** (not the switch) to open its page. Tap **Pair device with pairing code**. The phone shows a six-digit code and an address such as `192.168.1.23:37215`. Leave this screen open.
+
+    <Callout type="note" title="Screenshot U0-11 goes here">
+
+    The phone's pairing screen: a six-digit code and an address with a port.
+
+    </Callout>
+
+- **C4.** On the PC, close the editor. Now find `adb` and open a terminal beside it.
+
+  `adb` is not a program with a window. Double-clicking `adb.exe` flashes a black box and closes. You run it by typing commands in a terminal that is open in its folder.
+
+  1. Open File Explorer, click the address bar, paste this and press Enter:
+
+     ```
+     %LOCALAPPDATA%\Android\Sdk\platform-tools
+     ```
+
+     This is the usual place, `C:\Users\<your name>\AppData\Local\Android\Sdk\platform-tools`. You should see `adb.exe` in the list.
+  2. If the folder does not exist, the SDK is somewhere else. Open the project, go to **Edit → Project Settings → Platforms → Android SDK**, and read the **Location of Android SDK** box. Open that folder in File Explorer, then its `platform-tools` folder. If the box is empty, search the C: drive for `adb.exe` in File Explorer.
+  3. With the `platform-tools` folder open, right-click an empty area of the file list and choose **Open in Terminal**. A PowerShell window opens, already in that folder. The line it shows should end in `platform-tools>`.
+  4. Check it works:
+
+     ```powershell
+     .\adb version
+     ```
+
+     It prints "Android Debug Bridge version" and a number. The `.\` in front means "the program in this folder"; PowerShell will not run it without that.
+
+  Keep this terminal open for the next three steps.
+- **C5.** Pair, using the address from the pairing screen. Type the six-digit code when asked:
+
+  ```powershell
+  .\adb pair 192.168.1.23:37215
+  ```
+
+  It answers `Successfully paired`. You do this once per PC.
+- **C6.** Go back one screen on the phone. The Wireless debugging page shows **IP address & Port**. The port here is a different number from the pairing one. Connect with it:
+
+  ```powershell
+  .\adb connect 192.168.1.23:41847
+  ```
+- **C7.** Check the phone is listed with the word `device` beside it:
+
+    <Callout type="note" title="Screenshot U0-12 goes here">
+
+    adb devices listing the phone with the word device beside it.
+
+    </Callout>
+
+  ```powershell
+  .\adb devices
+  ```
+- **C8.** Open the project. Continue at step 36: the phone is in the **Platforms** menu under its address or its name.
+
+Each new session: the port in C6 changes whenever Wireless debugging is switched off and on, the phone restarts, or it changes network. Repeat C6 and C7 with the new port, then open the editor. Pairing (C3 to C5) is not repeated.
+
+### Part 7: Check that Fab packs stay out of Git
+
+Fab does not import into one shared folder. On 5.9 each pack gets its own folder directly under `Content`, named after the pack: **Indoor Plants Free** arrived as `Content/Indoor_Plants_Free`. That is why the ignore file ignores all of `Content` and lists only the folders that belong in the repository. This part proves it works.
+
+39. In the editor open **Window → Fab**. Pick a free pack, add it to your library, and choose **Add to Project**. If **Add to Project** is not offered, the pack does not list your engine version yet. Use any other free pack for this check.
+40. In the Content Browser, see which folder appeared. Write down its path under `Content`.
+41. In the same place, create a folder named `CryTiger` directly under `Content`. Everything you make for the game goes inside it, because it is on the ignore file's list. A folder you create anywhere else under `Content` will not be committed until you add a `!Content/ThatFolder/` line.
+42. Close the editor and check that Git cannot see the pack:
+
+    ```powershell
+    git status
+    ```
+
+    Nothing from the pack may appear in the list. If it does, compare your ignore file with "The code" below and check again. **Do not commit until the list is clean of Fab files.**
+43. In your notes, record the publisher's name and the licence shown on the Fab listing. The project's README credits each publisher, and needs both.
+
+## The code
+
+### `.gitignore`
+
+There are two ignore files. Both are named `.gitignore`: the name starts with a dot and has no extension.
+
+**Why two.** The repository will hold more than one project: Unreal now, Unity and a server later. Each engine has a well-known standard ignore file, written to sit beside that engine's project file. So each project folder gets its own, and the repository root gets a short one for rules that apply everywhere.
+
+**The rule that makes the location matter.** Git reads a pattern differently depending on where its slashes are:
+
+| Pattern | Matches |
+|---|---|
+| `Saved/` (slash only at the end) | A folder named `Saved` at any depth below the ignore file |
+| `Saved/*` or `Content/Fab/` (a slash in the middle) | Only that exact path, measured from the folder the ignore file sits in |
+| `*.sln` (no slash) | Any file with that ending, at any depth |
+
+The standard Unreal file uses the middle form: `Binaries/*`, `Saved/*`, `Intermediate/*`. Placed at the repository root it would look for `D:\cry-tiger\Binaries`, find nothing, and ignore nothing. Placed beside the `.uproject` it works.
+
+#### File 1: `D:\cry-tiger\.gitignore`
+
+```gitignore
+# Repository-wide rules. Each project folder has its own .gitignore as well.
+
+# Packaged builds, wherever they are saved
+Builds/
+
+# Android signing keys. Never public.
+*.keystore
+*.jks
+```
+
+#### File 2: `D:\cry-tiger\unreal\CryTiger\.gitignore`
+
+Download the standard Unreal file from `https://www.toptal.com/developers/gitignore/api/unrealengine` and save it unchanged. Then add this block at the end:
+
+```gitignore
+### Cry Tiger additions ###
+# Newer Visual Studio solution format, and Rider's settings
+*.slnx
+.idea/
+
+# Fab asset packs import into their own folders under Content, and their
+# licence does not allow sharing them. So ignore everything in Content...
+Content/*
+
+# ...except the folders listed here. A new folder of your own must be
+# added to this list, or Git will not see it.
+# Folders the First Person template created:
+!Content/__ExternalActors__/
+!Content/__ExternalObjects__/
+!Content/Characters/
+!Content/FirstPerson/
+!Content/Input/
+!Content/LevelPrototyping/
+!Content/Variant_Horror/
+!Content/Variant_Shooter/
+!Content/Weapons/
+# Everything made for this game:
+!Content/CryTiger/
+```
+
+The `Content/*` line ignores every folder directly inside `Content`. A line starting with `!` makes an exception. So a pack you forget about stays private, and the only mistake left to make is forgetting to list a folder of your own, which the clone check in "Checkpoint" catches. The template folder names are the ones Unreal 5.9 created; compare them with your own `Content` folder and correct the list if yours differ.
+
+What the standard file does, group by group:
+
+| Lines | What they do |
+|---|---|
+| Lines starting with `#` | Notes for people. Git skips them |
+| `.vs/`, `*.suo`, `*.sdf`, `*.VC.db` | Visual Studio's private settings and caches |
+| `*.obj`, `*.pch`, `*.dll`, `*.lib`, `*.exe` and similar | Compiled output of any kind |
+| `*.sln`, `*.xcodeproj` | Solution files. Unreal regenerates them from the `.uproject` |
+| `Binaries/*`, `Plugins/*/Binaries/*` | The compiled program, for the project and its plugins |
+| `Intermediate/*` | Temporary files the compiler leaves behind |
+| `Saved/*` | Logs, autosaves, crash reports and your personal editor layout |
+| `DerivedDataCache/*` | Content already converted for your graphics card. Large, and specific to your machine |
+| `*_BuiltData.uasset` | Baked lighting for a level. Large, and rebuilt on demand |
+| `Build/*` and the lines starting with `!` | Ignore the `Build` folder, except app icons and splash images. A line starting with `!` means "do not ignore this after all" |
+
+To check any path, ask Git which rule ignores it:
+
+```powershell
+git check-ignore -v unreal/CryTiger/Binaries
+```
+
+It prints the file and line responsible. If it prints nothing, the path is not ignored.
+
+### `.gitattributes`
+
+The `git lfs track` command in step 20 writes this file. You do not type it, but it should contain:
+
+```gitattributes
+*.uasset filter=lfs diff=lfs merge=lfs -text
+*.umap filter=lfs diff=lfs merge=lfs -text
+```
+
+Each line says: for files ending this way, store the content in LFS, and do not treat it as text.
+
+## Checkpoint
+
+Move on only when you can tick all four:
+
+- [ ] The first-person template plays in the editor.
+- [ ] The same template runs on your phone, and you can move and look around.
+- [ ] The GitHub page shows the project, and a `.umap` file is marked "Stored with Git LFS".
+- [ ] `git status` shows no `Binaries`, `Intermediate`, `Saved`, `DerivedDataCache` or Fab files.
+
+One more check proves the repository is complete. Clone it into a new folder, open the `.uproject` from there, let it compile, and press Play:
+
+```powershell
+git clone https://github.com/YOUR-USERNAME/cry-tiger.git D:\cry-tiger-check
+```
+
+If the clone opens and plays, a reader's clone will too. Delete the check folder afterwards.
+
+## When it breaks
+
+Find what you see in the first column. Every row in this first table is a real failure, with the fix that worked.
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| Visual Studio opens on "Unreal Engine Integration Configuration" with red crosses beside Overall Configuration Status and Visual Studio Integration Tool Status ("Ready to install: v2.8") | Optional Visual Studio helpers for Unreal are not installed. Nothing is wrong with the project | Step 14: click Install on the yellow Solution Explorer bar, install the Integration Tool to the engine, skip the rest |
+| `git status` lists `Binaries`, `Intermediate`, `Saved` and `.vs` files as new, and also lists `.gitignore.txt` | Both ignore files were saved with a hidden `.txt` ending, so Git never read them | Rename both to `.gitignore`, run `git rm -r --cached .`, then `git add .` again |
+| F5 or Ctrl+F5 in Visual Studio shows "Unable to start debugging. Check your debugger settings by opening project properties and navigating to 'Configuration Properties → Debugging'" | The startup project was not the game, so Visual Studio had no program to start | In Solution Explorer, right-click **Games → CryTiger** and choose **Set as Startup Project**, then press F5 again |
+| `SetupAndroid.bat` prints "Unable to locate sdkmanager.bat. Did you run Android Studio and install cmdline-tools after installing?" | The SDK folder has no command-line tools. Android Studio does not install them by default | Android Studio → SDK Manager → SDK Tools tab → tick **Android SDK Command-line Tools (latest)** → Apply. Then run the file again |
+| Launching to the phone cooks successfully, then fails at "Making .apk with Gradle" with "Unsupported class file major version 69" and `BUILD FAILED` | The Java in use is too new. Major version 69 is Java 25, which comes inside the newest Android Studio; the Gradle that Unreal 5.9 uses (8.13) cannot run on it. `JAVA_HOME` points at Android Studio's own Java | Install a Java 21 JDK into a folder with no spaces, such as `C:\Android\jdk-21`, set the `JAVA_HOME` user variable to that folder, restart the PC, and launch again. Running `SetupAndroid.bat` later sets `JAVA_HOME` back, so check it afterwards |
+| The build succeeds and the app starts on the phone, shows the Unreal Engine splash, goes black and closes. The Output Log has "beginning of crash", "signal 11 (SIGSEGV) ... null pointer dereference", and a backtrace whose top lines are in `libGLES_mali.so` with `cmpbe_v2_compile_multiple_shaders` | The crash is inside the phone's graphics driver while it compiles the game's shaders, not in the project. Unreal uses the Vulkan graphics system on Android by default, and some phones' Vulkan drivers are faulty | **Edit → Project Settings → Platforms → Android → Build**: untick **Support Vulkan**, tick **Support OpenGL ES3.2**, close the editor, launch again. Also update the phone's system software if an update is offered |
+| Hundreds of lines saying "LF will be replaced by CRLF the next time Git touches it" | Git on Windows converting line endings in text files. Harmless | Nothing. It goes quiet once the generated folders are ignored |
+
+**Other problems you may meet.** These are less common. Try the fix in the last column.
+
+| What you may see | Likely cause | Try |
+|---|---|---|
+| "No compiler was found" when creating the project | Visual Studio workloads missing, or the Visual Studio Integration plugin disabled | Re-run the Visual Studio installer and tick the three workloads |
+| The editor asks for a compiler version the installer does not offer | The engine wants a specific MSVC version | In the Visual Studio installer, open "Individual components" and install the version named in the message |
+| The phone is not in the Platforms menu | Cable carries power only, USB debugging off, or the prompt on the phone was not accepted | Change cable, check Developer options, unplug and plug in again. If no data cable is available, use Part 6 Option 2 |
+| Option 3: `adb pair` or `adb connect` fails or times out | Phone and PC on different networks, a guest network, the pairing port used for `connect`, or a firewall on the PC | Check both are on the same Wi-Fi, use the port from the main Wireless debugging page for `connect`, allow `adb` through the firewall when Windows asks |
+| Option 3: `adb pair` answers "error: protocol fault (couldn't read status message): No error" | Most often the PC cannot reach the phone at all: ping the phone's address first and see the next row. Otherwise the pairing code or port is no longer valid because the pairing window on the phone closed or timed out | Run `.\adb kill-server`. On the phone close the pairing window and open it again for a new code and port. Keep that window open and the screen on while you type |
+| Option 3: `ping <phone address>` answers "Reply from your PC's own address: Destination host unreachable", and `adb pair` answers "protocol fault" | The PC asked the network where the phone is and nothing answered. Both are on the same Wi-Fi, but the router keeps wireless devices apart ("AP isolation" or "client isolation"), or the phone is on a guest network or a VPN. The PC's firewall is not the cause | Turn off AP isolation in the router's settings, or skip the router: turn on **Mobile hotspot** in Windows (**Settings → Network & internet**), join the phone to it, and pair again with the phone's new address. The host-and-join test in U1 needs the same thing fixed |
+| Option 3: `adb devices` shows the phone but the Platforms menu does not | The editor was open before the phone connected | Close and reopen the editor |
+| Option 2: the app installs but closes at once, or shows a black screen | The game data is in a separate `.obb` file that was not copied | Step B1, then package again |
+| Option 2: "App not installed" | An older copy signed on a different PC is installed, or the phone is not arm64 | Uninstall the old copy; check the file name ends `-arm64.apk` |
+| An editor plugin or outside tool that connects to the editor works when the project is opened from the `.uproject` but not from the launcher | Either the launcher started a different engine version, one without the plugin, or the empty editor it starts first took the connection | Open from the `.uproject` or from Visual Studio |
+| "SDK not found" or "NDK not found" | The computer was not restarted, or the SDK install did not finish | Restart, then repeat step 27 |
+| The build fails with a licence message | The SDK licence was not accepted | Step 30, **Accept SDK License** |
+| The build fails with a path or file-name error | The project path is too long | Move the repository closer to the drive root |
+| `git push` rejects a file over 100 MB | A large file is not tracked by LFS | Check `.gitattributes` existed before the first commit |
+| `git status` lists thousands of files | The project's `.gitignore` is not beside the `.uproject`, or was saved as `.gitignore.txt` | Move or rename it, then run `git check-ignore -v unreal/CryTiger/Binaries` |
+| Ignored folders still show after fixing the file | They were added before the fix | `git rm -r --cached .` then `git add .` again. This only resets Git's list; no file is deleted |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**Why are `Binaries` and `Intermediate` not in your repository?**
+They are produced from the source files, so the engine can rebuild them on any machine. They are also large and differ between machines, which would cause conflicts on every commit. A repository should hold only what cannot be regenerated.
+*Follow-up: then how does a teammate without Visual Studio open the project?* They cannot compile it, so a team either gives everyone the compiler or shares prebuilt binaries by another route. This project expects every reader to compile.
+
+**Why Git LFS for `.uasset` files?**
+They are binary. Git cannot store a small difference between two versions, so each change would add a full copy to the history that every clone downloads. LFS keeps only a pointer in Git and fetches the content when needed.
+*Follow-up: what can LFS not solve?* Merging. Two people who change the same Blueprint cannot combine their work. Teams avoid this with file locking, or by agreeing who owns which asset.
+
+**What is the difference between playing in the editor and a packaged build?**
+In the editor, the game runs inside the tool, using content in its editable form. Packaging compiles the code for the target device, converts the content to that device's formats (called cooking), and bundles everything into an app that runs with no editor. Bugs can appear in one and not the other, which is why the phone build is tested from the first chapter.
+*Follow-up: name something that behaves differently.* Anything that relies on editor-only data, load order, or performance. A phone is far slower than a development PC.
+
+**What are the SDK, the NDK and the JDK each for?**
+The SDK builds and installs Android apps. The NDK compiles C++ for the phone's processor, which Unreal needs because the engine is C++. The JDK runs the build tools themselves, which are Java programs.
+*Follow-up: why must the versions match the engine?* Each engine release is tested against one set. A newer NDK can change the compiler and break the engine's build.
+
+**What does "arm64" mean in the Android settings?**
+It is the processor type in almost every current phone. The C++ code is compiled into instructions for that processor. A build for the wrong type will not install.
+
+**Visual Studio showed red crosses for Unreal integration. Was your setup broken?**
+No. That page lists optional tooling: Blueprint references inside the code editor, a test runner, a naming checker and shader editing. The compiler and the build do not depend on them. The real check is whether the solution builds with 0 failed.
+*Follow-up: why install the integration plugin to the engine and not the project?* A plugin in the project folder is committed and becomes something every reader must build. It is a personal editor convenience, so it belongs with the engine install.
+
+**Why create a C++ project if most of the game is Blueprint?**
+The server's rules are written in C++, so the project needs a code module. Creating it at the start avoids converting the project later. Blueprint is still used for everything the player sees.
+*Follow-up: how do you decide what goes where?* Rules that must be correct and hard to cheat go in C++. Layout, input, effects and anything a designer adjusts go in Blueprint.
+
+**Why is the asset folder ignored? Is the project not broken for someone who clones it?**
+The asset licence forbids redistributing the packs, and a public repository would do that. The README lists the packs to download. Because the assets keep the same paths after import, the project's references to them still resolve.
+*Follow-up: what if a pack is removed from the store?* The project loses that asset. That is the risk of depending on third-party content, and a reason the MVP uses basic shapes for almost everything.
+
+## Commit
+
+The Android settings from Part 5 changed files in `Config`. Record them and mark the end of the chapter:
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+```powershell
+git commit -m "U0: Android settings, template runs on phone"
+```
+
+```powershell
+git tag ch-u0-toolchain
+```
+
+```powershell
+git push origin main --tags
+```
+
+Read the `git status` list before committing, every time. It is the last moment to catch a file that should not go public.
+
+**Next → U1: Host and join.** Two players in the same level, each on their own screen, and the first rule of multiplayer: only one machine gets to decide.

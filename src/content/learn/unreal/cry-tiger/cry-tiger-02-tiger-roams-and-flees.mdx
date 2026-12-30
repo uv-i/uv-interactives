@@ -1,0 +1,841 @@
+---
+title: 'The Tiger Roams and Flees'
+description: 'Chapter 2 — a tiger that thinks on the server only: a C++ state machine, a NavMesh, and a replicated state that both players see change.'
+series: cry-tiger
+part: 2
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+The level gets its first creature that moves without a player. The tiger walks between hiding spots, and it runs when one of you comes too close. It does all its thinking on the server. The clients are told one small fact, which state it is in, and each of them shows it. This is the pattern every later system in the game copies.
+
+**Built and checked with:** Unreal Engine 5.9 and Visual Studio 2022 (17.14).
+
+**Tag at the end:** [`ch-u2-tiger`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u2-tiger)
+
+## You will build
+
+1. A plain test map, 100 metres square, with eight hiding spots and four box houses.
+2. A tiger, written in C++, that walks from spot to spot and waits at each.
+3. A second state: when a player comes within 8 metres, the tiger runs to the spot farthest from that player.
+4. Proof on both screens that the server and the client agree on the tiger's state.
+
+<Callout type="note" title="Screenshot U2-01 goes here">
+
+the finished result. Two windows side by side, the tiger visible in both, each printing the same state.
+
+</Callout>
+
+The tiger slides across the floor without moving its legs. That is expected. Animation has its own chapter later, and nothing in this one depends on it.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| AI | Code that decides what a character does when no player controls it |
+| State | What the tiger is doing right now. In this chapter it is either Roam or Flee |
+| State machine | Code that is always in exactly one state, with written rules for when it moves to another |
+| Transition | A move from one state to another |
+| Enum | A type you define yourself whose value is one name from a short list, such as Roam or Flee |
+| AI controller | The object that steers a character with no player. It is to the tiger what a PlayerController is to you |
+| NavMesh | A map of the floor that Unreal builds so AI can find a path around walls |
+| Pathfinding | Working out a walkable route from one place to another |
+| Target Point | An invisible marker you place in a level. It holds a position and nothing else |
+| Tick | A function Unreal calls on an actor once every frame |
+| Frame | One picture drawn on screen. A game draws 30 to 120 of them each second |
+| Replicated variable | A variable the server copies to every client and keeps up to date |
+| RepNotify | A replicated variable with a function attached. The function runs on a client each time a new value arrives |
+| Pointer | A value that says where an object is, not the object itself. In C++ it is written with a `*` |
+| `nullptr` | A pointer that points at nothing |
+| Unreal unit | Unreal measures distance in centimetres. `800` is 8 metres |
+
+## The idea first
+
+### The tiger thinks on the server only
+
+In U1 you met the rule: one machine decides. A tiger that decided for itself on every machine would break that rule at once. Each copy would pick its own random hiding spot, and the two players would be looking at two different tigers. One of you would fire a dart at empty air.
+
+So the tiger's mind runs on the server, and nowhere else. Clients receive two things:
+
+- **Where the tiger is.** Unreal's Character class replicates movement for you, as it did for the players in U1.
+- **What state it is in.** You replicate that yourself in this chapter.
+
+Add the tiger to the table from U1:
+
+| Object | On the server | On your client | On another player's client |
+|---|---|---|---|
+| Tiger (the body) | Yes | Yes | Yes |
+| Tiger's AI controller | Yes | **No** | **No** |
+| NavMesh used for paths | Yes | **No** | **No** |
+
+The AI controller is like the GameMode: it exists on the server and nowhere else. A client cannot steer the tiger, because on a client there is nothing to steer it with.
+
+### A class that exists on both sides must ask where it is
+
+Code in the GameMode never checks whether it is on the server, because the GameMode is only ever there. The tiger's body is different. It exists on every machine, so its code runs on every machine. Any function that makes a decision must begin by asking: **do I have authority?** On the server the answer is yes. On a client it is no, and the function stops.
+
+Forgetting that check is the classic multiplayer bug. The game works when you test alone, because alone you are the server. It breaks the moment a second player joins.
+
+### Tell clients the state, not the reasons
+
+The server knows a lot about the tiger: where it is heading, how long it will wait, how close each player is. Clients are sent none of that. They are sent one small value: Roam or Flee.
+
+There are two reasons. Sending less costs less network traffic. And what a client is never sent, a cheating player cannot read. Later in this series the server will know which sightings are false. That secret is kept in exactly this way.
+
+### RepNotify, and why not a Multicast
+
+The state is a **replicated variable** with a **RepNotify** function. The server changes the variable. Unreal copies the new value to each client. On arrival, the client runs your function, and the function shows the change.
+
+*Rejected: a Multicast.* A Multicast is a message the server sends to every client at one moment: "the tiger started fleeing, now". A player who joins five seconds later never receives it, and their tiger looks calm while everyone else's is running. A replicated variable has no such hole. Whoever joins, whenever they join, is sent the current value.
+
+The rule to remember: **if it must still be true for someone who joins late, it is a variable. If it is a moment that passes, such as a sound or a flash, it is a Multicast.** The tiger's growl in the next chapter is a Multicast, for that reason.
+
+### A plain state machine, and why not a Behavior Tree
+
+The tiger's mind is a small state machine written in ordinary C++: one variable holding the state, and one function per state that checks whether it is time to leave.
+
+*Rejected: a Behavior Tree.* It is Unreal's standard tool for AI, and for a creature with dozens of behaviours it is the right one. It is a visual tree with its own editor and its own rules to learn. This tiger will have five states in the finished game. A tree for five states is more machinery than logic, and it hides the logic inside an editor where you cannot read it top to bottom.
+
+### Check every frame, and why not events
+
+The tiger asks two questions every frame: "is a player too close?" and "have I arrived?". This is called polling.
+
+*Rejected: waiting for events.* Unreal can call your code when a move finishes, or when something enters a sphere around the tiger. That is more efficient with hundreds of creatures. With one tiger, polling costs nothing you could measure, and all the rules sit in one place where you can read them in order.
+
+## Steps
+
+Open the project the C++ way: open `CryTiger.slnx` in Visual Studio, check the toolbar reads **Development Editor** and **Win64**, and press **F5**.
+
+This chapter uses the tiger model from the **Animals FREE** pack. If you have not added it yet, open **Fab** in the editor, find the pack in your library, and click **Add to Project**.
+
+### Part 1: A map with room to run
+
+The template level is too small for an animal that runs 8.5 metres a second. You will build a flat test map. It is meant to look plain. A plain map used for testing is called a graybox.
+
+**Make the level**
+
+1. Choose **File → New Level**, pick **Basic**, and click **Create**. You get a floor, a sky, a sun and one **Player Start**.
+2. Choose **File → Save Current Level As**, open `Content/CryTiger/Maps`, and name it `Lvl_Town`.
+3. In the **Outliner** panel on the right, click the actor named **Floor** and press **Delete**. It is too small, and you will replace it.
+4. On the main toolbar click the **Place Actors** button (a cube with a plus sign), then **Shapes**, and drag a **Cube** into the level.
+5. With the cube selected, in the **Details** panel set **Location** to `0`, `0`, `-50` and **Scale** to `100`, `100`, `1`.
+
+    The cube is one metre on each side before scaling. It is now a slab 100 metres square, and its top surface sits at height zero.
+6. Press **F2** and rename it `Ground`.
+
+**Add four houses**
+
+7. Drag another **Cube** into the level. Set its **Scale** to `8`, `8`, `4` and its **Location** to `-2000`, `-2000`, `200`. Rename it `House1`.
+8. With `House1` selected, press **Ctrl+D** three times to make three copies. Set their **Location** values to:
+
+    | Name | Location |
+    |---|---|
+    | `House2` | `2000`, `-2000`, `200` |
+    | `House3` | `-2000`, `2000`, `200` |
+    | `House4` | `2000`, `2000`, `200` |
+
+    The houses are there to give the tiger something to walk around. Without an obstacle you could not tell pathfinding from walking in a straight line.
+
+**Tell the AI where it can walk**
+
+9. In **Place Actors**, type `Nav Mesh` in the search box and drag a **Nav Mesh Bounds Volume** into the level. Unreal builds the NavMesh only inside this box.
+10. Set its **Location** to `0`, `0`, `0`. In Details, find **Brush Settings** and set **X** to `10000`, **Y** to `10000` and **Z** to `1000`.
+11. Click in the level view and press **P**.
+
+    The ground turns green, with a clear border around each house. Green means "the AI can walk here". If nothing turns green, see "When it breaks".
+
+    <Callout type="note" title="Screenshot U2-02 goes here">
+
+    the map from above with the NavMesh showing. Green ground, four houses with a gap around each.
+
+    </Callout>
+12. Press **P** again to hide the green.
+
+**Place the hiding spots**
+
+13. In **Place Actors**, search for `Target Point` and drag one into the level. Set its **Location** to `-4000`, `-4000`, `0`. Rename it `Spot1`.
+14. Press **Ctrl+D** seven times, and set the **Location** of each copy from this table:
+
+    | Name | Location |
+    |---|---|
+    | `Spot2` | `0`, `-4000`, `0` |
+    | `Spot3` | `4000`, `-4000`, `0` |
+    | `Spot4` | `-4000`, `0`, `0` |
+    | `Spot5` | `4000`, `0`, `0` |
+    | `Spot6` | `-4000`, `4000`, `0` |
+    | `Spot7` | `0`, `4000`, `0` |
+    | `Spot8` | `4000`, `4000`, `0` |
+
+    The spots ring the map, 40 metres apart. The tiger will find them by itself when the level starts, so there is nothing to connect.
+
+    <Callout type="note" title="Screenshot U2-03 goes here">
+
+    the Outliner listing Ground, House1 to House4, the Nav Mesh Bounds Volume and Spot1 to Spot8.
+
+    </Callout>
+
+**Give both players a place to start**
+
+15. Select the **Player Start** and set its **Location** to `-200`, `0`, `100`.
+16. Press **Ctrl+D** and set the copy's **Location** to `200`, `0`, `100`.
+17. Press **Ctrl+S**.
+18. Check the play settings still say `2` players and **Play As Listen Server**, then press **Play**. Both players stand in the middle of a wide grey floor. Press **Esc**.
+
+### Part 2: The tiger's mind, in C++
+
+The tiger is a decision-maker, so by the rule of this series it is C++. You will create the class with the editor's wizard, then replace what the wizard wrote.
+
+**Check the project can use Unreal's AI code**
+
+19. In Visual Studio's **Solution Explorer**, open **Games → CryTiger → Source → CryTiger** and double-click `CryTiger.Build.cs`. This file lists the parts of the engine your code is allowed to use. Each part is called a module.
+20. Find the line that begins `PublicDependencyModuleNames.AddRange`. Read the names in quotes and look for `"AIModule"`. If it is there, change nothing. If it is not, add `, "AIModule"` after the last name inside the curly brackets, and save.
+
+**Create the class**
+
+21. In the editor choose **Tools → New C++ Class**.
+22. Pick **Character** as the parent class and click **Next**. A Character can walk, fall, follow a NavMesh path and replicate its movement. That is everything the tiger's body needs.
+23. Set **Name** to `Tiger`, leave the other boxes as they are, and click **Create Class**.
+
+    Unreal writes two files, `Tiger.h` and `Tiger.cpp`, and compiles. Visual Studio may ask to reload the project. Choose **Reload All**.
+24. Close the editor. You are about to change a header.
+
+**Read the plan before the code**
+
+```text
+Every frame, on the server only:
+    if the state is Roam:  run the Roam rules
+    if the state is Flee:  run the Flee rules
+
+Roam rules:
+    if a player is closer than the scare distance:
+        start moving to the hiding spot farthest from that player
+        change state to Flee
+        stop here for this frame
+    if I have arrived where I was going:
+        count down my waiting time
+        if the waiting time has run out:
+            start moving to a random hiding spot
+            choose a new waiting time
+
+Flee rules:
+    if I have arrived where I was going:
+        choose a waiting time
+        change state to Roam
+
+Whenever the state changes (server):
+    store the new state          (Unreal copies it to the clients)
+    set walking or running speed
+    show the new state on this machine
+
+Whenever a new state arrives (client):
+    show the new state on this machine
+```
+
+**Write the header**
+
+25. In Visual Studio open `Tiger.h`. Select everything in it with **Ctrl+A** and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "GameFramework/Character.h"
+    #include "Tiger.generated.h"
+
+    /** What the tiger is doing right now. */
+    UENUM(BlueprintType)
+    enum class ETigerState : uint8
+    {
+    	Roam,
+    	Flee
+    };
+
+    UCLASS()
+    class CRYTIGER_API ATiger : public ACharacter
+    {
+    	GENERATED_BODY()
+
+    public:
+    	ATiger();
+
+    	virtual void Tick(float DeltaSeconds) override;
+    	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    protected:
+    	virtual void BeginPlay() override;
+
+    	/** The current state. The server sets it. Clients receive it. */
+    	UPROPERTY(ReplicatedUsing = OnRep_TigerState, BlueprintReadOnly, Category = "Tiger")
+    	ETigerState TigerState = ETigerState::Roam;
+
+    	/** Runs on a client each time a new TigerState arrives. */
+    	UFUNCTION()
+    	void OnRep_TigerState();
+
+    	/** Shows the state to the player. The Blueprint child decides how. */
+    	UFUNCTION(BlueprintImplementableEvent, Category = "Tiger")
+    	void ShowState(ETigerState NewState);
+
+    	/** A player closer than this scares the tiger. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float ScareDistance = 800.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float WalkSpeed = 200.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float RunSpeed = 850.0f;
+
+    	/** Shortest and longest wait at a hiding spot. In seconds. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float WaitMin = 25.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float WaitMax = 40.0f;
+
+    	/** Closer than this to the destination counts as arrived. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float ArriveDistance = 150.0f;
+
+    private:
+    	// Everything below is used by the server only.
+
+    	void SetState(ETigerState NewState);
+    	void UpdateRoam(float DeltaSeconds);
+    	void UpdateFlee();
+
+    	void GoTo(AActor* Spot);
+    	bool HasArrived() const;
+    	APawn* FindNearestPlayer() const;
+    	float DistanceToNearestPlayer() const;
+    	AActor* PickRandomSpot() const;
+    	AActor* PickSpotAwayFromPlayers() const;
+
+    	/** Every Target Point in the level. */
+    	UPROPERTY()
+    	TArray<AActor*> HidingSpots;
+
+    	/** Where the tiger is heading. */
+    	UPROPERTY()
+    	AActor* Destination = nullptr;
+
+    	/** Seconds still to wait at the current spot. */
+    	float WaitLeft = 0.0f;
+    };
+    ```
+
+**Write the source**
+
+26. Open `Tiger.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "Tiger.h"
+
+    #include "AIController.h"
+    #include "Engine/TargetPoint.h"
+    #include "GameFramework/CharacterMovementComponent.h"
+    #include "GameFramework/GameStateBase.h"
+    #include "GameFramework/PlayerState.h"
+    #include "Kismet/GameplayStatics.h"
+    #include "Net/UnrealNetwork.h"
+
+    ATiger::ATiger()
+    {
+    	PrimaryActorTick.bCanEverTick = true;
+    	bReplicates = true;
+
+    	// Face the direction of travel.
+    	bUseControllerRotationYaw = false;
+    	GetCharacterMovement()->bOrientRotationToMovement = true;
+    }
+
+    void ATiger::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+    {
+    	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    	DOREPLIFETIME(ATiger, TigerState);
+    }
+
+    void ATiger::BeginPlay()
+    {
+    	Super::BeginPlay();
+
+    	// Every machine shows the state it starts with.
+    	ShowState(TigerState);
+
+    	if (!HasAuthority())
+    	{
+    		return;
+    	}
+
+    	UGameplayStatics::GetAllActorsOfClass(this, ATargetPoint::StaticClass(), HidingSpots);
+    	if (HidingSpots.Num() == 0)
+    	{
+    		UE_LOG(LogTemp, Warning, TEXT("CryTiger: the level has no Target Points, so the tiger has nowhere to go."));
+    	}
+
+    	SetState(ETigerState::Roam);
+    }
+
+    void ATiger::Tick(float DeltaSeconds)
+    {
+    	Super::Tick(DeltaSeconds);
+
+    	if (!HasAuthority())
+    	{
+    		return;
+    	}
+
+    	if (TigerState == ETigerState::Roam)
+    	{
+    		UpdateRoam(DeltaSeconds);
+    	}
+    	else if (TigerState == ETigerState::Flee)
+    	{
+    		UpdateFlee();
+    	}
+    }
+
+    void ATiger::SetState(ETigerState NewState)
+    {
+    	TigerState = NewState;
+
+    	if (NewState == ETigerState::Flee)
+    	{
+    		GetCharacterMovement()->MaxWalkSpeed = RunSpeed;
+    	}
+    	else
+    	{
+    		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+    	}
+
+    	// A RepNotify function does not run by itself on the server. Call it by hand.
+    	OnRep_TigerState();
+
+    	UE_LOG(LogTemp, Display, TEXT("CryTiger: tiger state is now %s"), *UEnum::GetValueAsString(NewState));
+    }
+
+    void ATiger::OnRep_TigerState()
+    {
+    	ShowState(TigerState);
+    }
+
+    void ATiger::UpdateFlee()
+    {
+    	if (HasArrived())
+    	{
+    		WaitLeft = FMath::FRandRange(WaitMin, WaitMax);
+    		SetState(ETigerState::Roam);
+    	}
+    }
+
+    void ATiger::GoTo(AActor* Spot)
+    {
+    	if (Spot == nullptr)
+    	{
+    		return;
+    	}
+
+    	Destination = Spot;
+
+    	AAIController* AI = Cast<AAIController>(GetController());
+    	if (AI == nullptr)
+    	{
+    		UE_LOG(LogTemp, Warning, TEXT("CryTiger: the tiger has no AI controller, so it cannot move."));
+    		return;
+    	}
+
+    	AI->MoveToActor(Spot, 50.0f);
+    }
+
+    bool ATiger::HasArrived() const
+    {
+    	if (Destination == nullptr)
+    	{
+    		return true;
+    	}
+
+    	return FVector::Dist2D(GetActorLocation(), Destination->GetActorLocation()) < ArriveDistance;
+    }
+
+    APawn* ATiger::FindNearestPlayer() const
+    {
+    	APawn* Nearest = nullptr;
+    	float NearestDistance = 0.0f;
+
+    	for (APlayerState* PlayerState : GetWorld()->GetGameState()->PlayerArray)
+    	{
+    		APawn* PlayerPawn = PlayerState->GetPawn();
+    		if (PlayerPawn == nullptr)
+    		{
+    			continue;
+    		}
+
+    		float Distance = FVector::Dist2D(GetActorLocation(), PlayerPawn->GetActorLocation());
+    		if (Nearest == nullptr || Distance < NearestDistance)
+    		{
+    			Nearest = PlayerPawn;
+    			NearestDistance = Distance;
+    		}
+    	}
+
+    	return Nearest;
+    }
+
+    float ATiger::DistanceToNearestPlayer() const
+    {
+    	APawn* Player = FindNearestPlayer();
+    	if (Player == nullptr)
+    	{
+    		return 1000000.0f;
+    	}
+
+    	return FVector::Dist2D(GetActorLocation(), Player->GetActorLocation());
+    }
+
+    AActor* ATiger::PickRandomSpot() const
+    {
+    	if (HidingSpots.Num() == 0)
+    	{
+    		return nullptr;
+    	}
+
+    	return HidingSpots[FMath::RandRange(0, HidingSpots.Num() - 1)];
+    }
+
+    AActor* ATiger::PickSpotAwayFromPlayers() const
+    {
+    	APawn* Player = FindNearestPlayer();
+    	if (Player == nullptr)
+    	{
+    		return PickRandomSpot();
+    	}
+
+    	AActor* Best = nullptr;
+    	float BestDistance = 0.0f;
+
+    	for (AActor* Spot : HidingSpots)
+    	{
+    		float Distance = FVector::Dist2D(Spot->GetActorLocation(), Player->GetActorLocation());
+    		if (Distance > BestDistance)
+    		{
+    			Best = Spot;
+    			BestDistance = Distance;
+    		}
+    	}
+
+    	return Best;
+    }
+    ```
+
+    One function is missing on purpose. The header promises `UpdateRoam`, and nothing here provides it. That one is yours.
+
+## Your turn
+
+Write `UpdateRoam` in `Tiger.cpp`, below `UpdateFlee`. It is the Roam rules from the plan, and it is the heart of the tiger.
+
+- Its first line follows the same pattern as `UpdateFlee`, with one difference. The header tells you what the difference is.
+- You do not need to work out any distances or pick any spots yourself. Every question in the Roam rules is already answered by one of the helper functions: `DistanceToNearestPlayer`, `PickSpotAwayFromPlayers`, `PickRandomSpot`, `HasArrived`, `GoTo`, `SetState`.
+- "Stop here for this frame" is the word `return;`.
+- "Count down my waiting time" means taking `DeltaSeconds` away from `WaitLeft`. `DeltaSeconds` is how long the last frame took.
+- Look at how `UpdateFlee` chooses a waiting time.
+
+Write it before you read "The code". The order of the two checks matters, and you learn why by getting it wrong once.
+
+27. When you have written it, press **F5**. If the build fails, read the first error in the **Error List**.
+
+### Part 3: A body for the mind
+
+The C++ class decides. A Blueprint child of it holds what the player sees: the model, and how the state is shown.
+
+28. In the Content Browser open `Content/CryTiger`, make a new folder, and name it `Blueprints`.
+29. Inside it, right-click, choose **Blueprint Class**, open **All Classes**, search for `Tiger`, select it, and click **Select**. Name the Blueprint `BP_Tiger` and double-click it.
+30. In the **Components** panel click **Mesh**. In Details, open the **Skeletal Mesh Asset** dropdown, type `tiger`, and choose the tiger from the Animals pack.
+31. Click the **Viewport** tab. The tiger floats above the tall capsule shape, and it may face sideways. With **Mesh** still selected, set **Location Z** to `-88`, and change **Rotation Z** until the tiger's head points along the red arrow. Try `-90` first.
+
+    The capsule is the tiger's collision shape. It is taller than the animal, and it stays that size: the NavMesh was built for a body of this width.
+
+    <Callout type="note" title="Screenshot U2-04 goes here">
+
+    the BP_Tiger Viewport. The tiger standing at the bottom of the capsule, facing along the red arrow.
+
+    </Callout>
+32. Click the **Event Graph** tab. Right-click the empty graph, type `Show State`, and choose **Event Show State**. This is the event your C++ calls. It has one output pin, **New State**.
+33. Drag from the white pin and add **Print String**.
+34. Right-click the graph and add **Append**. In its **A** box type `Tiger: `, with a space after the colon.
+35. Drag from the **New State** pin onto the **B** pin of **Append**. Unreal adds a small conversion node that turns the state into text.
+36. Drag from the **Return Value** of **Append** onto the **In String** pin of **Print String**.
+
+    <Callout type="note" title="Screenshot U2-05 goes here">
+
+    the finished Show State graph. Four nodes: the event, the conversion, Append and Print String.
+
+    </Callout>
+37. Click the **Class Defaults** button on the toolbar. In Details, find the **Tiger** category. Your C++ numbers are there as editable boxes. Set **Wait Min** to `3` and **Wait Max** to `5`.
+
+    These are test values, so you are not standing around for half a minute. You will put the real values back before you commit.
+
+    <Callout type="note" title="Screenshot U2-06 goes here">
+
+    Class Defaults showing the Tiger category with Scare Distance, Walk Speed, Run Speed and the wait values.
+
+    </Callout>
+38. Click **Compile**, then **Save**.
+39. With `Lvl_Town` open, drag `BP_Tiger` from the Content Browser into the level. Set its **Location** to `0`, `4000`, `100`. That is at `Spot7`, 40 metres in front of the players.
+40. Press **Ctrl+S**.
+
+### Part 4: Watch one mind on two screens
+
+41. Open **Window → Output Log** and type `CryTiger:` in its search box.
+42. Press **Play**.
+
+    Both windows print `Tiger: Roam`, one line labelled `Server:` and one labelled `Client 1:`. The tiger sets off for a hiding spot at walking pace.
+43. Do not move. Watch the tiger in both windows for a minute. It walks to a spot, waits a few seconds, and chooses another. It goes around the houses, not through them.
+
+    Compare the two windows. The tiger is in the same place in both, heading the same way. Only the server chose that spot. The client is being shown the result.
+
+    <Callout type="note" title="Screenshot U2-07 goes here">
+
+    both windows, tiger mid-walk in the same position in each.
+
+    </Callout>
+44. In the **client** window, walk towards the tiger. When you are about 8 metres away, both windows print `Tiger: Flee`, and it runs to the far side of the map.
+
+    You scared it from the client. The client did not decide that. Your client sent your movement to the server, the server saw a player inside the scare distance, the server changed the state, and both machines were told.
+
+    <Callout type="note" title="Screenshot U2-08 goes here">
+
+    both windows showing `Server: Tiger: Flee` and `Client 1: Tiger: Flee`, with the tiger running away.
+
+    </Callout>
+45. Wait for it to arrive. Both windows print `Tiger: Roam`.
+46. Look at the Output Log. It shows `tiger state is now ETigerState::Flee` once for each change, not twice. Two machines showed the state. One machine decided it.
+
+    <Callout type="note" title="Screenshot U2-09 goes here">
+
+    the Output Log filtered to `CryTiger:`, showing the Roam and Flee lines.
+
+    </Callout>
+47. Press **Esc**.
+
+**See what the authority check is for**
+
+Reading that a check matters is weaker than watching the game break without it. Break it on purpose.
+
+48. Close the editor. In `Tiger.cpp`, find the `Tick` function and put `//` at the start of each of the four lines of its authority check, from `if (!HasAuthority())` to its closing `}`. Two slashes turn a line into a comment, so the compiler skips it.
+49. Press **F5**, then **Play**, and walk the client up to the tiger.
+
+    The Output Log fills with state changes, many every second, and both windows fill with `Client 1: Tiger: Flee` and `Client 1: Tiger: Roam`. The client's copy of the tiger is now thinking for itself. It has no list of hiding spots, because only the server collected one, so it decides to flee, finds nowhere to go, decides it has arrived, and starts again on the next frame. Meanwhile the server's tiger carries on calmly. The two machines no longer agree.
+
+    <Callout type="note" title="Screenshot U2-10 goes here">
+
+    the Output Log flooded with state lines while the authority check is switched off.
+
+    </Callout>
+50. Close the editor. Remove the four `//` marks, press **F5**, and check with **Play** that each change is logged once again.
+
+### Part 5: Point the menu at the new map
+
+51. Open `WBP_MainMenu`, go to the **Graph**, and find the **Open Level (by Name)** node after **On Clicked (Btn_Host)**. Change **Level Name** from `Lvl_FirstPerson` to `Lvl_Town`. Leave **Options** as `listen`. **Compile** and **Save**.
+52. Open `BP_Tiger`, click **Class Defaults**, and set **Wait Min** back to `25` and **Wait Max** back to `40`. **Compile** and **Save**.
+53. Press **Ctrl+Shift+S** to save everything.
+
+<InstructorNotes title="teaching this live">
+
+Before step 44, ask the room: "The client is the one walking up to the tiger. Which machine decides that it is scared?" Then do step 48 in front of them and let them read the doubled log lines. After that, ask what a player who joins during a Flee would see if the state were sent as a one-time message. That question leads straight into RepNotify against Multicast.
+
+</InstructorNotes>
+
+## The code
+
+Here is `UpdateRoam`. Compare it with yours.
+
+```cpp
+void ATiger::UpdateRoam(float DeltaSeconds)
+{
+	if (DistanceToNearestPlayer() < ScareDistance)
+	{
+		GoTo(PickSpotAwayFromPlayers());
+		SetState(ETigerState::Flee);
+		return;
+	}
+
+	if (HasArrived())
+	{
+		WaitLeft = WaitLeft - DeltaSeconds;
+
+		if (WaitLeft <= 0.0f)
+		{
+			GoTo(PickRandomSpot());
+			WaitLeft = FMath::FRandRange(WaitMin, WaitMax);
+		}
+	}
+}
+```
+
+Three things to check in yours:
+
+- **The scare check comes first.** If the arrival check came first, a tiger resting at a spot would look at its timer before it looked for danger. Danger outranks everything else, so it is asked first.
+- **`return;` after changing state.** Without it, the function carries on into the Roam rules for a tiger that is no longer roaming.
+- **`GoTo` before `SetState`.** Either order works here. Moving first means the tiger has its destination before anything reacts to the new state. Keep that habit.
+
+### New pieces of C++ in the header
+
+| Line | What it means |
+|---|---|
+| `#pragma once` | "Read this file only once, however many other files ask for it." Every header starts with it |
+| `#include "..."` | "I use things that are described in that file." Without the right include, the compiler says it has never heard of a name |
+| `#include "Tiger.generated.h"` | A file Unreal writes for you each time you build. It must be the last include in the header |
+| `UENUM(BlueprintType)` | Tells Unreal about the enum that follows, and lets Blueprints use it |
+| `enum class ETigerState : uint8 { Roam, Flee };` | Your own type with two possible values. Unreal starts enum names with `E`. `uint8` says "store it as one small number", so it costs one byte to send |
+| `UCLASS()` and `GENERATED_BODY()` | Tell Unreal this is a class it should manage. Every Unreal class has both |
+| `CRYTIGER_API` | Lets other parts of the project use this class. It is your project's name in capitals, followed by `_API` |
+| `: public ACharacter` | "A Tiger is a kind of Character." The tiger gets everything a Character has |
+| `ATiger();` | The constructor: a function with the same name as the class. It runs once when a tiger is created and sets its starting values |
+| `float` | A number that can have a decimal point. `800.0f` is a float; the `f` marks it as one |
+| `bool` | A value that is either `true` or `false` |
+| `UPROPERTY(ReplicatedUsing = OnRep_TigerState, ...)` | The line this chapter exists for. It says: copy this variable from the server to the clients, and on a client run `OnRep_TigerState` when a new value arrives |
+| `UFUNCTION()` above `OnRep_TigerState` | Unreal must know about a function before it can call it by name. A RepNotify function without `UFUNCTION()` does not build |
+| `UFUNCTION(BlueprintImplementableEvent)` | "C++ calls this function. A Blueprint provides what it does." That is why `ShowState` has no code in `Tiger.cpp` |
+| `UPROPERTY(EditAnywhere, ...)` | Shows the variable as an editable box in the editor. These are the numbers you changed in step 37 |
+| `UPROPERTY()` above a pointer | Tells Unreal this object is in use. Unreal deletes objects that nothing refers to, and it can only see references that are marked |
+| `AActor* Destination` | A pointer to an actor: not a hiding spot itself, but a note of which one |
+| `TArray<AActor*> HidingSpots` | A list. This one holds pointers to actors |
+| `const` after a function | A promise that the function only reads, and changes nothing in the tiger |
+
+### New pieces of C++ in the source
+
+| Line | What it means |
+|---|---|
+| `PrimaryActorTick.bCanEverTick = true;` | "Call my `Tick` every frame." Unreal names true-or-false variables with a `b` at the front |
+| `bReplicates = true;` | "Copy this actor to clients." |
+| `DOREPLIFETIME(ATiger, TigerState);` | Registers the variable for replication. The `UPROPERTY` line marks it; this line switches it on. You need both, and forgetting this one is the most common replication mistake |
+| `if (!HasAuthority()) { return; }` | `!` means "not". "If I am not the server, stop here." |
+| `==` | "Is equal to?" A single `=` stores a value. A double `==` compares two. Mixing them up is a classic first bug |
+| `else` | "Otherwise." It runs when the `if` above it did not |
+| `GetCharacterMovement()->MaxWalkSpeed` | `->` reaches into the object a pointer points at. This sets the top speed on the tiger's movement part |
+| `OnRep_TigerState();` inside `SetState` | On clients Unreal runs this for you. On the server it does not, so the server calls it by hand. Leave this line out and the host's own screen never shows the change |
+| `*UEnum::GetValueAsString(NewState)` | Turns the state into text for the log. `%s` in the message is the placeholder for text, as `%d` was for a whole number |
+| `Cast<AAIController>(GetController())` | "Give me this controller as an AI controller, or `nullptr` if it is not one." On a client the tiger has no controller, so this gives `nullptr` |
+| `AI->MoveToActor(Spot, 50.0f);` | Asks the AI controller to find a path to the spot and walk it, stopping within 50 centimetres |
+| `FVector::Dist2D(A, B)` | The distance between two positions, ignoring height. The tiger's position is measured at its middle and a spot's at the floor, so height would spoil the answer |
+| `for (AActor* Spot : HidingSpots)` | A loop. "Do the following once for each item in the list, calling the current item `Spot`." |
+| `continue;` | "Skip to the next item in the loop." |
+| `GetWorld()->GetGameState()->PlayerArray` | The server's list of every player in the game |
+| `FMath::FRandRange(WaitMin, WaitMax)` | A random decimal number between the two values |
+| `FMath::RandRange(0, HidingSpots.Num() - 1)` | A random whole number. Lists are counted from 0, so the last of eight items is number 7 |
+| `HidingSpots[...]` | The item at that position in the list |
+| `\|\|` | "Or." The check passes if either side is true |
+
+### C++ or Blueprint
+
+The state, the rules and the numbers are the server's decisions, so they are C++. What the state looks like on screen is something a player sees, so it is the Blueprint event `ShowState`. Today that is a line of text. When the tiger gets animation, only the Blueprint changes, and not one line of the rules.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| The build fails with `unresolved external symbol ... UpdateRoam` | The header promises `UpdateRoam` and the `.cpp` has none yet | Finish "Your turn" |
+| The build fails with `Cannot open include file: 'AIController.h'` | The project is not allowed to use the AI module | Step 20 |
+| The build fails with `'CRYTIGER_API': ...` errors on the class line | Your project has a different name, so the word is different | Open `CryTigerGameMode.h` and copy the `_API` word from its class line |
+| The build fails with "cannot open output file" | The editor was still running | Close the editor, then press F5 |
+| The tiger never moves, and the log says it has no AI controller | The tiger in the level is not `BP_Tiger`, or it was spawned in a way that gives it no controller | Delete it and place `BP_Tiger` again, as in step 39 |
+| The log floods with state changes every frame | The authority check in `Tick` is still commented out | Step 50 |
+| The tiger never moves, and there is no warning | There is no NavMesh under it | Press **P** in the level view. If the ground is not green, check step 10, then choose **Build → Build Paths** |
+| The log says the level has no Target Points | You pressed Play in a different level | Open `Lvl_Town` |
+| The tiger walks into a house and stops | The house was moved after the NavMesh was built | **Build → Build Paths**, then press **P** to check for a gap around each house |
+| The tiger moves on the server view but not in the client window | The tiger is not replicating | Check `bReplicates = true;` is in the constructor |
+| Only `Server: Tiger: Flee` prints, never the `Client 1:` line | The variable is marked but not switched on, or the RepNotify is not wired | Check the `DOREPLIFETIME` line, and that the `UPROPERTY` says `ReplicatedUsing = OnRep_TigerState` |
+| Only `Client 1:` lines print after the first one | `SetState` does not call `OnRep_TigerState()` | Add the call back |
+| The tiger flees, arrives, and flees again at once | You followed it, and you are still inside the scare distance | Nothing is wrong. Stand still and let it settle |
+| The tiger never flees | `UpdateRoam` asks about arrival first and returns, or compares the wrong way round | Compare with "The code". The scare check comes first, and it uses `<` |
+| The tiger waits a long time at each spot | The real wait values, 25 to 40 seconds, are set | Step 37, while testing |
+| The tiger is half sunk in the floor, or walks sideways | The mesh offset or rotation in `BP_Tiger` | Step 31 |
+| **Event Show State** is not offered in the graph | The Blueprint's parent is not `Tiger` | Open **Class Settings** and check **Parent Class** |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**Why does the AI run only on the server?**
+There must be one version of the truth. If every machine ran the AI, each would make its own random choices and the players would see different creatures. The server decides, and clients are shown the result. It also means a modified client cannot steer the AI.
+*Follow-up: how does Unreal enforce that?* The AI controller is only created on the server, so on a client there is nothing to steer with. In classes that exist on both sides, you check for authority yourself.
+
+**What is the difference between a RepNotify variable and a Multicast?**
+A replicated variable is state. The server holds the value, and every client is brought up to date, including one that joins later. A Multicast is a one-time message to whoever is connected at that moment. Use a variable for anything that must still be correct later, and a Multicast for a passing moment such as a sound.
+*Follow-up: what goes wrong if you use a Multicast for state?* A late joiner never receives it and shows the wrong state. A client that missed the message for any reason stays wrong, because nothing sends it again.
+
+**Does a RepNotify function run on the server?**
+In C++, no. It runs on clients when the new value arrives. On a listen server the host is also a player and needs to see the change, so the server calls the function by hand after setting the variable.
+*Follow-up: is that the same in Blueprint?* No. A Blueprint RepNotify also runs on the server when the variable is set. Mixing the two up causes a missing effect on the host, or a doubled one.
+
+**What two things does a replicated variable need in C++?**
+The `UPROPERTY` must be marked `Replicated` or `ReplicatedUsing`, and the variable must be registered in `GetLifetimeReplicatedProps` with `DOREPLIFETIME`. The actor itself must also replicate.
+*Follow-up: what happens if you forget `DOREPLIFETIME`?* The value never reaches the clients. Unreal reports it in the log, and nothing changes on the client.
+
+**What does `HasAuthority` tell you?**
+Whether this machine is the one that decides for this actor. For an actor the server created and replicated, it is true on the server and false on clients.
+*Follow-up: where do you not need it?* In classes that only exist on the server, such as the GameMode or an AI controller.
+
+**Why did you use a state machine and not a Behavior Tree?**
+The creature has a handful of states with simple rules for moving between them. In code, all of those rules can be read in one place. A Behavior Tree earns its cost when behaviour is large, layered, and tuned by designers in an editor.
+*Follow-up: when would you switch?* When states start needing sub-behaviours, priorities and interruptions, or when someone who does not write code has to change the AI.
+
+**How does the tiger find its way around a house?**
+Unreal builds a navigation mesh of the walkable floor inside a bounds volume. The AI controller asks for a path across it and follows it. Obstacles leave holes in the mesh, so the path goes around them.
+*Follow-up: does a client need the NavMesh?* Not for server-driven AI. Paths are found on the server, and clients only receive the resulting movement.
+
+**Why do clients receive the state, and not the tiger's destination or timers?**
+They need the state to show the right thing. They do not need the reasons. Sending less saves bandwidth, and a value that is never sent cannot be read by a cheating client.
+*Follow-up: give an example where that matters.* A game with hidden information, such as which of several clues is real. If the answer never leaves the server, no client tool can reveal it.
+
+**Your state machine checks conditions every frame. Is that a problem?**
+Not at this size. It is one actor doing a few distance checks, which is far too small to measure. Polling keeps every rule in one readable place.
+*Follow-up: when is it a problem?* With hundreds of AI. Then you check less often, on a timer, or react to events such as an overlap or a finished move.
+
+**A player joins while the tiger is fleeing. What do they see, and why?**
+A fleeing tiger. When the actor is first sent to the new client, its replicated variables are sent with their current values. The state differs from the default, so the RepNotify function runs and shows it.
+*Follow-up: and if the state happens to equal the default?* The RepNotify does not run, because nothing changed. That is why the tiger also shows its state once when it starts.
+
+## Checkpoint
+
+- [ ] In `Lvl_Town`, pressing **P** shows green ground with a gap around each house.
+- [ ] With two players, the tiger walks between hiding spots, and it is in the same place in both windows.
+- [ ] Walking either player up to it prints `Tiger: Flee` with both a `Server:` and a `Client 1:` label, and it runs.
+- [ ] The Output Log shows each state change once.
+- [ ] You wrote `UpdateRoam` yourself, and you can say why the scare check comes first.
+- [ ] You commented out the authority check, saw each machine believe something different, and put the check back.
+- [ ] You can say what `ReplicatedUsing`, `DOREPLIFETIME` and `HasAuthority` each do.
+- [ ] You can explain when to use a replicated variable and when to use a Multicast.
+- [ ] **Wait Min** and **Wait Max** are back to `25` and `40`.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show `Tiger.h`, `Tiger.cpp`, `Lvl_Town`, `BP_Tiger` and `WBP_MainMenu`. Nothing from the Animals pack should be listed. The pack's licence does not allow it to be shared in a public repository.
+
+```powershell
+git commit -m "U2: tiger roams and flees, state replicated"
+```
+
+```powershell
+git tag ch-u2-tiger
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → U3: Dart, chase, escape.** You get a dart gun. Your client says it hit the tiger, and the server does not take your word for it.

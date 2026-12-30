@@ -1,0 +1,1576 @@
+---
+title: 'Dart, Chase, Escape'
+description: 'Chapter 3 — the client asks to fire and the server decides: a validated Server RPC, the server''s own trace, and a tiger that runs, sleeps and wakes.'
+series: cry-tiger
+part: 3
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+You get a dart gun. When you click, your machine does not fire anything. It sends the server a request, and the server checks that request before it decides what happened. A tiger that is hit does not drop where it stands: it runs for cover, goes down out of your sight, growls once, and wakes again if you are slow. This chapter is about one habit that every multiplayer game needs: **the client asks, the server checks and decides.**
+
+**Built and checked with:** Unreal Engine 5.9 and Visual Studio 2022 (17.14).
+
+**Tag at the end:** [`ch-u3-dart`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u3-dart)
+
+## You will build
+
+1. A game state: the one place where facts that every player may know are kept. Today it holds the number of darts the team has left.
+2. Three more tiger states: Groggy, Sedated and Caged.
+3. A dart gun, written in C++ as a component, that asks the server to fire and is told "no" with a reason when the server refuses.
+4. A cheat key that lies to the server about where you are standing, so you can watch the server refuse it.
+5. Six tests with two players that show which machine decided each thing.
+
+<Callout type="note" title="Screenshot U3-01 goes here">
+
+the finished result. Two windows side by side. The host's window shows a green line running from the client's player to the tiger, and both windows print `Tiger: Sedated`.
+
+</Callout>
+
+The shot is drawn as a plain coloured line, and the growl is a line of text. Effects and sound have their own chapters later. Nothing here depends on them.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| RPC | Remote procedure call. A function that you call on one machine and that runs on another |
+| Server RPC | An RPC that a client calls and the server runs. It is how a client asks for something |
+| Client RPC | An RPC that the server calls and one client runs. It is how the server answers one player |
+| Multicast | An RPC that the server calls and every machine runs. You met the word in U2 |
+| Reliable | An RPC that Unreal sends again until it arrives |
+| Unreliable | An RPC that Unreal sends once. If the network loses it, it is gone |
+| Owner | The player a networked actor belongs to. Your character belongs to you |
+| Owning client | The machine of the player who owns an actor |
+| Validate | To check a request before acting on it |
+| Trace | An invisible straight line that Unreal follows through the level to find the first thing it touches |
+| Collision channel | A named kind of trace. Every shape in the level says, for each channel, whether it stops that trace or lets it through |
+| Component | A part you add to an actor. It has its own code and its own settings |
+| Delegate | A list of "call me when this happens". C++ announces the moment, and a Blueprint that has put itself on the list reacts |
+| GameState | An object that exists on every machine and holds the facts about the round that everyone may know |
+| Cooldown | The shortest time allowed between two shots |
+| Lag | The time a message takes to travel between a client and the server |
+| Lag compensation | Server code that rewinds the world to what a shooter saw at the moment of firing |
+| Near miss | A dart that does not hit the tiger but passes close to it |
+
+## The idea first
+
+### What an RPC is
+
+In U2 the server changed a variable, and Unreal copied it to the clients. That is how state travels: from the server, outwards. A client has had no way to say anything back, except by moving its own character.
+
+An **RPC** is the second way machines talk. It is a function with a special mark on it. You call it on one machine like any other function. Unreal packs the inputs into a network message, and the function body runs on a different machine.
+
+There are three kinds, and this chapter uses all three:
+
+| Kind | Who calls it | Where it runs | We use it for |
+|---|---|---|---|
+| Server RPC | The owning client | The server | "I want to fire from here, in this direction" |
+| Client RPC | The server | The owning client only | "No, and here is why" |
+| Multicast | The server | Every machine | "A shot went from here to there" and "the tiger growls" |
+
+### The client asks: a Server RPC
+
+When you click, your machine works out two things: where your camera is, and which way it points. It sends those to the server in a Server RPC named `ServerFire`. Then it waits. It does not take a dart from the supply. It does not decide whether the tiger was hit. It has asked, and that is all.
+
+Read the message again: "I want to fire from here, in this direction." It is a request. It is not a report of something that has already happened.
+
+### The server checks everything it can
+
+A message from a client is only a claim. Most of the time it comes from an honest copy of your game. It can also come from a changed copy of the game, or from a program that writes network messages by hand. The server cannot see which. So it treats every request as a claim and checks each part of it against what the server itself knows.
+
+| The client's claim | What the server does with it |
+|---|---|
+| "I want to fire" | Checks the team has a dart left. The count is kept on the server |
+| (the same) | Checks that 1.5 seconds have passed since this player's last accepted shot. The server keeps that time itself |
+| "from this position" | Compares it with where the server sees this player's eyes. More than 3 metres apart, and the shot is refused |
+| "in this direction" | Accepts it. Every direction is a legal way to aim |
+| "and I hit the tiger" | The client never says this, because the server would not listen |
+
+Checking a request before acting on it is called **validating** it. The three checks live in one small function, `CheckShot`, and you will write it yourself.
+
+Why 3 metres, and not zero? The server's copy of your character is always a little behind your own, by the time your movement takes to arrive. And your camera is not at exactly the height the server uses for your eyes. An honest player is therefore always a little "wrong". The allowance has to be wide enough for honest players and narrow enough to be useless to a cheat.
+
+### The server runs its own trace
+
+After the checks pass, the server finds out what the dart hit. It follows a straight line, 60 metres long, from the start position along the direction, through **its own copy** of the level. This is a **trace**. If the first thing on that line is the tiger, the tiger is hit.
+
+*Rejected: the client reports its own hit.* The client could run the trace and send "I hit the tiger". It is less code, and the shot would feel perfect on the shooter's screen. It also hands the decision to the one machine that has a reason to lie. A changed client sends "I hit the tiger" every time it clicks, from anywhere on the map, through any wall. The server would have nothing to check the message against. With a request, there is nothing useful to lie about: a false position is caught, and a direction is only a direction.
+
+### The server answers one player: a Client RPC
+
+When the server refuses a shot, the player who clicked should be told why. Nobody else needs to know. A **Client RPC** does exactly that: the server calls `ClientFireRefused`, and it runs only on the machine of the player who owns that dart gun.
+
+The reason is one value from a short list: NoDarts, TooSoon or BadPosition. Today you print it. Later the HUD shows it.
+
+### The shot and the growl are moments: Multicast
+
+U2 gave you the rule: if it must still be true for someone who joins late, it is a variable. If it is a moment that passes, it is a Multicast.
+
+Sort this chapter's facts with that rule:
+
+| Fact | State or moment | So it is |
+|---|---|---|
+| The tiger is Sedated | State. A player who joins now must see a sleeping tiger | The replicated variable from U2 |
+| The team has 4 darts left | State | A replicated variable in the game state |
+| A dart flew from here to there | A moment. One second later it is history | Multicast `MulticastShotFired` |
+| The tiger growled as it went down | A moment | Multicast `MulticastGrowl` |
+
+A player who joins three seconds after the growl has missed it, and that is correct. They did not hear it because they were not there.
+
+### Reliable or unreliable
+
+Every RPC is marked as one or the other.
+
+A **reliable** RPC is sent again until the other machine says it arrived, and reliable RPCs arrive in the order they were sent. That safety has a price. Each one waits in a queue until it is acknowledged, and if too many pile up, Unreal closes the connection.
+
+An **unreliable** RPC is sent once. On a bad network, some never arrive. Nothing waits and nothing piles up.
+
+| RPC | Marked | Why |
+|---|---|---|
+| `ServerFire` | Reliable | The player pressed a button. A click that does nothing feels like a broken game. It is sent once per click, so it cannot flood the queue |
+| `ClientFireRefused` | Reliable | It is rare, and the player needs the answer. Without it they do not know why nothing happened |
+| `MulticastShotFired` | Unreliable | It only draws something. If it is lost, the tiger's state and the dart count still arrive, because those are replicated variables |
+| `MulticastGrowl` | Unreliable | The same reason. The Sedated state is the truth. The growl is decoration on top of it |
+
+The rule: **reliable for something the player asked for, or must be told. Unreliable for anything that only looks or sounds good.** And never mark an RPC reliable if it is called every frame.
+
+### You can only call a Server RPC on an actor you own
+
+Unreal does not let a client call a Server RPC on any actor it likes. Each networked actor can have an **owner**, and the server runs a client's Server RPC only when that client owns the actor. Your character is owned by you: the server gave it to your PlayerController when you joined. The tiger is owned by nobody. If your machine called a Server RPC on the tiger, the server would drop the message and write a warning in the log. That is why the dart gun is a part of your own character, and not a part of the tiger or of an object lying in the level. The same rule decides where a Client RPC goes: to the machine that owns the actor it is called on.
+
+### Lag compensation, and why this game skips it
+
+Your message takes time to reach the server. On home Wi-Fi it is a few hundredths of a second. During that time the tiger keeps moving. So the server traces against the tiger where it is **now**, and you aimed at the tiger where you **saw** it, a moment in the past.
+
+Competitive shooters fix this with **lag compensation**. The server remembers where everything was for the last half second or so. When a shot arrives, it moves the targets back to where that shooter saw them, traces, and moves them forward again.
+
+This project does not do that. It is a co-op game for two people on one Wi-Fi network, the delay is small, and the target is a large animal. A running tiger covers 8.5 metres in a second. With a delay of a tenth of a second it has moved 85 centimetres, and the box that darts hit is longer than that. Lag compensation is a lot of careful code, and here it would buy almost nothing.
+
+The cost is real, and you should be able to say it: **a client with a slow connection must aim a little ahead of a running tiger.** The host never has to, because the host's shots do not travel anywhere.
+
+### Two more choices
+
+*Rejected: putting the RPC in the template's character class.* The first-person template gives you a C++ character class, and the fire request could be one more function inside it. That class belongs to the template. It is long, and it changes between engine versions. The dart gun is written as its own **component**: one small class that holds the request, the checks and the settings, and that you add to the character in the editor. You can read all of it in one sitting, and it can be added to any character.
+
+*Rejected: Enhanced Input actions for the two keys.* Enhanced Input is Unreal's system for input that players can rebind, and for input that works the same on a gamepad, a keyboard and a touch screen. It needs an action asset and a mapping for each button. This chapter has two fixed keys, and one of them is a cheat that will never ship. A plain key event in the character's Blueprint is two nodes. The touch buttons for the phone arrive in their own chapter.
+
+### What the server still cannot stop
+
+Be honest about the limits of a check.
+
+- A cheat can start its shot up to 3 metres from where it stands. That is the allowance honest players need.
+- The server cannot tell a good aim from a program's aim. A direction is a direction.
+- The tiger is a replicated actor, so every client is sent its position. A changed client could read it through a wall.
+
+Validation does not make cheating impossible. It decides **what a lie can buy**. Here a lie buys 3 metres. Without validation it would buy a hit from anywhere.
+
+## Steps
+
+Open the project the C++ way: open `CryTiger.slnx` in Visual Studio, check the toolbar reads **Development Editor** and **Win64**, and press **F5**.
+
+This chapter is on both sides of the series rule. The checks, the trace and the tiger's new states are the server's decisions, so they are C++. The keys you press, the line you see and the words on screen are Blueprint.
+
+### Part 1: The game state
+
+U1 told you the GameMode exists on the server and nowhere else. That makes it the right place to decide things and the wrong place to keep anything a client must read. Where does a client look up how many darts are left?
+
+In the **GameState**. It is created by the server, it is copied to every client, and its variables replicate. Remember the pair like this: **the GameMode decides, the GameState tells.** Today the GameState tells one fact. Later chapters add the day, the clock and the result.
+
+**Create the class**
+
+1. In the editor choose **Tools → New C++ Class**.
+2. Pick **Game State Base** as the parent class and click **Next**. If it is not in the short list, tick **All Classes** and type `GameStateBase` in the search box.
+
+    Unreal has two game state classes, as it has two game mode classes. The template's game mode is built on **Game Mode Base**, and the two must match: a "Base" game mode takes a "Base" game state.
+3. Set **Name** to `CryTigerGameState`, leave the other boxes as they are, and click **Create Class**.
+
+    Unreal writes `CryTigerGameState.h` and `CryTigerGameState.cpp`, and compiles. If Visual Studio asks to reload the project, choose **Reload All**.
+4. Close the editor. You are about to change a header.
+
+**Write the two files**
+
+5. In Visual Studio open `CryTigerGameState.h`. Select everything in it with **Ctrl+A** and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "GameFramework/GameStateBase.h"
+    #include "CryTigerGameState.generated.h"
+
+    /** Facts about the round that every player is allowed to know. */
+    UCLASS()
+    class CRYTIGER_API ACryTigerGameState : public AGameStateBase
+    {
+    	GENERATED_BODY()
+
+    public:
+    	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    	/** Darts the team has left. The server changes it. Everyone can read it. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	int32 DartsLeft = 6;
+    };
+    ```
+6. Open `CryTigerGameState.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "CryTigerGameState.h"
+
+    #include "Net/UnrealNetwork.h"
+
+    void ACryTigerGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+    {
+    	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    	DOREPLIFETIME(ACryTigerGameState, DartsLeft);
+    }
+    ```
+
+    Nothing in these two files is new to you. It is one replicated variable, marked in the header and switched on with `DOREPLIFETIME`, as the tiger's state was. This one has no RepNotify function, because nothing has to happen at the moment the number changes. Whoever wants the number reads it.
+7. Press **F5**. The project builds and the editor opens.
+
+**Tell the game mode to use it**
+
+A class that nobody asks for is never created. The game mode has a setting that names the game state class to use.
+
+8. In the Content Browser open `Content/FirstPerson/Blueprints` and double-click `BP_FirstPersonGameMode`.
+9. Click **Class Defaults** on the toolbar. If the Blueprint opened as a small window that is only a list of settings, you are already looking at the Class Defaults.
+10. In Details, find the **Classes** category. Open the **Game State Class** dropdown and choose `CryTigerGameState`.
+
+    <Callout type="note" title="Screenshot U3-02 goes here">
+
+    BP_FirstPersonGameMode Class Defaults. The Classes category, with Game State Class set to CryTigerGameState.
+
+    </Callout>
+11. Click **Compile**, then **Save**.
+
+Nothing looks different when you press Play. The game state is there, holding the number 6, and nothing reads it yet. Do not skip step 10: without it the dart gun finds no dart count and stays silent.
+
+### Part 2: The tiger gets Groggy, Sedated and Caged
+
+The tiger must be able to take a dart before there is a gun to fire one. Here is what you are adding to its mind.
+
+```text
+When a dart hits (server):
+    if the tiger is not Roam or Flee:  do nothing. The dart is wasted
+    remember how long this dart will make it sleep:
+        shot from under 15 m:   25 seconds
+        shot from 15 to 35 m:   20 seconds
+        shot from over 35 m:    16 seconds
+    start running to a hiding spot 30 to 50 m away, far from the player
+    change state to Groggy, with 6 seconds on the groggy timer
+
+Groggy rules, every frame:
+    count down the groggy timer
+    if I have arrived, or the timer has run out:
+        stop moving
+        start the sleep timer now
+        change state to Sedated
+        tell every machine to play the growl
+
+Sedated rules, every frame:
+    count down the sleep timer
+    if it has run out:
+        start running to the spot farthest from the players
+        change state to Flee
+
+When a dart passes close (server):
+    if the state is Roam:  flee, as if a player had come too close
+
+When a player finishes caging (server, used in the next chapter):
+    if the state is Sedated:  change state to Caged
+```
+
+12. Close the editor.
+13. In Visual Studio open `Tiger.h`. Select everything and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "GameFramework/Character.h"
+    #include "Tiger.generated.h"
+
+    class UBoxComponent;
+
+    /** What the tiger is doing right now. */
+    UENUM(BlueprintType)
+    enum class ETigerState : uint8
+    {
+    	Roam,
+    	Flee,
+    	Groggy,
+    	Sedated,
+    	Caged
+    };
+
+    UCLASS()
+    class CRYTIGER_API ATiger : public ACharacter
+    {
+    	GENERATED_BODY()
+
+    public:
+    	ATiger();
+
+    	virtual void Tick(float DeltaSeconds) override;
+    	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    	/** Server: a dart hit the tiger. ShotDistance is in centimetres. */
+    	void HitByDart(float ShotDistance);
+
+    	/** Server: something frightened the tiger, such as a dart passing close. */
+    	void Scare();
+
+    	/** Server: put the tiger in the cage. Returns false if it is not sedated. */
+    	bool Cage();
+
+    	/** True while the tiger is up and moving: Roam or Flee. */
+    	bool IsFree() const;
+
+    	UFUNCTION(BlueprintPure, Category = "Tiger")
+    	ETigerState GetTigerState() const { return TigerState; }
+
+    	/** Server: the hiding spot the tiger is at or heading to. */
+    	AActor* GetDestination() const { return Destination; }
+
+    protected:
+    	virtual void BeginPlay() override;
+
+    	/** The part of the tiger a dart can hit. Resize it in the Blueprint to fit the model. */
+    	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Tiger")
+    	UBoxComponent* DartTarget;
+
+    	/** The current state. The server sets it. Clients receive it. */
+    	UPROPERTY(ReplicatedUsing = OnRep_TigerState, BlueprintReadOnly, Category = "Tiger")
+    	ETigerState TigerState = ETigerState::Roam;
+
+    	/** Runs on a client each time a new TigerState arrives. */
+    	UFUNCTION()
+    	void OnRep_TigerState();
+
+    	/** Shows the state to the player. The Blueprint child decides how. */
+    	UFUNCTION(BlueprintImplementableEvent, Category = "Tiger")
+    	void ShowState(ETigerState NewState);
+
+    	/** Server to everyone: the tiger growls as it goes down. A moment, not a state. */
+    	UFUNCTION(NetMulticast, Unreliable)
+    	void MulticastGrowl();
+
+    	/** Plays the growl on this machine. The Blueprint child decides how. */
+    	UFUNCTION(BlueprintImplementableEvent, Category = "Tiger")
+    	void PlayGrowl();
+
+    	/** A player closer than this scares the tiger. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float ScareDistance = 800.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float WalkSpeed = 200.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float RunSpeed = 850.0f;
+
+    	/** Shortest and longest wait at a hiding spot. In seconds. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float WaitMin = 25.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float WaitMax = 40.0f;
+
+    	/** Closer than this to the destination counts as arrived. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger")
+    	float ArriveDistance = 150.0f;
+
+    	/** Longest time a darted tiger keeps running before it goes down. In seconds. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger|Dart")
+    	float GroggyTime = 6.0f;
+
+    	/** A darted tiger runs for a hiding spot this far away. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger|Dart")
+    	float GroggyMinRun = 3000.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger|Dart")
+    	float GroggyMaxRun = 5000.0f;
+
+    	/** A shot from closer than this is a near shot. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger|Dart")
+    	float NearRange = 1500.0f;
+
+    	/** A shot from farther than this is a far shot. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger|Dart")
+    	float FarRange = 3500.0f;
+
+    	/** How long the tiger sleeps after a near, middle or far shot. In seconds. */
+    	UPROPERTY(EditAnywhere, Category = "Tiger|Dart")
+    	float SedationNear = 25.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger|Dart")
+    	float SedationMid = 20.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Tiger|Dart")
+    	float SedationFar = 16.0f;
+
+    private:
+    	// Everything below is used by the server only.
+
+    	void SetState(ETigerState NewState);
+    	void UpdateRoam(float DeltaSeconds);
+    	void UpdateFlee();
+    	void UpdateGroggy(float DeltaSeconds);
+    	void UpdateSedated(float DeltaSeconds);
+    	void GoDown();
+
+    	void GoTo(AActor* Spot);
+    	bool HasArrived() const;
+    	APawn* FindNearestPlayer() const;
+    	float DistanceToNearestPlayer() const;
+    	AActor* PickRandomSpot() const;
+    	AActor* PickSpotAwayFromPlayers() const;
+    	AActor* PickGroggySpot() const;
+
+    	/** Every Target Point in the level. */
+    	UPROPERTY()
+    	TArray<AActor*> HidingSpots;
+
+    	/** Where the tiger is heading. */
+    	UPROPERTY()
+    	AActor* Destination = nullptr;
+
+    	/** Seconds still to wait at the current spot. */
+    	float WaitLeft = 0.0f;
+
+    	/** Seconds the tiger can still run before it goes down. */
+    	float GroggyLeft = 0.0f;
+
+    	/** How long this dart will keep the tiger asleep. Fixed when the dart hits. */
+    	float SedationTime = 0.0f;
+
+    	/** Seconds of sleep left. Starts counting when the tiger goes down. */
+    	float SedationLeft = 0.0f;
+    };
+    ```
+14. Open `Tiger.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "Tiger.h"
+
+    #include "AIController.h"
+    #include "Components/BoxComponent.h"
+    #include "Engine/TargetPoint.h"
+    #include "GameFramework/CharacterMovementComponent.h"
+    #include "GameFramework/GameStateBase.h"
+    #include "GameFramework/PlayerState.h"
+    #include "Kismet/GameplayStatics.h"
+    #include "Net/UnrealNetwork.h"
+
+    ATiger::ATiger()
+    {
+    	PrimaryActorTick.bCanEverTick = true;
+    	bReplicates = true;
+
+    	// Face the direction of travel.
+    	bUseControllerRotationYaw = false;
+    	GetCharacterMovement()->bOrientRotationToMovement = true;
+
+    	// A box around the body that only dart traces can hit.
+    	DartTarget = CreateDefaultSubobject<UBoxComponent>(TEXT("DartTarget"));
+    	DartTarget->SetupAttachment(RootComponent);
+    	DartTarget->SetBoxExtent(FVector(90.0f, 35.0f, 50.0f));
+    	DartTarget->SetRelativeLocation(FVector(0.0f, 0.0f, -38.0f));
+    	DartTarget->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    	DartTarget->SetCollisionResponseToAllChannels(ECR_Ignore);
+    	DartTarget->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+    	DartTarget->SetCanEverAffectNavigation(false);
+    }
+
+    void ATiger::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+    {
+    	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    	DOREPLIFETIME(ATiger, TigerState);
+    }
+
+    void ATiger::BeginPlay()
+    {
+    	Super::BeginPlay();
+
+    	// Every machine shows the state it starts with.
+    	ShowState(TigerState);
+
+    	if (!HasAuthority())
+    	{
+    		return;
+    	}
+
+    	UGameplayStatics::GetAllActorsOfClass(this, ATargetPoint::StaticClass(), HidingSpots);
+    	if (HidingSpots.Num() == 0)
+    	{
+    		UE_LOG(LogTemp, Warning, TEXT("CryTiger: the level has no Target Points, so the tiger has nowhere to go."));
+    	}
+
+    	SetState(ETigerState::Roam);
+    }
+
+    void ATiger::Tick(float DeltaSeconds)
+    {
+    	Super::Tick(DeltaSeconds);
+
+    	if (!HasAuthority())
+    	{
+    		return;
+    	}
+
+    	if (TigerState == ETigerState::Roam)
+    	{
+    		UpdateRoam(DeltaSeconds);
+    	}
+    	else if (TigerState == ETigerState::Flee)
+    	{
+    		UpdateFlee();
+    	}
+    	else if (TigerState == ETigerState::Groggy)
+    	{
+    		UpdateGroggy(DeltaSeconds);
+    	}
+    	else if (TigerState == ETigerState::Sedated)
+    	{
+    		UpdateSedated(DeltaSeconds);
+    	}
+    	// Caged: nothing to do. The round is over.
+    }
+
+    bool ATiger::IsFree() const
+    {
+    	return TigerState == ETigerState::Roam || TigerState == ETigerState::Flee;
+    }
+
+    void ATiger::SetState(ETigerState NewState)
+    {
+    	TigerState = NewState;
+
+    	if (NewState == ETigerState::Flee || NewState == ETigerState::Groggy)
+    	{
+    		GetCharacterMovement()->MaxWalkSpeed = RunSpeed;
+    	}
+    	else
+    	{
+    		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+    	}
+
+    	// A RepNotify function does not run by itself on the server. Call it by hand.
+    	OnRep_TigerState();
+
+    	UE_LOG(LogTemp, Display, TEXT("CryTiger: tiger state is now %s"), *UEnum::GetValueAsString(NewState));
+    }
+
+    void ATiger::OnRep_TigerState()
+    {
+    	ShowState(TigerState);
+    }
+
+    void ATiger::MulticastGrowl_Implementation()
+    {
+    	PlayGrowl();
+    }
+
+    void ATiger::HitByDart(float ShotDistance)
+    {
+    	if (!IsFree())
+    	{
+    		// Already darted, asleep or caged. The dart is wasted.
+    		return;
+    	}
+
+    	if (ShotDistance < NearRange)
+    	{
+    		SedationTime = SedationNear;
+    	}
+    	else if (ShotDistance < FarRange)
+    	{
+    		SedationTime = SedationMid;
+    	}
+    	else
+    	{
+    		SedationTime = SedationFar;
+    	}
+
+    	GroggyLeft = GroggyTime;
+    	GoTo(PickGroggySpot());
+    	SetState(ETigerState::Groggy);
+    }
+
+    void ATiger::Scare()
+    {
+    	if (TigerState == ETigerState::Roam)
+    	{
+    		GoTo(PickSpotAwayFromPlayers());
+    		SetState(ETigerState::Flee);
+    	}
+    }
+
+    bool ATiger::Cage()
+    {
+    	if (TigerState != ETigerState::Sedated)
+    	{
+    		return false;
+    	}
+
+    	SetState(ETigerState::Caged);
+    	return true;
+    }
+
+    void ATiger::UpdateRoam(float DeltaSeconds)
+    {
+    	if (DistanceToNearestPlayer() < ScareDistance)
+    	{
+    		GoTo(PickSpotAwayFromPlayers());
+    		SetState(ETigerState::Flee);
+    		return;
+    	}
+
+    	if (HasArrived())
+    	{
+    		WaitLeft = WaitLeft - DeltaSeconds;
+
+    		if (WaitLeft <= 0.0f)
+    		{
+    			GoTo(PickRandomSpot());
+    			WaitLeft = FMath::FRandRange(WaitMin, WaitMax);
+    		}
+    	}
+    }
+
+    void ATiger::UpdateFlee()
+    {
+    	if (HasArrived())
+    	{
+    		WaitLeft = FMath::FRandRange(WaitMin, WaitMax);
+    		SetState(ETigerState::Roam);
+    	}
+    }
+
+    void ATiger::UpdateGroggy(float DeltaSeconds)
+    {
+    	GroggyLeft = GroggyLeft - DeltaSeconds;
+
+    	if (HasArrived() || GroggyLeft <= 0.0f)
+    	{
+    		GoDown();
+    	}
+    }
+
+    void ATiger::UpdateSedated(float DeltaSeconds)
+    {
+    	SedationLeft = SedationLeft - DeltaSeconds;
+
+    	if (SedationLeft <= 0.0f)
+    	{
+    		// It wakes up and bolts, even if someone is halfway through caging it.
+    		GoTo(PickSpotAwayFromPlayers());
+    		SetState(ETigerState::Flee);
+    	}
+    }
+
+    void ATiger::GoDown()
+    {
+    	AAIController* AI = Cast<AAIController>(GetController());
+    	if (AI != nullptr)
+    	{
+    		AI->StopMovement();
+    	}
+
+    	Destination = nullptr;
+    	SedationLeft = SedationTime;
+    	SetState(ETigerState::Sedated);
+    	MulticastGrowl();
+    }
+
+    void ATiger::GoTo(AActor* Spot)
+    {
+    	if (Spot == nullptr)
+    	{
+    		return;
+    	}
+
+    	Destination = Spot;
+
+    	AAIController* AI = Cast<AAIController>(GetController());
+    	if (AI == nullptr)
+    	{
+    		UE_LOG(LogTemp, Warning, TEXT("CryTiger: the tiger has no AI controller, so it cannot move."));
+    		return;
+    	}
+
+    	AI->MoveToActor(Spot, 50.0f);
+    }
+
+    bool ATiger::HasArrived() const
+    {
+    	if (Destination == nullptr)
+    	{
+    		return true;
+    	}
+
+    	return FVector::Dist2D(GetActorLocation(), Destination->GetActorLocation()) < ArriveDistance;
+    }
+
+    APawn* ATiger::FindNearestPlayer() const
+    {
+    	APawn* Nearest = nullptr;
+    	float NearestDistance = 0.0f;
+
+    	for (APlayerState* PlayerState : GetWorld()->GetGameState()->PlayerArray)
+    	{
+    		APawn* PlayerPawn = PlayerState->GetPawn();
+    		if (PlayerPawn == nullptr)
+    		{
+    			continue;
+    		}
+
+    		float Distance = FVector::Dist2D(GetActorLocation(), PlayerPawn->GetActorLocation());
+    		if (Nearest == nullptr || Distance < NearestDistance)
+    		{
+    			Nearest = PlayerPawn;
+    			NearestDistance = Distance;
+    		}
+    	}
+
+    	return Nearest;
+    }
+
+    float ATiger::DistanceToNearestPlayer() const
+    {
+    	APawn* Player = FindNearestPlayer();
+    	if (Player == nullptr)
+    	{
+    		return 1000000.0f;
+    	}
+
+    	return FVector::Dist2D(GetActorLocation(), Player->GetActorLocation());
+    }
+
+    AActor* ATiger::PickRandomSpot() const
+    {
+    	if (HidingSpots.Num() == 0)
+    	{
+    		return nullptr;
+    	}
+
+    	return HidingSpots[FMath::RandRange(0, HidingSpots.Num() - 1)];
+    }
+
+    AActor* ATiger::PickSpotAwayFromPlayers() const
+    {
+    	APawn* Player = FindNearestPlayer();
+    	if (Player == nullptr)
+    	{
+    		return PickRandomSpot();
+    	}
+
+    	AActor* Best = nullptr;
+    	float BestDistance = 0.0f;
+
+    	for (AActor* Spot : HidingSpots)
+    	{
+    		float Distance = FVector::Dist2D(Spot->GetActorLocation(), Player->GetActorLocation());
+    		if (Distance > BestDistance)
+    		{
+    			Best = Spot;
+    			BestDistance = Distance;
+    		}
+    	}
+
+    	return Best;
+    }
+
+    AActor* ATiger::PickGroggySpot() const
+    {
+    	APawn* Player = FindNearestPlayer();
+
+    	// First choice: a spot the right distance away, as far from the player as possible.
+    	AActor* Best = nullptr;
+    	float BestFromPlayer = -1.0f;
+
+    	// Second choice: the nearest spot that is at least the minimum distance away.
+    	AActor* NearestBeyond = nullptr;
+    	float NearestBeyondDistance = 0.0f;
+
+    	for (AActor* Spot : HidingSpots)
+    	{
+    		float FromTiger = FVector::Dist2D(Spot->GetActorLocation(), GetActorLocation());
+    		if (FromTiger < GroggyMinRun)
+    		{
+    			continue;
+    		}
+
+    		if (NearestBeyond == nullptr || FromTiger < NearestBeyondDistance)
+    		{
+    			NearestBeyond = Spot;
+    			NearestBeyondDistance = FromTiger;
+    		}
+
+    		if (FromTiger <= GroggyMaxRun)
+    		{
+    			float FromPlayer = 0.0f;
+    			if (Player != nullptr)
+    			{
+    				FromPlayer = FVector::Dist2D(Spot->GetActorLocation(), Player->GetActorLocation());
+    			}
+
+    			if (FromPlayer > BestFromPlayer)
+    			{
+    				Best = Spot;
+    				BestFromPlayer = FromPlayer;
+    			}
+    		}
+    	}
+
+    	if (Best != nullptr)
+    	{
+    		return Best;
+    	}
+
+    	if (NearestBeyond != nullptr)
+    	{
+    		return NearestBeyond;
+    	}
+
+    	return PickSpotAwayFromPlayers();
+    }
+    ```
+
+    This file is complete. It includes `UpdateRoam`, the function you wrote in U2, so nothing is missing this time.
+
+**How the sleep works**
+
+Three decisions are hidden in that code. Each one is a rule of the game, so read them before you move on.
+
+- **The distance of the shot fixes the length of the sleep.** There is no dice roll for a hit. If you aimed well, you hit. The gamble is in the distance. A shot from close by gives you 25 seconds to reach the tiger. A shot from far away is safer to take and gives you only 16. `HitByDart` stores that number in `SedationTime` at the moment of the hit.
+- **The sleep timer starts when the tiger goes down, and not when the dart hits.** The tiger runs for up to 6 seconds first. If the timer started at the hit, a long groggy run would use up the sleep before you could see where the animal fell. `GoDown` copies `SedationTime` into `SedationLeft`, and the countdown begins there.
+- **It wakes when the timer ends, whatever you are doing.** `UpdateSedated` does not ask whether a player is standing over the tiger. In the next chapter you will be halfway through caging it when it gets up and runs. That is the game working as designed.
+
+One state has no way in yet. `Caged` and the function `Cage` are in the file now so that the tiger does not have to be opened again in the next chapter, where the cage is built.
+
+15. Press **F5**.
+
+**Fit the dart target to the model**
+
+Darts do not hit the tiger's capsule, and they do not hit its model. They hit one invisible box named `DartTarget`, which the new C++ adds to every tiger. The capsule is a tall upright shape made for walking. The tiger is long and low. A box can be made to fit it.
+
+16. Open `BP_Tiger` and click the **Viewport** tab.
+17. In the **Components** panel click **DartTarget**. A box outline appears around the tiger's body.
+18. In Details, find the **Shape** category. Change the three **Box Extent** numbers until the box covers the tiger from its nose to its back legs, and from its feet to the top of its back. Start from `90`, `35`, `50`. If the box sits too high or too low, change **Location Z**.
+
+    The three numbers are half sizes: `90` in the first box means the box is 180 centimetres long. Leave the tail outside. A box that is larger than the animal makes the game kinder, and a tight one makes it harder. Aim for a fit you would call fair if you were the one shooting.
+
+    <Callout type="note" title="Screenshot U3-03 goes here">
+
+    the BP_Tiger Viewport with DartTarget selected. The box outline covers the body from nose to back legs, with the tail outside.
+
+    </Callout>
+
+**Give the growl something to show**
+
+19. Click the **Event Graph** tab. Right-click the empty graph, type `Play Growl`, and choose **Event Play Growl**. This is the event the C++ calls on every machine at the moment the tiger goes down.
+20. Drag from the white pin and add **Print String**. In its **In String** box type `Tiger growls`.
+
+    <Callout type="note" title="Screenshot U3-04 goes here">
+
+    the BP_Tiger Event Graph. Event Show State with its nodes from U2, and below it Event Play Growl connected to a Print String that reads "Tiger growls".
+
+    </Callout>
+21. Click **Class Defaults**. In the **Tiger** category set **Wait Min** to `3` and **Wait Max** to `5`.
+
+    These are the test values from U2 again. You will put `25` and `40` back before you commit. Look below them: inside **Tiger** there is now a group named **Dart**, with the groggy and sedation numbers from the plan.
+
+    <Callout type="note" title="Screenshot U3-05 goes here">
+
+    BP_Tiger Class Defaults. The Tiger category with Wait Min 3 and Wait Max 5, and the Dart group showing Groggy Time, the run distances, the ranges and the three sedation times.
+
+    </Callout>
+22. Click **Compile**, then **Save**.
+23. Press **Play**. The tiger roams and flees exactly as it did at the end of U2. Press **Esc**.
+
+    Nothing can dart it yet. You have changed the tiger a great deal, and it still passes its old test. Keep that habit: after a large change, check the old behaviour before you add the new.
+
+### Part 3: The dart gun, in C++
+
+The dart gun is a **component**: a part with its own code that you add to an actor. Your character is already made of components. Its capsule, its camera and its movement are each one. You are writing a new kind.
+
+**Create the class**
+
+24. In the editor choose **Tools → New C++ Class**.
+25. Pick **Actor Component** as the parent class and click **Next**.
+
+    An Actor Component has no shape and no position. It is code and settings that ride along on an actor. That is all a dart gun needs in this chapter, because the shot starts at the camera.
+26. Set **Name** to `DartGunComponent` and click **Create Class**. If Visual Studio asks, choose **Reload All**.
+27. Close the editor.
+
+**Read the plan before the code**
+
+```text
+When the player presses the fire key (on that player's machine):
+    if this character is not controlled on this machine:  stop
+    read where the camera is and which way it points
+    ask the server:  ServerFire(start, direction)
+
+ServerFire (runs on the server):
+    run CheckShot
+    if the answer is a refusal:
+        write it in the log
+        tell the one player who asked, and why
+        stop
+    remember the time of this shot
+    take one dart from the team's supply
+    trace from start, along direction, up to 60 m
+    if the first thing hit is the tiger:
+        tell the tiger it was hit, and from how far
+    otherwise, if the dart's path passed within 5 m of the tiger:
+        scare the tiger
+    write the result in the log
+    tell every machine:  a shot went from here to there, and whether it hit
+```
+
+Notice the order inside `ServerFire`. The dart is spent **before** the trace. A miss costs a dart. So does a dart fired into a tiger that is already asleep.
+
+**Write the two files**
+
+28. In Visual Studio open `DartGunComponent.h`. Select everything and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "Components/ActorComponent.h"
+    #include "DartGunComponent.generated.h"
+
+    class ACryTigerGameState;
+    class APawn;
+
+    /** Why the server refused a shot. */
+    UENUM(BlueprintType)
+    enum class EDartRefusal : uint8
+    {
+    	None,
+    	NoDarts,
+    	TooSoon,
+    	BadPosition
+    };
+
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnDartShot, FVector, Start, FVector, End, bool, bHitTiger);
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDartRefused, EDartRefusal, Reason);
+
+    /** Lets a player fire darts. The client asks. The server decides. */
+    UCLASS(ClassGroup = (CryTiger), meta = (BlueprintSpawnableComponent))
+    class CRYTIGER_API UDartGunComponent : public UActorComponent
+    {
+    	GENERATED_BODY()
+
+    public:
+    	UDartGunComponent();
+
+    	/** Owning client: ask the server to fire along the camera's aim. */
+    	UFUNCTION(BlueprintCallable, Category = "Dart")
+    	void Fire();
+
+    	/** Owning client: ask to fire from a position 50 metres away. A cheat, kept for testing. */
+    	UFUNCTION(BlueprintCallable, Category = "Dart")
+    	void FireFromFakePosition();
+
+    	/** Every machine: a shot was fired. Use it for the tracer and the sound. */
+    	UPROPERTY(BlueprintAssignable, Category = "Dart")
+    	FOnDartShot OnShot;
+
+    	/** Owning client only: the server refused your shot, and why. */
+    	UPROPERTY(BlueprintAssignable, Category = "Dart")
+    	FOnDartRefused OnRefused;
+
+    protected:
+    	/** Client to server: "I want to fire from here, in this direction." */
+    	UFUNCTION(Server, Reliable)
+    	void ServerFire(FVector Start, FVector Direction);
+
+    	/** Server to the one client who asked: "No, and here is why." */
+    	UFUNCTION(Client, Reliable)
+    	void ClientFireRefused(EDartRefusal Reason);
+
+    	/** Server to everyone: "A shot went from here to there." */
+    	UFUNCTION(NetMulticast, Unreliable)
+    	void MulticastShotFired(FVector Start, FVector End, bool bHitTiger);
+
+    	/** How far a dart flies. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Dart")
+    	float MaxRange = 6000.0f;
+
+    	/** Seconds between shots. */
+    	UPROPERTY(EditAnywhere, Category = "Dart")
+    	float Cooldown = 1.5f;
+
+    	/** How far the claimed start may be from where the server sees the shooter. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Dart")
+    	float MaxStartError = 300.0f;
+
+    	/** A miss that passes closer than this scares the tiger. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Dart")
+    	float NearMissDistance = 500.0f;
+
+    private:
+    	/** Server: decide whether this shot is allowed. Returns None when it is. */
+    	EDartRefusal CheckShot(APawn* Shooter, ACryTigerGameState* GameState, FVector Start) const;
+
+    	void RequestFire(FVector StartOffset);
+
+    	/** Server: the time of the last accepted shot. */
+    	float LastShotTime = -1000.0f;
+    };
+    ```
+29. Open `DartGunComponent.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "DartGunComponent.h"
+
+    #include "CryTigerGameState.h"
+    #include "Engine/World.h"
+    #include "GameFramework/Pawn.h"
+    #include "GameFramework/PlayerController.h"
+    #include "Kismet/GameplayStatics.h"
+    #include "Tiger.h"
+
+    UDartGunComponent::UDartGunComponent()
+    {
+    	PrimaryComponentTick.bCanEverTick = false;
+    	SetIsReplicatedByDefault(true);
+    }
+
+    void UDartGunComponent::Fire()
+    {
+    	RequestFire(FVector::ZeroVector);
+    }
+
+    void UDartGunComponent::FireFromFakePosition()
+    {
+    	RequestFire(FVector(5000.0f, 0.0f, 0.0f));
+    }
+
+    void UDartGunComponent::RequestFire(FVector StartOffset)
+    {
+    	APawn* Shooter = Cast<APawn>(GetOwner());
+    	if (Shooter == nullptr || !Shooter->IsLocallyControlled())
+    	{
+    		return;
+    	}
+
+    	APlayerController* Player = Cast<APlayerController>(Shooter->GetController());
+    	if (Player == nullptr)
+    	{
+    		return;
+    	}
+
+    	FVector Start;
+    	FRotator Aim;
+    	Player->GetPlayerViewPoint(Start, Aim);
+
+    	ServerFire(Start + StartOffset, Aim.Vector());
+    }
+
+    void UDartGunComponent::ServerFire_Implementation(FVector Start, FVector Direction)
+    {
+    	APawn* Shooter = Cast<APawn>(GetOwner());
+    	ACryTigerGameState* GameState = GetWorld()->GetGameState<ACryTigerGameState>();
+    	if (Shooter == nullptr)
+    	{
+    		return;
+    	}
+
+    	if (GameState == nullptr)
+    	{
+    		UE_LOG(LogTemp, Warning, TEXT("CryTiger: the Game State Class is not CryTigerGameState, so the dart gun cannot fire."));
+    		return;
+    	}
+
+    	EDartRefusal Refusal = CheckShot(Shooter, GameState, Start);
+    	if (Refusal != EDartRefusal::None)
+    	{
+    		UE_LOG(LogTemp, Display, TEXT("CryTiger: shot refused, %s"), *UEnum::GetValueAsString(Refusal));
+    		ClientFireRefused(Refusal);
+    		return;
+    	}
+
+    	// The shot is accepted. It costs a dart whether it hits or not.
+    	LastShotTime = GetWorld()->GetTimeSeconds();
+    	GameState->DartsLeft = GameState->DartsLeft - 1;
+
+    	// The server runs its own trace. It never asks the client what was hit.
+    	FVector End = Start + Direction.GetSafeNormal() * MaxRange;
+
+    	FHitResult Hit;
+    	FCollisionQueryParams Params;
+    	Params.AddIgnoredActor(Shooter);
+    	bool bHitSomething = GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params);
+    	if (bHitSomething)
+    	{
+    		End = Hit.ImpactPoint;
+    	}
+
+    	ATiger* Tiger = Cast<ATiger>(UGameplayStatics::GetActorOfClass(this, ATiger::StaticClass()));
+    	bool bHitTiger = bHitSomething && Tiger != nullptr && Hit.GetActor() == Tiger;
+
+    	if (bHitTiger)
+    	{
+    		Tiger->HitByDart(Hit.Distance);
+    	}
+    	else if (Tiger != nullptr && FMath::PointDistToSegment(Tiger->GetActorLocation(), Start, End) < NearMissDistance)
+    	{
+    		Tiger->Scare();
+    	}
+
+    	UE_LOG(LogTemp, Display, TEXT("CryTiger: shot accepted, hit tiger: %d, darts left: %d"), bHitTiger, GameState->DartsLeft);
+
+    	MulticastShotFired(Start, End, bHitTiger);
+    }
+
+    void UDartGunComponent::ClientFireRefused_Implementation(EDartRefusal Reason)
+    {
+    	OnRefused.Broadcast(Reason);
+    }
+
+    void UDartGunComponent::MulticastShotFired_Implementation(FVector Start, FVector End, bool bHitTiger)
+    {
+    	OnShot.Broadcast(Start, End, bHitTiger);
+    }
+    ```
+
+    One function is missing on purpose. The header promises `CheckShot`, `ServerFire` calls it, and nothing here provides it. That one is yours.
+
+## Your turn
+
+Write `CheckShot` in `DartGunComponent.cpp`, between `ServerFire_Implementation` and `ClientFireRefused_Implementation`. It is the server's whole defence against a dishonest request, and it is three questions long.
+
+```text
+CheckShot (server only; it reads, and it changes nothing):
+    if the team has no darts left:
+        answer NoDarts
+    if my last accepted shot was less than Cooldown seconds ago:
+        answer TooSoon
+    if the claimed start is farther than MaxStartError
+       from where the server sees the shooter's eyes:
+        answer BadPosition
+    otherwise:
+        answer None
+```
+
+- Copy the first line of the function from the header: the return type, the name and the three inputs. In the `.cpp` the name is written `UDartGunComponent::CheckShot`, and the line ends with the word `const` and no semicolon.
+- "Answer" is the word `return`. A refusal is written like `EDartRefusal::NoDarts`.
+- The dart count is `GameState->DartsLeft`.
+- The time now, in seconds since the level started, is `GetWorld()->GetTimeSeconds()`. The time of the last accepted shot is `LastShotTime`. Take one from the other.
+- The distance between two positions is `FVector::Dist(A, B)`. In U2 you used `Dist2D`, which ignores height. Think about which one a server should use here, and what a cheat could do with the other.
+- Where the server sees the shooter's eyes is `Shooter->GetPawnViewLocation()`.
+- Do not store anything. `ServerFire` records the time of the shot after your function has said yes.
+
+Write it before you read "The code". Ask yourself one thing as you write: which of the values in your function came from the client?
+
+30. When you have written it, press **F5**. If the build fails, read the first error in the **Error List**.
+
+### Part 4: Wire it to the player
+
+The gun exists as code. Now a player needs one, and needs keys to use it. These are things a player presses and sees, so this Part is all Blueprint.
+
+**Add the component**
+
+31. In the Content Browser open `Content/FirstPerson/Blueprints` and double-click `BP_FirstPersonCharacter`.
+32. In the **Components** panel click **Add**, type `Dart Gun`, and choose **Dart Gun**.
+33. Name the new component `DartGun`.
+
+    <Callout type="note" title="Screenshot U3-06 goes here">
+
+    the Components panel of BP_FirstPersonCharacter with the new DartGun component at the bottom of the list.
+
+    </Callout>
+
+**Two keys**
+
+34. Click the **Event Graph** tab. Right-click an empty area, type `Left Mouse Button`, and choose **Left Mouse Button** from the **Mouse Events** group. You get a node with **Pressed** and **Released** pins.
+35. Drag **DartGun** from the Components panel into the graph. It becomes a small blue node that means "this character's dart gun".
+36. Drag from the blue pin, type `Fire`, and choose **Fire**.
+37. Connect the **Pressed** pin of **Left Mouse Button** to the white input pin of **Fire**.
+38. Right-click an empty area, type `keyboard c`, and choose **C** from the **Keyboard Events** group.
+39. Drag **DartGun** into the graph again. Drag from its pin, type `Fire From Fake`, and choose **Fire From Fake Position**.
+40. Connect the **Pressed** pin of **C** to **Fire From Fake Position**.
+
+    **Fire From Fake Position** sends the same request as **Fire**, with one change: it claims that you are standing 50 metres from where you really are. It is a cheat, and it is there so you can watch the server catch one.
+
+    <Callout type="note" title="Screenshot U3-07 goes here">
+
+    the two input rows in the Event Graph. Left Mouse Button Pressed into Fire, and C Pressed into Fire From Fake Position, each with a DartGun node feeding its Target pin.
+
+    </Callout>
+
+**Show a shot**
+
+The C++ announces two moments: **On Shot**, on every machine, and **On Refused**, on the machine of the player who asked. A Blueprint reacts by adding an event for each.
+
+41. In the Components panel click **DartGun**. In Details, scroll to the **Events** category and click the **+** button beside **On Shot**.
+
+    A red node named **On Shot (DartGun)** appears in the graph, with three output pins: **Start**, **End** and **Hit Tiger**.
+
+    <Callout type="note" title="Screenshot U3-08 goes here">
+
+    the Details panel with DartGun selected, scrolled to the Events category, showing the + buttons beside On Shot and On Refused.
+
+    </Callout>
+42. Drag from the white pin of **On Shot** and add **Draw Debug Line**.
+43. Connect **Start** to **Line Start** and **End** to **Line End**.
+44. On **Draw Debug Line**, set **Duration** to `1` and **Thickness** to `3`.
+45. Right-click the graph and add **Select Color**. Click its **A** colour box and choose green. Click its **B** colour box and choose red.
+46. Connect **Hit Tiger** to the **Pick A** pin of **Select Color**, and the **Return Value** of **Select Color** to the **Line Color** pin of **Draw Debug Line**.
+
+    The line is green for a hit and red for a miss, and it disappears after one second.
+
+    <Callout type="note" title="Screenshot U3-09 goes here">
+
+    the On Shot graph. On Shot (DartGun) into Draw Debug Line, with Select Color between Hit Tiger and Line Color, green in A and red in B.
+
+    </Callout>
+
+**Show a refusal**
+
+47. Click **DartGun** in the Components panel again and click the **+** beside **On Refused**. The new node has one output pin, **Reason**.
+48. Drag from its white pin and add **Print String**.
+49. Right-click the graph and add **Append**. In its **A** box type `Refused: `, with a space after the colon.
+50. Drag from the **Reason** pin onto the **B** pin of **Append**. Unreal adds the small conversion node, as it did for the tiger's state.
+51. Connect the **Return Value** of **Append** to the **In String** pin of **Print String**.
+
+    <Callout type="note" title="Screenshot U3-10 goes here">
+
+    the On Refused graph. On Refused (DartGun), the conversion node, Append with "Refused: " in A, and Print String.
+
+    </Callout>
+52. Click **Compile**, then **Save**.
+
+You now have a character that can ask to fire, and that shows what the server decided.
+
+### Part 5: Six tests with two players
+
+Each test names what to do, what you should see in both windows, and what the Output Log should say. Read the labels on the printed lines. `Server:` and `Client 1:` tell you **which machine ran the node**, and in this chapter that is the lesson.
+
+Three things to know before you start:
+
+- There is no crosshair yet. The dart leaves from the centre of your screen.
+- In your own window, your own shot looks like a small coloured dot in the middle of the screen. The line starts at your eye and runs straight away from you, so you see it end-on. In the other player's window the same shot is a long line. Place the two windows side by side.
+- The team has 6 darts each time you press **Play**. When they run out, press **Esc** and **Play** again.
+
+53. Open **Window → Output Log** and check its search box still reads `CryTiger:`.
+54. Check the play settings still say `2` players and **Play As Listen Server**.
+
+**Test 1: a client darts the tiger**
+
+55. Press **Play**. Click once inside the **client** window so it takes the mouse. Walk until the tiger is 15 to 30 metres away, which is two to four house-widths. Put it in the centre of the screen and click.
+
+    A miss draws a red line, and the log says `CryTiger: shot accepted, hit tiger: 0, darts left: 5`. Wait two seconds and try again.
+
+    On a hit the line is green. The log says `CryTiger: shot accepted, hit tiger: 1`, and then `CryTiger: tiger state is now ETigerState::Groggy`. Both windows print `Tiger: Groggy`, and the tiger runs.
+
+    <Callout type="note" title="Screenshot U3-11 goes here">
+
+    both windows a moment after a hit. The host's window shows the green line from the client's player to the tiger, and both print `Tiger: Groggy`.
+
+    </Callout>
+56. Follow it. Within 6 seconds it stops. Both windows print `Tiger: Sedated`, and then two more lines: `Server: Tiger growls` and `Client 1: Tiger growls`.
+
+    You clicked on the client. The server checked the request, traced, and changed the state. The state reached both machines as a replicated variable. The growl reached both machines as a Multicast. Two different roads, and you can now say why each fact took the road it did.
+
+    <Callout type="note" title="Screenshot U3-12 goes here">
+
+    both windows with the tiger lying still, printing `Tiger: Sedated`, `Server: Tiger growls` and `Client 1: Tiger growls`.
+
+    </Callout>
+57. Stand beside the sleeping tiger and wait. After 16 to 25 seconds, depending on how far away you fired from, both windows print `Tiger: Flee` and it runs from you. When it arrives they print `Tiger: Roam`.
+
+    You stood well inside 8 metres the whole time, and a sleeping tiger did not care. Only a roaming tiger is scared by a player.
+
+**Test 2: click too fast**
+
+58. In the client window, click five times as fast as you can.
+
+    One shot is accepted. For each of the others the log says `CryTiger: shot refused, EDartRefusal::TooSoon`, and the screen prints `Client 1: Refused: Too Soon`. Look at the dart count in the log: it went down by one, and not by five.
+
+    Your machine sent all five requests. Nothing on the client stopped you from clicking. The cooldown is the server's rule, kept by the server's clock.
+59. Do the same in the **host** window.
+
+    The screen prints `Server: Refused: Too Soon`. The host is a player too, so the host's requests go through the same checks. For the host, "the owning client" is the server itself, and Unreal runs the Client RPC right there.
+
+**Test 3: lie about your position**
+
+60. In the client window, wait two seconds, aim at anything, and press **C**.
+
+    The log says `CryTiger: shot refused, EDartRefusal::BadPosition`. The screen prints `Client 1: Refused: Bad Position`. No line is drawn, and the dart count does not change. The request claimed a start 50 metres away. The server measured that claim against where it sees you, and refused.
+61. Wait two seconds and click the mouse.
+
+    This shot is accepted. The honest request and the dishonest one came from the same player, seconds apart, and the server told them apart with one distance check.
+
+**Test 4: run out of darts**
+
+62. Keep firing, two seconds apart, from either window, until the log says `darts left: 0`. Then click once more.
+
+    The log says `CryTiger: shot refused, EDartRefusal::NoDarts`, and the player who clicked sees `Refused: No Darts`. Try it from the other window. The answer is the same, because the supply belongs to the team and is counted in one place.
+
+    <Callout type="note" title="Screenshot U3-13 goes here">
+
+    the Output Log filtered to `CryTiger:`, showing accepted shots counting down, and refusals with TooSoon, BadPosition and NoDarts.
+
+    </Callout>
+63. Press **Esc**.
+
+**Test 5: a near miss**
+
+64. Press **Play**. From the client window, stay more than 10 metres from the tiger while it is walking or waiting. Aim a little to one side of it, about one tiger-length, and click.
+
+    The line is red, and the log says `hit tiger: 0`. Then, with nobody near it, the log says `CryTiger: tiger state is now ETigerState::Flee` and the tiger runs. The dart passed within 5 metres, and the server scared it.
+
+    <Callout type="note" title="Screenshot U3-14 goes here">
+
+    the host's window showing the full length of the client's red line passing beside the tiger, and the tiger running, with `Tiger: Flee` printed.
+
+    </Callout>
+
+**Test 6: a second dart into a sleeping tiger**
+
+65. Dart the tiger again and follow it until both windows print `Tiger: Sedated`.
+66. Note the last `darts left` number in the log. Stand a few metres from the sleeping tiger and fire into it.
+
+    The line is green, and the log says `hit tiger: 1` with one dart fewer. Nothing else happens: no new state, no growl, no longer sleep. The dart is spent and wasted. A player who panics and fires twice pays for it.
+67. Press **Esc**.
+
+**Put the real values back**
+
+68. Open `BP_Tiger`, click **Class Defaults**, and set **Wait Min** back to `25` and **Wait Max** back to `40`. **Compile** and **Save**.
+69. Press **Ctrl+Shift+S** to save everything.
+
+<InstructorNotes title="teaching this live">
+
+Before step 58, ask the room: "I am going to click five times. How many requests leave my machine, and how many darts will I lose?" Before step 60, ask which line of the server's code a cheat would most like to delete. Then make `CheckShot` return `EDartRefusal::None` on its first line, rebuild, and press **C** while facing a wall: the dart is accepted from a place the player never stood. Put the function back in front of them. End with the question that leads to lag compensation: "The client and the host both aim at a running tiger's shoulder. Whose dart lands further back, and why?"
+
+</InstructorNotes>
+
+## The code
+
+Here is `CheckShot`. Compare it with yours.
+
+```cpp
+EDartRefusal UDartGunComponent::CheckShot(APawn* Shooter, ACryTigerGameState* GameState, FVector Start) const
+{
+	if (GameState->DartsLeft <= 0)
+	{
+		return EDartRefusal::NoDarts;
+	}
+
+	if (GetWorld()->GetTimeSeconds() - LastShotTime < Cooldown)
+	{
+		return EDartRefusal::TooSoon;
+	}
+
+	if (FVector::Dist(Start, Shooter->GetPawnViewLocation()) > MaxStartError)
+	{
+		return EDartRefusal::BadPosition;
+	}
+
+	return EDartRefusal::None;
+}
+```
+
+Four things to check in yours:
+
+- **The order of the three questions.** A shot must pass all three, so any order refuses the same shots. The order decides which reason the player is told when more than one applies. A player with no darts needs to hear "no darts", and not "too soon". The position check is last because it is the one an honest player almost never fails. Test 3 told you to wait two seconds before pressing **C** for this reason: press it sooner, and you are told `TooSoon`.
+- **Where the two sides of the position check come from.** `Start` came from the client. `Shooter->GetPawnViewLocation()` did not. `Shooter` is the server's own copy of that player's character, standing where the server's own movement code put it. A check is only worth something when one side of it is the server's own knowledge. If you compared `Start` with anything else the client sent, you compared one claim with another claim.
+- **`Dist`, and not `Dist2D`.** `Dist2D` ignores height. A cheat could then claim a start 50 metres straight up and fire down over every house. Measure in all three directions.
+- **It stores nothing.** The word `const` at the end of the first line is a promise that the function only reads. If you tried to set `LastShotTime` inside it, the compiler refused. That is on purpose. A function that answers a question should not also change the answer.
+
+### What `ServerFire` does with the answer
+
+Read `ServerFire_Implementation` in your file beside this list.
+
+1. It finds the shooter and the game state. If either is missing, it stops without a word.
+2. It calls your `CheckShot`. On a refusal it writes the log line, calls `ClientFireRefused` and stops. Nothing has been spent.
+3. It records the time and takes one dart. From here on the shot has happened.
+4. It works out the far end of the dart's path: the start, plus the direction made exactly one unit long, times the range.
+5. It traces. If the trace stops on something, that point becomes the end of the path.
+6. It asks whether the thing hit was the tiger. If so, the tiger is told, with the distance of the hit. If not, it measures how close the path passed to the tiger, and scares it when that is under 5 metres.
+7. It writes the result in the log and tells every machine to show the shot.
+
+The trace uses the collision channel named Visibility. A character's capsule and its model let that channel pass through, and the `DartTarget` box is set to stop it. So a dart flies through your team-mate, stops on a house, and stops on the tiger's box.
+
+### New pieces of C++ in the headers
+
+| Line | What it means |
+|---|---|
+| `class UBoxComponent;` | A forward declaration. It tells the compiler "a class with this name exists", which is enough to write a pointer to one. The full description is included in the `.cpp`, where the box is used |
+| `UPROPERTY(VisibleAnywhere, ...)` above `DartTarget` | Shows the component in the editor so you can select it and change its settings. `VisibleAnywhere` means you can edit what is inside the box, and you cannot swap the box for a different object |
+| `UFUNCTION(BlueprintPure, ...)` | A function a Blueprint can call that only reads a value. It appears as a node with no white pins |
+| `ETigerState GetTigerState() const { return TigerState; }` | A function so short that its body is written in the header, between the curly brackets |
+| `UFUNCTION(Server, Reliable)` | Marks a Server RPC. Called on the owning client, it runs on the server |
+| `UFUNCTION(Client, Reliable)` | Marks a Client RPC. Called on the server, it runs on the owning client only |
+| `UFUNCTION(NetMulticast, Unreliable)` | Marks a Multicast. Called on the server, it runs on the server and on every client |
+| `Reliable` and `Unreliable` | Every RPC must say one of the two. Leave both out and the build fails |
+| `DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnDartShot, FVector, Start, FVector, End, bool, bHitTiger);` | Creates a new delegate type named `FOnDartShot` that carries three values. After the name, the list goes type, name, type, name. The word "Multicast" here means "many listeners on this machine". It has nothing to do with the network |
+| `UPROPERTY(BlueprintAssignable, ...)` above `OnShot` | Lets a Blueprint put itself on the delegate's list. This is what made the **+** button beside **On Shot** |
+| `UCLASS(ClassGroup = (CryTiger), meta = (BlueprintSpawnableComponent))` | `BlueprintSpawnableComponent` puts the component in the **Add** list of every Blueprint. `ClassGroup` is the heading it is listed under |
+| `: public UActorComponent` | "A dart gun is a kind of Actor Component." Unreal starts component and object class names with `U`, as it starts actor class names with `A` |
+| `float LastShotTime = -1000.0f;` | The starting value is far in the past, so the first shot of a round is never "too soon" |
+| `FVector` | Three numbers, X, Y and Z, used for a position or a direction |
+
+### New pieces of C++ in the source files
+
+| Line | What it means |
+|---|---|
+| `void UDartGunComponent::ServerFire_Implementation(...)` | The body of an RPC is written under the RPC's name plus `_Implementation`. Unreal writes the function named `ServerFire` for you: that one packs the inputs and sends them. You always call `ServerFire`, and you never call the `_Implementation` yourself |
+| `OnShot.Broadcast(Start, End, bHitTiger);` | Calls everyone on the delegate's list, handing each of them the three values. If the list is empty, nothing happens |
+| `CreateDefaultSubobject<UBoxComponent>(TEXT("DartTarget"))` | Creates a component as a built-in part of every tiger. It can only be used in a constructor. The class goes in the angle brackets and the component's name goes in the round ones |
+| `DartTarget->SetupAttachment(RootComponent);` | Attaches the box to the tiger's root, the capsule, so it moves with the tiger |
+| `SetCollisionEnabled(ECollisionEnabled::QueryOnly)` | The box answers traces and nothing else. It cannot push or block a moving body |
+| `SetCollisionResponseToAllChannels(ECR_Ignore);` | For every collision channel: let it pass through |
+| `SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);` | Then, for the Visibility channel alone: stop it. The two lines together mean "only a Visibility trace can hit this box" |
+| `SetCanEverAffectNavigation(false);` | Keeps the box from cutting a hole in the NavMesh under the tiger |
+| `SetIsReplicatedByDefault(true);` | A component must replicate before its RPCs can travel. Without this line `ServerFire` never leaves the client |
+| `PrimaryComponentTick.bCanEverTick = false;` | This component has nothing to do every frame, so it asks not to be called |
+| `Cast<APawn>(GetOwner())` | `GetOwner()` is the actor this component is part of. `Cast` asks for it as a pawn, and gives `nullptr` if it is not one. You met `Cast` in U2 with the AI controller. It is the standard way to ask "is this object one of those?" |
+| `Shooter->IsLocallyControlled()` | True only on the machine whose player controls this pawn. Each machine has a copy of every character, and only one of them is being played here |
+| `Player->GetPlayerViewPoint(Start, Aim);` | Fills in two variables: where this player's camera is, and which way it points. The function hands back two answers by writing into the variables you give it |
+| `FRotator` and `Aim.Vector()` | An `FRotator` is a rotation. `.Vector()` turns it into a direction: an arrow one unit long that points the same way |
+| `GetWorld()->GetGameState<ACryTigerGameState>()` | Gets the game state already cast to your own class. The class in the angle brackets says which type you want back. It gives `nullptr` if the game state is some other class |
+| `Refusal != EDartRefusal::None` | `!=` means "is not equal to". Enum values are compared with `==` and `!=`, like numbers |
+| `&&` | "And." The check passes only if both sides are true. In `bHitSomething && Tiger != nullptr && Hit.GetActor() == Tiger`, the sides are tried from left to right, and the first false one ends the check. That is why it is safe to mention `Tiger` on the right after asking, on the left, whether there is one |
+| `Direction.GetSafeNormal() * MaxRange` | Makes the direction exactly one unit long, then stretches it to the range. The client sent the direction, so the server does not assume it has the right length |
+| `FHitResult Hit;` | An empty form that the trace fills in: what was hit, where, and how far away |
+| `FCollisionQueryParams Params;` and `Params.AddIgnoredActor(Shooter);` | Options for the trace. This one says "do not hit the shooter" |
+| `GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)` | The trace. It follows the line from `Start` to `End` on the Visibility channel, stops at the first thing that blocks, fills in `Hit`, and returns `true` if it hit anything |
+| `Hit.ImpactPoint`, `Hit.GetActor()`, `Hit.Distance` | Three facts from the form: the point that was hit, the actor it belongs to, and the distance from the start |
+| `UGameplayStatics::GetActorOfClass(this, ATiger::StaticClass())` | Finds the first actor of a class in the level. There is one tiger, so that is the tiger |
+| `FMath::PointDistToSegment(Point, Start, End)` | The shortest distance from a point to a piece of a line. It answers "how close did the dart pass?" |
+| `AI->StopMovement();` | Tells the AI controller to give up its current path. The tiger stops where it is |
+| `// Caged: nothing to do.` | A comment inside `Tick`. A state with no rules needs no branch, and the comment says so for the next reader |
+
+### C++ or Blueprint
+
+The request, the three checks, the trace, the dart count and the tiger's states are the server's decisions, so they are C++. The two keys, the coloured line and the printed words are what a player presses and sees, so they are Blueprint. The meeting points are two delegates and two events: **On Shot**, **On Refused**, **Event Show State** and **Event Play Growl**. When the line becomes a tracer effect and the text becomes a sound, only the Blueprint side changes.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| The build fails with `unresolved external symbol` and the name `CheckShot` | The header promises `CheckShot` and the `.cpp` has none yet | Finish "Your turn" |
+| You click and nothing happens. The Output Log shows `CryTiger: the Game State Class is not CryTigerGameState, so the dart gun cannot fire.` | `BP_FirstPersonGameMode` still uses the default game state, so there is no dart count to check | Open `BP_FirstPersonGameMode`, click **Class Defaults**, set **Game State Class** to `CryTigerGameState`, compile and save |
+| The build fails inside your `CheckShot`, on a line that sets `LastShotTime` | `CheckShot` is marked `const`, so it may not change anything | Remove the line. `ServerFire` records the time |
+| The build fails with `Cannot open include file: 'CryTigerGameState.h'` | Part 1 was skipped, or the class was created with a different name | Step 2, with the name spelled exactly |
+| The build fails with `'CRYTIGER_API'` errors on a class line | Your project has a different name, so the word is different | Open `CryTigerGameMode.h` and copy the `_API` word from its class line into all three headers |
+| The build fails with "cannot open output file" | The editor was still running | Close the editor, then press **F5** |
+| You click and nothing happens at all: no line, no print, no log line | The game mode is not using your game state, so `ServerFire` finds no dart count and stops | Step 10 |
+| The same, and the Game State Class is set | The key is not wired, or the click only gave the window the mouse | Check step 34 onwards. Click once in the window, then click again |
+| **Dart Gun** is not offered in the **Add** list | The component did not build, or the editor is an old one that was left open | Close the editor, press **F5**, and read the Error List |
+| The log says `CryTiger: shot refused, EDartRefusal::BadPosition` for ordinary clicks | **Max Start Error** was lowered, or the camera has been moved far from the character | In `BP_FirstPersonCharacter`, select **DartGun** and set **Max Start Error** back to `300` |
+| Pressing **C** prints `Refused: Too Soon` | You pressed it less than 1.5 seconds after a shot, and the cooldown is asked first | Wait two seconds, then press **C** |
+| Pressing **C** is accepted | Your `CheckShot` has no position check, or compares the wrong way round | Compare with "The code". The check uses `>` |
+| Every shot is refused with `EDartRefusal::TooSoon` | Your cooldown check compares the wrong way round, or subtracts in the wrong order | Compare with "The code". It is the time now, minus `LastShotTime`, `<` `Cooldown` |
+| The log says `hit tiger: 0` when the tiger filled the middle of your screen | The `DartTarget` box does not cover the model, or a house corner was in the way | Step 18. Watch the line from the other window to see where it stopped |
+| The log says `hit tiger: 1` and the tiger does not react | It was already Groggy or Sedated. That dart is wasted by the rules | Nothing is wrong. See Test 6 |
+| A client's shot at a running tiger passes behind it | The tiger moved while the request travelled to the server | Aim a little ahead of it. See "Lag compensation, and why this game skips it" |
+| The log shows accepted shots, and no line is drawn in either window | **On Shot** is not wired to **Draw Debug Line** | Step 41 |
+| You see the line in the other window and only a dot in your own | Your own shot is seen end-on | Nothing is wrong |
+| The log shows refusals, and nothing prints on screen | **On Refused** is not wired | Step 47 |
+| `Tiger: Sedated` prints and `Tiger growls` never does | **Event Play Growl** has no Print String, or `BP_Tiger` was not compiled | Step 19 |
+| **Event Play Growl** is not offered in the graph | The new `Tiger.h` was not built | Close the editor, press **F5** |
+| The tiger goes down on the spot where it was hit | The log says `CryTiger: the level has no Target Points, so the tiger has nowhere to go.` You pressed Play in a different level | Open `Lvl_Town` |
+| The log says `CryTiger: the tiger has no AI controller, so it cannot move.` | The tiger in the level is not `BP_Tiger` | Delete it and place `BP_Tiger` again |
+| The tiger sleeps for a very short time, or a very long one | The sedation values in `BP_Tiger` were changed | **Class Defaults**, **Tiger**, **Dart**: `25`, `20` and `16` |
+| After `darts left: 0` you cannot test anything | The supply is 6 for each Play | Press **Esc**, then **Play** |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**How do you validate a Server RPC?**
+I treat every input as a claim from a machine I do not control. For each one I ask what the server already knows that I can check it against. In our dart gun the server checks the shared dart count, the time since that player's last accepted shot, and the distance between the claimed start and where the server sees the shooter. Only then does it act, and it tells the player the reason when it refuses.
+*Follow-up: what did you not validate?* The aim direction. Any direction is a legal aim, so there is nothing to compare it with. I only make it one unit long before using it.
+
+**Why does the server not trust the client's "I hit it"?**
+The client is the only machine with a reason to lie about that. If the server accepted a hit report, a changed client would send one with every click, from anywhere, through walls. So the client sends a request to fire, and the server runs the trace against its own copy of the world.
+*Follow-up: games do let clients report hits sometimes. When?* When responsiveness matters more than strictness, and the server can still check that the claim was possible: the range, the line of sight, the timing. That is client-side hit detection with server verification.
+
+**What is the difference between a reliable and an unreliable RPC?**
+A reliable RPC is sent again until it is acknowledged, and reliable RPCs arrive in order. An unreliable one is sent once and may be lost. I use reliable for something the player asked for or must be told, such as the fire request and the refusal. I use unreliable for cosmetic moments, such as the tracer and the growl.
+*Follow-up: why not make everything reliable?* Reliable RPCs wait in a buffer until they are acknowledged. Send too many, for example one every frame, and the buffer overflows and the connection is closed.
+
+**What is lag compensation, and why did you leave it out?**
+A client aims at where it saw the target, which is a little in the past. Lag compensation has the server keep a short history of positions, rewind the targets to the shooter's view of time, trace, and restore them. I left it out because the game is co-op on a local network with a large, fairly slow target, so the error is smaller than the target. The cost is that a client with a slow connection must lead a running tiger.
+*Follow-up: when would you add it?* For competitive play, for small or fast targets, or for play over the internet, where a miss that looked like a hit makes players stop trusting the game.
+
+**Why must a Server RPC be called on an actor the client owns?**
+The server only runs a client's Server RPC if that client's connection owns the actor. Otherwise any client could call functions on any actor in the world. A player owns their PlayerController and the pawn it possesses, so the dart gun is a component of the player's own character.
+*Follow-up: what happens if you call one on an actor you do not own?* The call is dropped, and the log gets a warning that the actor has no owning connection. Nothing runs on the server.
+
+**The growl is a Multicast, and the Sedated state is a RepNotify variable. Why not the same tool for both?**
+The state must be right for anyone, at any time, including a player who joins later, so it is a replicated variable. The growl is a moment. A player who joins ten seconds later should not hear it. Sending it as a Multicast also keeps it off the state: if it is lost, the game is still correct.
+*Follow-up: could you play the growl from the RepNotify when the state becomes Sedated?* Yes, and many games do. The risk is the late joiner: they receive Sedated as the current state, the RepNotify runs, and they hear a growl that happened before they arrived. You would then need a way to tell a fresh change from a catch-up.
+
+**What does `_Implementation` mean on an RPC function?**
+For a function marked as an RPC, Unreal writes the function with the plain name. That one decides where the call must run and sends it over the network if needed. I write the body under the same name plus `_Implementation`, and that body is what runs on the receiving machine.
+*Follow-up: what if the server itself calls a Server RPC?* The body runs right there, as an ordinary function call. That is how the listen-server host fires through exactly the same code as a client.
+
+**Why is the dart gun a component, and not code in the character class?**
+The request, the checks and the tuning values belong together, and they are not about being a character. As a component they sit in one small class that can be read on its own and added to any pawn. The character class stays as the template wrote it.
+*Follow-up: can a component have RPCs?* Yes, if the component replicates and its owning actor replicates. The RPCs travel through the owning actor's connection, so the ownership rule is the actor's.
+
+**Where do you keep a value such as "darts left", and why there?**
+In the GameState. The GameMode exists only on the server, so a client cannot read anything from it. The GameState exists on every machine, and its variables replicate. The server changes the value, and every HUD reads its own copy.
+*Follow-up: why not keep it on the player's character?* It belongs to the team, and it must outlive any one character. A value on a character is lost when that character is destroyed.
+
+**A shot is accepted, the trace misses, and a dart is still spent. Is that a bug?**
+No, it is a rule, and the code order shows it: the dart is taken before the trace. Only a refused request costs nothing. Spending on acceptance also makes the rule simple to state and hard to cheat, because the cost does not depend on anything the client can influence.
+*Follow-up: what does the shooter's client do while it waits for the answer?* In this project, nothing. It shows the shot when the Multicast arrives. A faster-feeling game would play the effect at once on the shooter's machine, and accept that it sometimes shows a shot the server then refuses.
+
+## Checkpoint
+
+- [ ] `BP_FirstPersonGameMode` has **Game State Class** set to `CryTigerGameState`.
+- [ ] With two players, a dart fired from the client window makes both windows print `Tiger: Groggy`, then `Tiger: Sedated`.
+- [ ] `Tiger growls` prints once with a `Server:` label and once with a `Client 1:` label.
+- [ ] A sleeping tiger wakes by itself and prints `Tiger: Flee`.
+- [ ] Clicking fast gives `Refused: Too Soon`, and the dart count in the log goes down by one.
+- [ ] Pressing **C** gives `Refused: Bad Position`, and the dart count does not change.
+- [ ] After six accepted shots the log says `EDartRefusal::NoDarts`, from either window.
+- [ ] A dart that passes close to a roaming tiger makes it flee.
+- [ ] You wrote `CheckShot` yourself, and you can say which value in it came from the client.
+- [ ] You can say which of the four RPCs are reliable, and why.
+- [ ] You can explain why the dart gun is on the player's own character.
+- [ ] You can say what lag compensation is, and what leaving it out costs a client.
+- [ ] **Wait Min** and **Wait Max** are back to `25` and `40`.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show `CryTigerGameState.h`, `CryTigerGameState.cpp`, `DartGunComponent.h`, `DartGunComponent.cpp`, `Tiger.h`, `Tiger.cpp`, `BP_Tiger`, `BP_FirstPersonCharacter` and `BP_FirstPersonGameMode`. Nothing from the Animals pack should be listed.
+
+```powershell
+git commit -m "U3: dart gun with a validated Server RPC, tiger sedation"
+```
+
+```powershell
+git tag ch-u3-dart
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → U4: Cage, day clock, win and lose.** The tiger is asleep at your feet and the timer is running. You hold a button to cage it, the server counts the seconds, and for the first time the round can be won or lost.

@@ -1,0 +1,934 @@
+---
+title: 'Sightings and Strays'
+description: 'Chapter 5 — real and false sightings, and how to keep a secret in a multiplayer game by never sending it to the client.'
+series: cry-tiger
+part: 5
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+The town starts reporting the tiger. Every 20 seconds a marker appears at a hiding spot. Half of the reports are the tiger. The other half are a deer. The server knows which is which, and it tells nobody, so the two of you have to walk there and look. This chapter is about keeping a secret in a multiplayer game, and the only way that works: the secret is never sent.
+
+**Built and checked with:** Unreal Engine 5.9 and Visual Studio 2022 (17.14).
+
+**Tag at the end:** [`ch-u5-sightings`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u5-sightings)
+
+## You will build
+
+1. A sighting posted by the server every 20 seconds, real or false, chosen by a roll that stays on the server.
+2. A deer, the stray, that the server puts at each false sighting and removes when the next sighting is posted.
+3. A tall beacon that every machine draws at the sighting, built from two numbers the server sends.
+4. A line on the HUD: `Sighting: 43 m`.
+5. Proof that a client is sent exactly the same values for a real sighting and a false one.
+
+<Callout type="note" title="Screenshot U5-01 goes here">
+
+the finished result. Two windows side by side, the orange beacon standing in the distance in both, and `Sighting: 43 m` at the top of each HUD.
+
+</Callout>
+
+The deer slides into place and stands like a statue. Animation is a later chapter, as it is for the tiger.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Sighting | A report that the tiger was seen at a hiding spot. One is active at a time |
+| Stray | A harmless animal that was mistaken for the tiger. In this game it is a deer |
+| Hidden information | Something the game knows and a player is not supposed to know, such as whether a sighting is real |
+| Modified client | A copy of the game that a player has changed, or reads with another program, to see or do what the game does not allow |
+| Spawn | To create an actor while the game is running, as opposed to placing it in the level in the editor |
+| Destroy | To remove an actor from the game while it is running |
+| Class reference | A variable that holds a kind of actor, not one actor. The server uses it to know what to spawn |
+| Beacon | The marker players see at a sighting. Here it is a tall glowing pole |
+| Emissive | A material colour that glows by itself and does not need light to fall on it |
+| Relevancy | The server's choice of which actors to send to which player. The next chapter is about it |
+
+## The idea first
+
+### A client can read everything it is sent
+
+In U2 you met the rule "tell clients the state, not the reasons", and a promise that a secret would be kept that way. This is that secret.
+
+Think about what a client is. It is a program running on a player's own machine. Every value the server sends arrives in that machine's memory. The player owns that machine. With the right tools they can read any value in it, whether your game shows it on screen or not.
+
+So there is one way to keep a secret from a client: **do not send it.** If the answer never leaves the server, there is nothing on the client to find.
+
+*Rejected: sending an "is real" flag and trusting the HUD not to show it.* It feels safe, because no widget displays the flag. But the flag is still in the client's memory, and the HUD is the only part of the client that is being polite about it. Hiding a value in the interface hides it from honest players only. Those are the players you did not need to hide it from.
+
+### What is sent, and what stays behind
+
+A sighting is three facts. Two are sent. One stays.
+
+| Fact | Where it lives | Who can read it |
+|---|---|---|
+| Where the marker is | Game state, replicated | Everyone |
+| A counter that goes up by one for each sighting | Game state, replicated | Everyone |
+| Whether it is the tiger | A private variable in the game mode | The server only |
+
+Remember the table from U1: the game mode exists on the server and nowhere else. A variable inside it is not hidden from clients by a setting. It is hidden because there is no game mode on a client to hold it.
+
+For a real sighting and a false one, the client receives the same two values, in the same way, at the same moment. Nothing in them differs.
+
+The counter has a second job. A late joiner receives the current marker position and the current number, because both are replicated variables. They see the same beacon as everyone else, the moment they arrive.
+
+*Rejected: a Multicast for each sighting.* "A sighting was posted at this position, now" sounds like a moment, and moments are what a Multicast is for. But a sighting stays true for 20 seconds. A player who joins in second 5 was not connected when the message went out, and would see no marker until the next one. By the rule from U2, anything that must still be true for a late joiner is a variable.
+
+### Players must go and look
+
+This is a design rule, and the code exists to serve it. The game is about doubt. A marker appears 40 metres away, the day is ending, and you have to decide whether to cross the map for it. If any screen told you "false", that decision would disappear, and the game with it.
+
+So the rule is strict: **players are never told which kind it is.** The host is a player too. The host's screen shows the same beacon and the same distance as the client's.
+
+### The gap this leaves
+
+Be exact about what this chapter protects, because an interviewer will ask.
+
+The answer itself, real or false, is never sent. That part is solid. But two things that are sent can give the answer away:
+
+- **The stray is a replicated actor.** When the server spawns the deer, every client is told that a deer now exists, and where. A modified client that lists its actors sees a deer appear at the marker, and knows the sighting is false without walking a step.
+- **The tiger is a replicated actor.** Every client is always told where the tiger is. A modified client can compare the tiger's position with the marker.
+
+An honest player sees neither, because both animals are far away and behind houses. A modified client does not need to see them.
+
+The proper fix has a name: **relevancy.** The server sends an actor only to the players who are near enough for it to matter. A deer 60 metres away would not exist on your machine at all until you walked towards it, and by then you could see it with your own eyes. The next chapter introduces relevancy and its main setting.
+
+This project accepts the gap. The map is small, the game is two friends on the same side, and a player who cheats here only spoils their own evening. In a competitive game you would not accept it. What matters is that you can say where the line is: **the roll is protected; the actors are not.**
+
+### The server spawns the stray
+
+The deer is created while the game runs, so something must create it. That something is the server.
+
+If a client spawned a deer, the deer would exist on that one machine. The server would not know about it, the other player would not see it, and a dart fired at it would be checked by a server that has no deer there. An actor the server spawns, with replication switched on, is copied to every client by Unreal. One deer, in one place, for everyone.
+
+### Every machine builds its own beacon
+
+The beacon is the opposite case. It is a pole of light. It makes no decision, and nothing can hit it. Everything about it follows from two replicated numbers: where it stands, and whether there has been a sighting yet.
+
+So the beacon is not replicated. One is placed in the level, which means every machine has its own copy from the start. Each copy reads the game state and moves itself. Replicating it would send the same position twice: once in the game state, and again as the actor's own location.
+
+This is a pattern you will use often. **Replicate the facts. Let each machine build the picture.**
+
+### Target Points again, and why not a new class
+
+The server needs a list of hiding spots to choose from. It finds every Target Point in the level, as the tiger does.
+
+*Rejected: a custom hiding-spot class.* A class of your own would be the right step if a spot needed data, such as a name to show or a flag saying "the tiger never rests here". Today a spot is a position. A Target Point already holds a position, and you placed eight of them in U2.
+
+## Steps
+
+This chapter is on both sides of the line. Choosing the sighting and spawning the deer are the server's decisions, so they are C++. The deer's body, the beacon and the HUD line are what a player sees, so they are Blueprint.
+
+You are about to change two headers. Close the editor first.
+
+### Part 1: Two more facts in the game state
+
+1. Close the editor.
+2. Open `CryTiger.slnx` in Visual Studio. Check the toolbar reads **Development Editor** and **Win64**.
+3. In **Solution Explorer**, open `CryTigerGameState.h`. Select everything in it with **Ctrl+A** and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "GameFramework/GameStateBase.h"
+    #include "CryTigerGameState.generated.h"
+
+    /** How the round stands. */
+    UENUM(BlueprintType)
+    enum class ERoundResult : uint8
+    {
+    	Playing,
+    	Won,
+    	Lost
+    };
+
+    /** Facts about the round that every player is allowed to know. */
+    UCLASS()
+    class CRYTIGER_API ACryTigerGameState : public AGameStateBase
+    {
+    	GENERATED_BODY()
+
+    public:
+    	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    	/** Seconds until the current day ends. Each machine works it out from DayEndsAt. */
+    	UFUNCTION(BlueprintPure, Category = "Round")
+    	float GetSecondsLeftInDay() const;
+
+    	/** Darts the team has left. The server changes it. Everyone can read it. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	int32 DartsLeft = 6;
+
+    	/** The current day, counted from 1. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	int32 Day = 1;
+
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	int32 DaysPerRound = 7;
+
+    	/** The server's clock time at which the current day ends. Sent once per day. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	float DayEndsAt = 0.0f;
+
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	ERoundResult Result = ERoundResult::Playing;
+
+    	/** Where the latest sighting was reported. Clients are never told whether it is real. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Sighting")
+    	FVector SightingLocation = FVector::ZeroVector;
+
+    	/** Counts sightings from 1. Zero means there has been none yet. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Sighting")
+    	int32 SightingNumber = 0;
+    };
+    ```
+
+    The last two variables are new. Read the comment above `SightingLocation`. There is no third variable saying whether the sighting is real, and that absence is the point of the chapter.
+4. Open `CryTigerGameState.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "CryTigerGameState.h"
+
+    #include "Net/UnrealNetwork.h"
+
+    void ACryTigerGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+    {
+    	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    	DOREPLIFETIME(ACryTigerGameState, DartsLeft);
+    	DOREPLIFETIME(ACryTigerGameState, Day);
+    	DOREPLIFETIME(ACryTigerGameState, DaysPerRound);
+    	DOREPLIFETIME(ACryTigerGameState, DayEndsAt);
+    	DOREPLIFETIME(ACryTigerGameState, Result);
+    	DOREPLIFETIME(ACryTigerGameState, SightingLocation);
+    	DOREPLIFETIME(ACryTigerGameState, SightingNumber);
+    }
+
+    float ACryTigerGameState::GetSecondsLeftInDay() const
+    {
+    	return FMath::Max(0.0f, DayEndsAt - (float)GetServerWorldTimeSeconds());
+    }
+    ```
+
+    Two new `DOREPLIFETIME` lines, one for each new variable. You know from U2 what happens when one is forgotten: the value never leaves the server.
+
+### Part 2: The server posts sightings
+
+**Read the plan before the code**
+
+```text
+When the round starts (server):
+    collect every Target Point in the level
+    the first sighting is due 5 seconds from now
+
+Every frame (server), after the day clock:
+    if the tiger is free and a sighting is due:
+        post a sighting
+        the next one is due one interval from now
+
+Post a sighting:
+    if there is a stray from the last sighting, destroy it
+    roll: is this one real?
+    if it is false:
+        pick a false spot
+        if there is no spot far enough away, make it a real one after all
+    if it is real:
+        the location is the hiding spot the tiger is at or heading to
+    if it is false:
+        the location is the false spot
+        spawn a stray there
+    store the location in the game state      (sent to everyone)
+    add one to the sighting number            (sent to everyone)
+    whether it is real is stored here only    (sent to nobody)
+
+Pick a false spot:
+    start an empty list of candidates
+    for each hiding spot:
+        skip it if it is the spot the tiger is at or heading to
+        if it is at least the minimum distance from the tiger, add it to the list
+    if the list is empty, the answer is "no spot"
+    otherwise the answer is a random spot from the list
+```
+
+**Write the header**
+
+5. Open `HuntGameMode.h`. Select everything and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "CryTigerGameMode.h"
+    #include "CryTigerGameState.h"
+    #include "HuntGameMode.generated.h"
+
+    class ATiger;
+
+    /** The rules of one round: the day clock, sightings, and how the round is won and lost. Server only. */
+    UCLASS()
+    class CRYTIGER_API AHuntGameMode : public ACryTigerGameMode
+    {
+    	GENERATED_BODY()
+
+    public:
+    	AHuntGameMode();
+
+    	virtual void Tick(float DeltaSeconds) override;
+
+    	/** Called by a player's cage component when a hold completes. */
+    	void TigerCaged();
+
+    protected:
+    	virtual void BeginPlay() override;
+
+    	UPROPERTY(EditAnywhere, Category = "Round")
+    	int32 DaysPerRound = 7;
+
+    	/** Length of one day. In seconds. */
+    	UPROPERTY(EditAnywhere, Category = "Round")
+    	float DayLength = 60.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Round")
+    	int32 StartingDarts = 6;
+
+    	/** Seconds between sightings. */
+    	UPROPERTY(EditAnywhere, Category = "Sightings")
+    	float SightingInterval = 20.0f;
+
+    	/** Chance that a sighting is the tiger. 0.5 is one in two. */
+    	UPROPERTY(EditAnywhere, Category = "Sightings")
+    	float RealChance = 0.5f;
+
+    	/** A false sighting is at least this far from the tiger. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Sightings")
+    	float FalseMinDistance = 3000.0f;
+
+    	/** The harmless animal that waits at a false sighting. Set in the Blueprint. */
+    	UPROPERTY(EditDefaultsOnly, Category = "Sightings")
+    	TSubclassOf<AActor> StrayClass;
+
+    private:
+    	ATiger* FindTiger();
+    	void EndRound(ERoundResult Result);
+
+    	void PostSighting(ATiger* TheTiger, ACryTigerGameState* Round);
+    	AActor* PickFalseSpot(ATiger* TheTiger) const;
+
+    	UPROPERTY()
+    	ATiger* Tiger = nullptr;
+
+    	/** Every Target Point in the level. */
+    	UPROPERTY()
+    	TArray<AActor*> HidingSpots;
+
+    	/** The stray at the current false sighting, if there is one. */
+    	UPROPERTY()
+    	AActor* Stray = nullptr;
+
+    	/** The server's clock time for the next sighting. */
+    	float NextSightingAt = 0.0f;
+
+    	/** Whether the current sighting is the tiger. This never leaves the server. */
+    	bool bSightingIsReal = false;
+    };
+    ```
+
+    Find the last variable, `bSightingIsReal`. Every other piece of round information you have written so far sits in the game state under a `UPROPERTY(Replicated, ...)` line. This one sits in the game mode, with no `UPROPERTY` line at all. It is an ordinary private variable in a class that only the server has.
+
+**Write the source**
+
+6. Open `HuntGameMode.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "HuntGameMode.h"
+
+    #include "Engine/TargetPoint.h"
+    #include "Engine/World.h"
+    #include "Kismet/GameplayStatics.h"
+    #include "Tiger.h"
+
+    AHuntGameMode::AHuntGameMode()
+    {
+    	PrimaryActorTick.bCanEverTick = true;
+    }
+
+    void AHuntGameMode::BeginPlay()
+    {
+    	Super::BeginPlay();
+
+    	ACryTigerGameState* Round = GetGameState<ACryTigerGameState>();
+    	if (Round == nullptr)
+    	{
+    		UE_LOG(LogTemp, Warning, TEXT("CryTiger: the Game State Class is not CryTigerGameState, so there is no round."));
+    		return;
+    	}
+
+    	Round->DartsLeft = StartingDarts;
+    	Round->Day = 1;
+    	Round->DaysPerRound = DaysPerRound;
+    	Round->DayEndsAt = GetWorld()->GetTimeSeconds() + DayLength;
+    	Round->Result = ERoundResult::Playing;
+
+    	UGameplayStatics::GetAllActorsOfClass(this, ATargetPoint::StaticClass(), HidingSpots);
+    	NextSightingAt = GetWorld()->GetTimeSeconds() + 5.0f;
+    }
+
+    void AHuntGameMode::Tick(float DeltaSeconds)
+    {
+    	Super::Tick(DeltaSeconds);
+
+    	ACryTigerGameState* Round = GetGameState<ACryTigerGameState>();
+    	if (Round == nullptr || Round->Result != ERoundResult::Playing)
+    	{
+    		return;
+    	}
+
+    	ATiger* TheTiger = FindTiger();
+    	if (TheTiger == nullptr)
+    	{
+    		// A level with no tiger, such as the template level, has no round.
+    		return;
+    	}
+
+    	bool bTigerFree = TheTiger->IsFree();
+
+    	// Out of darts with the tiger still up: nothing can catch it now.
+    	if (Round->DartsLeft <= 0 && bTigerFree)
+    	{
+    		EndRound(ERoundResult::Lost);
+    		return;
+    	}
+
+    	if (GetWorld()->GetTimeSeconds() >= Round->DayEndsAt)
+    	{
+    		if (Round->Day < DaysPerRound)
+    		{
+    			Round->Day = Round->Day + 1;
+    			Round->DayEndsAt = Round->DayEndsAt + DayLength;
+    		}
+    		else if (bTigerFree)
+    		{
+    			EndRound(ERoundResult::Lost);
+    		}
+    		// Otherwise the last day is over but the tiger is down.
+    		// The round waits: it ends when the tiger is caged, or when it wakes.
+    	}
+
+    	// No new sightings while the tiger is darted or asleep.
+    	if (bTigerFree && GetWorld()->GetTimeSeconds() >= NextSightingAt)
+    	{
+    		PostSighting(TheTiger, Round);
+    		NextSightingAt = GetWorld()->GetTimeSeconds() + SightingInterval;
+    	}
+    }
+
+    void AHuntGameMode::PostSighting(ATiger* TheTiger, ACryTigerGameState* Round)
+    {
+    	// Each new sighting replaces the last, and its stray with it.
+    	if (Stray != nullptr)
+    	{
+    		Stray->Destroy();
+    		Stray = nullptr;
+    	}
+
+    	bSightingIsReal = FMath::FRand() < RealChance;
+
+    	AActor* FalseSpot = nullptr;
+    	if (!bSightingIsReal)
+    	{
+    		FalseSpot = PickFalseSpot(TheTiger);
+    		if (FalseSpot == nullptr)
+    		{
+    			// Nowhere far enough away. Make it a real one instead.
+    			bSightingIsReal = true;
+    		}
+    	}
+
+    	FVector Location;
+    	if (bSightingIsReal)
+    	{
+    		// The hiding spot the tiger is at or heading to.
+    		AActor* TigerSpot = TheTiger->GetDestination();
+    		if (TigerSpot != nullptr)
+    		{
+    			Location = TigerSpot->GetActorLocation();
+    		}
+    		else
+    		{
+    			Location = TheTiger->GetActorLocation();
+    		}
+    	}
+    	else
+    	{
+    		Location = FalseSpot->GetActorLocation();
+
+    		if (StrayClass != nullptr)
+    		{
+    			Stray = GetWorld()->SpawnActor<AActor>(StrayClass, Location + FVector(0.0f, 0.0f, 100.0f), FRotator::ZeroRotator);
+    		}
+    	}
+
+    	// Clients receive the same two values for a real sighting and a false one.
+    	Round->SightingLocation = Location;
+    	Round->SightingNumber = Round->SightingNumber + 1;
+
+    	UE_LOG(LogTemp, Display, TEXT("CryTiger: sighting %d posted, real: %d"), Round->SightingNumber, bSightingIsReal);
+    }
+
+    void AHuntGameMode::TigerCaged()
+    {
+    	EndRound(ERoundResult::Won);
+    }
+
+    void AHuntGameMode::EndRound(ERoundResult Result)
+    {
+    	ACryTigerGameState* Round = GetGameState<ACryTigerGameState>();
+    	if (Round == nullptr || Round->Result != ERoundResult::Playing)
+    	{
+    		return;
+    	}
+
+    	Round->Result = Result;
+    	UE_LOG(LogTemp, Display, TEXT("CryTiger: the round is over, %s"), *UEnum::GetValueAsString(Result));
+    }
+
+    ATiger* AHuntGameMode::FindTiger()
+    {
+    	if (Tiger == nullptr)
+    	{
+    		Tiger = Cast<ATiger>(UGameplayStatics::GetActorOfClass(this, ATiger::StaticClass()));
+    	}
+
+    	return Tiger;
+    }
+    ```
+
+    One function is missing on purpose. The header promises `PickFalseSpot`, `PostSighting` calls it, and nothing here provides it. That one is yours.
+
+## Your turn
+
+Write `PickFalseSpot` in `HuntGameMode.cpp`, between `PostSighting` and `TigerCaged`. It is the last block of the plan: "Pick a false spot".
+
+- Copy its first line from the header, and put `AHuntGameMode::` in front of the function's name. Look at how `FindTiger` does it at the bottom of the file. The word `const` stays at the end of the line.
+- An empty list of actors is one line: `TArray<AActor*> Candidates;`. You add to it with `Candidates.Add(...)`.
+- The loop over `HidingSpots` is the same loop the tiger uses in `PickSpotAwayFromPlayers`.
+- The tiger answers two of your questions. `TheTiger->GetDestination()` is the spot it is at or heading to. `TheTiger->GetActorLocation()` is where it is now.
+- "Skip it" is the word `continue;`.
+- The minimum distance is `FalseMinDistance`. Measure with `FVector::Dist2D`, as the tiger does.
+- "No spot" is `nullptr`. Read `PostSighting` to see what it does when it is handed `nullptr`.
+- Look at `PickRandomSpot` in `Tiger.cpp` for how to take a random item from a list.
+
+Write it before you read "The code". There is one order of lines here that crashes the game when the list is empty, and it is worth finding by yourself.
+
+7. When you have written it, press **F5**. If the build fails, read the first error in the **Error List**. The editor opens when the build succeeds.
+
+## Steps, continued
+
+### Part 3: A deer for the false sightings
+
+The server now wants something to spawn. You make it as a Blueprint, so the model is chosen in the editor and no asset path is written in code.
+
+8. In the Content Browser open `Content/CryTiger/Blueprints`. Right-click, choose **Blueprint Class**, and pick **Character**. Name it `BP_Stray` and double-click it.
+
+    A Character is more than a deer that stands still needs. You use it because it is the same kind of body as the tiger: the same capsule, the same way of being sent to clients. From across the map the two should be hard to tell apart.
+9. In the **Components** panel click **Mesh**. In Details, open the **Skeletal Mesh Asset** dropdown, type `deer`, and choose the deer from the Animals pack.
+10. Click the **Viewport** tab. With **Mesh** still selected, set **Location Z** to `-88`, and set **Rotation Z** to the value that made your tiger face along the red arrow in U2. That was `-90` unless you changed it.
+
+    <Callout type="note" title="Screenshot U5-02 goes here">
+
+    the BP_Stray Viewport. The deer standing at the bottom of the capsule, facing along the red arrow.
+
+    </Callout>
+11. Click the **Class Defaults** button on the toolbar. In the Details search box type `Replicates`. Check that **Replicates** is ticked. Tick it if it is not.
+
+    This is the switch that makes the server's deer appear on every client. With it off, the host would see a deer and the other player would see an empty field.
+
+    <Callout type="note" title="Screenshot U5-03 goes here">
+
+    BP_Stray Class Defaults with the Replication category open and Replicates ticked.
+
+    </Callout>
+12. Clear the search box and type `Auto Possess AI`. Set **Auto Possess AI** to **Placed in World or Spawned**.
+
+    A Character only obeys gravity when a controller owns it. The default gives a controller to characters you place in the editor, and none to characters spawned during play. The server spawns the deer one metre above the ground. Without this setting it would hang there.
+13. Click **Compile**, then **Save**.
+14. In the Content Browser open `Content/FirstPerson/Blueprints` and double-click `BP_FirstPersonGameMode`. If it opens as one wide Details panel, you are already looking at its Class Defaults. If it opens as a full Blueprint editor, click **Class Defaults**.
+15. Find the **Sightings** category. Your four C++ values are there. Open the **Stray Class** dropdown and choose `BP_Stray`.
+
+    This is the class reference from the header. The C++ says "spawn whatever Stray Class holds". The Blueprint says what that is.
+
+    <Callout type="note" title="Screenshot U5-04 goes here">
+
+    BP_FirstPersonGameMode Class Defaults, Sightings category: Sighting Interval 20, Real Chance 0.5, False Min Distance 3000, Stray Class set to BP_Stray.
+
+    </Callout>
+16. Click **Compile**, then **Save**.
+
+Do not drag `BP_Stray` into the level. The level starts with no deer in it. The server makes one when it needs one.
+
+### Part 4: A beacon every machine builds for itself
+
+First a material that glows, so the beacon can be seen at dusk from across the map.
+
+17. In the Content Browser open `Content/CryTiger`. If there is no `Materials` folder, right-click, choose **New Folder**, and name it `Materials`. Open it.
+18. Right-click, choose **Material**, and name it `M_Beacon`. Double-click it. The Material Editor opens with one large node, named `M_Beacon`.
+19. Click the large `M_Beacon` node. In the Details panel on the left, set **Shading Model** to **Unlit**. Most of the node's pins go grey. An unlit material ignores the sun, so it looks the same on day 1 and on day 7.
+20. Right-click the empty graph, type `Constant3Vector`, and choose it. This node holds one colour.
+21. Click the new node. In Details, click the colour bar beside **Constant**, and set **R** to `1`, **G** to `0.4` and **B** to `0`. Click **OK**. That is a strong orange.
+22. Drag from the node's top output pin onto the **Emissive Color** pin of the `M_Beacon` node.
+
+    <Callout type="note" title="Screenshot U5-05 goes here">
+
+    the M_Beacon graph. One orange Constant3Vector wired to Emissive Color, with Shading Model set to Unlit.
+
+    </Callout>
+23. Click **Apply**, then **Save**, and close the Material Editor.
+
+Now the beacon.
+
+24. Open `Content/CryTiger/Blueprints`. Right-click, choose **Blueprint Class**, and pick **Actor**. Name it `BP_SightingBeacon` and double-click it.
+25. In the **Components** panel click **Add**, type `Cylinder`, and choose **Cylinder**.
+26. With **Cylinder** selected, in Details set **Location** to `0`, `0`, `1500` and **Scale** to `0.3`, `0.3`, `30`.
+
+    The cylinder is one metre wide and one metre tall before scaling. It is now 30 centimetres wide and 30 metres tall. A shape is measured from its middle, so lifting it 15 metres puts its foot on the ground.
+27. In Details, find **Materials** and set **Element 0** to `M_Beacon`.
+28. In Details, find **Collision** and set **Collision Presets** to **NoCollision**.
+
+    Do not skip this. A cylinder blocks things by default. A beacon standing at a real sighting would stop your dart in front of the tiger, and it would cut a hole in the NavMesh that the tiger then walks around.
+
+    <Callout type="note" title="Screenshot U5-06 goes here">
+
+    the BP_SightingBeacon Viewport. A tall thin orange pole standing on the grid, with Collision Presets showing NoCollision.
+
+    </Callout>
+29. Click the **Event Graph** tab. Find the grey **Event Tick** node. Right-click the empty graph beside it and add **Get Game State**.
+30. Drag from the **Return Value** of **Get Game State**, type `Cast To CryTigerGameState`, and choose it. Connect the white pin of **Event Tick** to the white input pin of the cast.
+
+    You did the same in the HUD in U4. Unreal hands you a general game state, and the cast says "treat it as mine, so I can read my variables".
+31. Drag from the **As Cry Tiger Game State** pin, type `Sighting Number`, and choose **Get Sighting Number**.
+32. Drag from **Sighting Number**, type `==`, and choose **Equal**. Leave the second box at `0`.
+33. Drag from the white output pin of the cast, type `Set Actor Hidden In Game`, and choose it. Connect the red output of **Equal** to its **New Hidden** pin.
+
+    Read that as a sentence: "hide me while the sighting number is zero". The number is zero until the first sighting, so the beacon starts hidden.
+34. Drag from **As Cry Tiger Game State** again and choose **Get Sighting Location**.
+35. Drag from the white output pin of **Set Actor Hidden In Game**, type `Set Actor Location`, and choose it. Connect **Sighting Location** to its **New Location** pin.
+
+    <Callout type="note" title="Screenshot U5-07 goes here">
+
+    the finished beacon graph. Event Tick, Get Game State, the cast, Set Actor Hidden In Game fed by Sighting Number == 0, then Set Actor Location fed by Sighting Location.
+
+    </Callout>
+36. Click **Class Defaults** and type `Replicates` in the search box. Check that **Replicates** is **not** ticked. For a plain Actor it is off unless you turn it on, and here it stays off.
+37. Click **Compile**, then **Save**.
+38. Open `Lvl_Town`. Drag `BP_SightingBeacon` from the Content Browser into the level and set its **Location** to `0`, `0`, `0`. Press **Ctrl+S**.
+
+    You place exactly one. It is part of the level, so each machine that loads the level has its own.
+
+There is a short wait built into this design. On a client, the game state arrives a moment after the level starts. Until it does, the cast fails, nothing after it runs, and the beacon stays where it is. That is why the graph has nothing connected to **Cast Failed**: doing nothing is the right answer.
+
+### Part 5: The distance on the HUD
+
+A beacon tells you the direction. The HUD tells you how far, which is what you need to decide whether the walk is worth it.
+
+39. Open `Content/CryTiger/UI/WBP_HUD`. In the **Designer**, drag a **Text** from the Palette onto the **Canvas Panel** in the Hierarchy. Rename it `Txt_Sighting`.
+40. With `Txt_Sighting` selected, in Details:
+    - Open the **Anchors** dropdown and choose the top centre preset.
+    - Set **Position X** to `0` and **Position Y** to `40`.
+    - Set **Alignment** to `0.5` and `0`.
+    - Tick **Size To Content**.
+    - Delete everything in the **Text** box, so it is empty.
+
+    <Callout type="note" title="Screenshot U5-08 goes here">
+
+    the WBP_HUD Designer with Txt_Sighting selected at the top centre of the screen.
+
+    </Callout>
+41. Beside the **Text** box, click **Bind**, then **Create Binding**. The view switches to the graph of a new function. It has a purple entry node and a **Return Node**, joined by a white wire.
+42. Right-click the graph and add **Get Game State**. Drag from its **Return Value** and add **Cast To CryTigerGameState**.
+43. Drag from the white pin of the purple entry node onto the white input pin of the cast. The old wire to the **Return Node** disappears.
+44. Drag from **As Cry Tiger Game State** and choose **Get Sighting Number**. Drag from it, type `==`, and choose **Equal**. Leave the second box at `0`.
+45. Drag from the white output pin of the cast and add **Branch**. Connect the red output of **Equal** to its **Condition** pin.
+46. Connect the **True** pin of the **Branch** to the white pin of the **Return Node**. Leave that node's **Return Value** box empty.
+
+    That is the blank line: while there has been no sighting, the text is empty.
+47. Right-click the graph and add **Get Owning Player Pawn**. Drag from its **Return Value** and add **Get Actor Location**.
+
+    In a widget, the owning player is the player whose screen this is. Each machine measures from its own player. No distance is sent over the network.
+48. Drag from **As Cry Tiger Game State** and choose **Get Sighting Location**.
+49. Right-click the graph, type `Distance`, and choose **Distance (Vector)**. Connect **Get Actor Location** to **V1** and **Sighting Location** to **V2**.
+50. Drag from the output of **Distance (Vector)**, type `/`, and choose **Divide**. Type `100` in the second box. Unreal counts in centimetres, and a player reads metres.
+51. Drag from the output of **Divide**, type `Round`, and choose **Round**. This drops the decimals, so the HUD reads `43` and not `43.27`.
+52. Right-click the graph and add **Format Text**. In its **Format** box type exactly this, and press **Enter**:
+
+    ```text
+    Sighting: {Metres} m
+    ```
+
+    A new input pin named **Metres** appears on the node. A word in curly brackets is a blank that the node fills in.
+53. Connect the output of **Round** to the **Metres** pin.
+54. Drag from the **False** pin of the **Branch**, type `Return`, and choose **Add Return Node**. Connect the **Result** of **Format Text** to its **Return Value**.
+
+    <Callout type="note" title="Screenshot U5-09 goes here">
+
+    the finished binding function. The cast, the Branch on Sighting Number == 0, the empty Return Node on True, and Distance, Divide, Round and Format Text feeding the Return Node on False.
+
+    </Callout>
+55. Click **Compile**, then **Save**.
+
+### Part 6: Play it, and try to find the answer
+
+The first test is about timing, and 20 seconds between sightings makes it slow. Shorten it while you watch.
+
+56. Open `BP_FirstPersonGameMode`, and in the **Sightings** category set **Sighting Interval** to `8`. **Compile** and **Save**.
+57. Open **Window → Output Log** and type `CryTiger: sighting` in its search box.
+58. With `Lvl_Town` open, check the play settings still say `2` players and **Play As Listen Server**, then press **Play**.
+
+    For about five seconds there is no beacon, and no sighting line on either HUD. Then the orange pole appears at one of the hiding spots, in the same place in both windows. Both HUDs show a distance. The Output Log shows one line:
+
+    ```text
+    CryTiger: sighting 1 posted, real: 1
+    ```
+
+    The last number is `1` for a real sighting and `0` for a false one. Yours may be either.
+59. Stand still and watch three more sightings arrive. Count the seconds between them: eight. The number in the log goes up by one each time.
+
+    The beacon does not always move. Two real sightings in a row mark the same spot if the tiger has not chosen a new one. The number still rises, so the server did post it.
+
+    <Callout type="note" title="Screenshot U5-10 goes here">
+
+    the Output Log filtered to `CryTiger: sighting`, showing four or five lines with a mix of `real: 1` and `real: 0`.
+
+    </Callout>
+60. Now look for the answer anywhere a player could see it. Look at both HUDs. Look at both beacons. Compare a `real: 1` sighting with a `real: 0` one.
+
+    There is no difference. The same pole, the same colour, the same kind of text. The log line is the only place the answer appears, and the log is written by the game mode, which exists on the server only. The host player is not told either. The Output Log is your window into the server as a developer. A player has no such window.
+61. Press **Esc**. Open `BP_FirstPersonGameMode` and set **Sighting Interval** back to `20`. **Compile** and **Save**.
+
+    The next tests need you to reach the beacon before it moves. From the middle of the map, a hiding spot is a 7 to 10 second run.
+62. Press **Play**. Wait for a line that ends `real: 0`. In the **client** window, run to the beacon. Watch the HUD count down as you go.
+
+    A deer is standing at the foot of the pole. Look at the host window and turn towards the beacon: the same deer, in the same place. One machine created it. Both were sent it.
+
+    <Callout type="note" title="Screenshot U5-11 goes here">
+
+    a false sighting from close up. The deer standing at the foot of the beacon, with the HUD reading a few metres.
+
+    </Callout>
+63. Fire a dart at the deer.
+
+    **Darts Left** drops by one on both HUDs. Every accepted shot uses a dart, and the server does not care what you thought you were aiming at. A false sighting can cost you more than the walk.
+64. Stay beside the deer until the next sighting is posted. The deer vanishes in both windows at the moment the new log line appears. Each new sighting replaces the last, and its stray goes with it.
+65. Wait for a line that ends `real: 1`, and run to that beacon.
+
+    The tiger is there, or walking towards it. When you come within 8 metres it runs, as it has done since U2. You found it, you scared it, and the next real sighting will show where it went.
+
+    <Callout type="note" title="Screenshot U5-12 goes here">
+
+    a real sighting. Both windows, the tiger near the foot of the beacon.
+
+    </Callout>
+66. Dart the tiger. Watch the Output Log while it runs and while it sleeps.
+
+    No sighting line appears, however long it is down. The old beacon stays where it was. The town stops reporting a tiger that is no longer walking about, and the two of you are left to find it by the growl. When it wakes, a new sighting is posted at once, because one has been due the whole time.
+67. Press **Esc**.
+
+<InstructorNotes title="teaching this live">
+
+Before step 60, ask the room where on the client the answer is stored. Let them search both windows. Then ask the harder question: "The answer is not sent. Name one thing that is sent, and gives the answer away." Someone will find the deer. That is the moment to draw the line between the roll, which is protected, and the actors, which are not, and to say the word relevancy for the first time.
+
+</InstructorNotes>
+
+## The code
+
+Here is `PickFalseSpot`. Compare it with yours.
+
+```cpp
+AActor* AHuntGameMode::PickFalseSpot(ATiger* TheTiger) const
+{
+	TArray<AActor*> Candidates;
+
+	for (AActor* Spot : HidingSpots)
+	{
+		if (Spot == TheTiger->GetDestination())
+		{
+			continue;
+		}
+
+		if (FVector::Dist2D(Spot->GetActorLocation(), TheTiger->GetActorLocation()) >= FalseMinDistance)
+		{
+			Candidates.Add(Spot);
+		}
+	}
+
+	if (Candidates.Num() == 0)
+	{
+		return nullptr;
+	}
+
+	return Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+}
+```
+
+Four things to check in yours:
+
+- **The empty check comes before the random pick.** With an empty list, `Candidates.Num() - 1` is minus one. Asking for the item at a position that does not exist stops the game with an error. Returning `nullptr` first is what makes `PostSighting` able to say "make it a real one after all".
+- **The distance is measured from the tiger.** Not from a player. The rule is "away from the tiger", so that a false sighting can never be a real one by accident.
+- **The tiger's destination is skipped, even when it is far away.** A tiger that has started a long walk can be 60 metres from the spot it is heading to. That spot passes the distance check. Marking it would be a "false" sighting that the tiger then walks into.
+- **`>=`, not `<`.** A candidate is a spot at least the minimum distance away. Turn the comparison round and every false sighting lands beside the tiger.
+
+### `PostSighting`, in order
+
+Read the function again with the plan beside it.
+
+- **The old stray goes first.** `Stray` remembers the deer from the last false sighting, or `nullptr` if there is none. Destroying it on the server removes it from every client.
+- **The roll.** `FMath::FRand()` gives a number from 0 to 1. With `RealChance` at `0.5`, it is below that half of the time. The result goes into `bSightingIsReal` and is used for the rest of this function. It is never copied anywhere else.
+- **The way out when there is no false spot.** If `PickFalseSpot` returns `nullptr`, the sighting becomes real. A sighting is always posted. The server never skips one, because a missing sighting would itself be information.
+- **The location.** For a real sighting it is the tiger's destination. The tiger's own position is used only if it has no destination, so that `Location` always has a value.
+- **The spawn.** Only in the false branch, and only if `StrayClass` was set in the Blueprint. If you forgot step 15, there is no crash. There is a beacon with nothing under it.
+- **The two lines that are sent.** `SightingLocation` and `SightingNumber` are set the same way in both cases. Unreal copies them to every client.
+- **The log line.** This is the server writing in its own notebook. A log is a file on the machine that wrote it. It is not sent.
+
+### New pieces of C++ in the header
+
+| Line | What it means |
+|---|---|
+| `FVector SightingLocation = FVector::ZeroVector;` | A position in the level: three numbers, X, Y and Z. `ZeroVector` is `0, 0, 0`, the starting value |
+| `TSubclassOf<AActor> StrayClass;` | A class reference. It does not hold an actor. It holds a kind of actor, chosen in the editor. `<AActor>` says "any kind of actor is allowed" |
+| `UPROPERTY(EditDefaultsOnly, ...)` | Shows the variable in a Blueprint's Class Defaults and nowhere else. `EditAnywhere` would also show it on each copy placed in a level. A game mode is never placed in a level, so the narrower word is the honest one |
+| `bool bSightingIsReal = false;` with nothing above it | The line this chapter exists for. No `UPROPERTY`, so Unreal does not know the variable exists. It cannot be replicated, shown in the editor, or read by a Blueprint. It is plain memory on the server |
+| `AActor* Stray = nullptr;` under `UPROPERTY()` | A note of which deer is in the level now. The `UPROPERTY()` is there for the reason you met in U2: Unreal must be able to see that the object is in use. It is not marked `Replicated`. The deer replicates itself; this note about it stays on the server |
+| `float NextSightingAt` | A time on the server's clock. Comparing the clock with a stored time is the same pattern as `DayEndsAt` in U4 |
+
+### New pieces of C++ in the source
+
+| Line | What it means |
+|---|---|
+| `FMath::FRand()` | A random decimal number from 0 to 1. `FMath::FRand() < RealChance` is the usual way to write "with this chance" |
+| `Stray->Destroy();` | Removes the actor from the game. Called on the server for a replicated actor, it removes it from every client too |
+| `Stray = nullptr;` after `Destroy()` | The deer is gone, so the note is cleared. Otherwise the next sighting would try to destroy a deer that no longer exists |
+| `GetWorld()->SpawnActor<AActor>(A, B, C)` | Creates an actor while the game runs, and gives back a pointer to it. It takes three things, listed in the next three rows |
+| `StrayClass` (first) | What to create. Here, whatever class the Blueprint chose |
+| `Location + FVector(0.0f, 0.0f, 100.0f)` (second) | Where. Adding two vectors adds X to X, Y to Y and Z to Z, so this is "the spot, one metre higher". A Character's position is its middle, not its feet. Spawned exactly at the spot, the deer would start half inside the ground |
+| `FRotator::ZeroRotator` (third) | Which way it faces. A rotator is three angles. All zero means "facing along the X direction, standing upright" |
+| `TArray<AActor*> Candidates;` | A new, empty list that lives only while this function runs. In U2 the list was a variable of the tiger. This one is made, used and thrown away each time |
+| `Candidates.Add(Spot);` | Puts one more item at the end of the list |
+| `Candidates.Num() == 0` | "Is the list empty?" `Num()` is how many items it holds |
+| `!bSightingIsReal` | `!` means "not", as in `!HasAuthority()`. "If the sighting is not real" |
+| `"... real: %d"` with `bSightingIsReal` | `%d` prints a whole number. Given a `bool`, it prints `1` for true and `0` for false |
+
+### C++ or Blueprint
+
+The roll, the choice of spot and the spawning are the server's decisions, so they are C++. They are in the game mode, the one class that cannot exist on a client. What a deer looks like, what a beacon looks like and how the distance is written are things a player sees, so they are Blueprint. When the beacon becomes a column of particles in a later chapter, only `BP_SightingBeacon` changes.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| The build fails with `unresolved external symbol ... PickFalseSpot` | The header promises `PickFalseSpot` and the `.cpp` has none yet | Finish "Your turn" |
+| The build fails with `'PickFalseSpot': is not a member of ...` or "overloaded member function not found" | Your first line does not match the header. Most often the `const` at the end is missing | Copy the line from `HuntGameMode.h` again, add `AHuntGameMode::` before the name, and keep `const` |
+| The build fails with "cannot open output file" | The editor was still running | Close the editor, then press F5 |
+| The game stops in Visual Studio with "Array index out of bounds" | `PickFalseSpot` picks a random item before checking that the list is not empty | Compare with "The code". The empty check comes first |
+| No sighting is ever posted, and there is no `sighting` line in the log | The Game Mode is not `HuntGameMode`, or you pressed Play in a level with no tiger | Open `Lvl_Town`. Then open `BP_FirstPersonGameMode`, choose **Class Settings**, and check **Parent Class** is `HuntGameMode` |
+| The log shows sightings, and no beacon appears in either window | No `BP_SightingBeacon` is placed in the level, or its graph starts from **Event BeginPlay** and not from **Event Tick** | Steps 29 and 38 |
+| The beacon appears in the host window only | The two new `DOREPLIFETIME` lines are missing, so the values never reach the client | Step 4 |
+| The beacon stands in the middle of the map from the first second | **Set Actor Hidden In Game** is not connected, or **Equal** compares with something other than `0` | Steps 32 and 33 |
+| The beacon is a grey pole, or black | `M_Beacon` is not on the cylinder, or the colour is wired to the wrong pin | Steps 22 and 27 |
+| Darts stop at the beacon, or the tiger walks around it | The cylinder still has collision | Step 28 |
+| Every sighting in the log says `real: 1` | **Stray Class** is set, but no spot is far enough from the tiger, so every false roll turns real. **False Min Distance** is too large for this map | Set it back to `3000` |
+| The log says `real: 0`, and there is no deer at the beacon | **Stray Class** is empty | Step 15 |
+| The deer is in the host window and not in the client window | `BP_Stray` does not replicate | Step 11 |
+| The deer hangs in the air | It has no controller, so it does not fall | Step 12 |
+| The deer is half sunk in the ground, or faces sideways | The mesh offset or rotation in `BP_Stray` | Step 10 |
+| The HUD shows `Sighting: 0 m` wherever you stand | **Distance (Vector)** has the same value on both pins, or one pin is not connected | Step 49 |
+| The HUD shows a number like `4327 m` | The divide by `100` is missing | Step 50 |
+| The HUD line is on screen before the first sighting, reading a large distance | The **True** pin of the **Branch** goes to the wrong **Return Node** | Step 46 |
+| The Message Log shows "Accessed None trying to read property" from `WBP_HUD` | The binding ran at a moment when this player had no character | Drag from **Get Owning Player Pawn**, add **Is Valid**, and only measure when it is valid |
+| The deer never disappears | `PostSighting` does not destroy the old stray, or the tiger is down and no new sighting is being posted | Check the first lines of `PostSighting` against step 6. If the tiger is asleep, nothing is wrong |
+| **Stray Class** is not offered in Class Defaults | The header was changed while the editor was open, so the editor is running old code | Close the editor and press F5 |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**How do you keep hidden information away from a player in a multiplayer game?**
+You do not send it. A client is a program on the player's own machine, and anything that arrives there can be read. So the secret lives in a place that only the server has, such as the game mode, and clients receive only what they are allowed to know. In my game the server knows whether a sighting is real, and clients receive a position and a counter that look the same either way.
+*Follow-up: where exactly does the secret live?* In a private variable of the game mode, with no `UPROPERTY`. The game mode is not created on clients, so there is nothing on a client that could hold it.
+
+**Why is hiding a value in the UI not hiding it?**
+The UI is the last step, after the value has already arrived. If the server replicates an "is real" flag and the HUD does not draw it, the flag is still in the client's memory. A memory reader or a modified build shows it. Only honest players are kept from it.
+*Follow-up: is that also true of a variable Blueprints cannot read?* Yes. `BlueprintReadOnly`, private, hidden in the UI: none of these matter once a value is replicated. What matters is whether it was sent.
+
+**Your secret is not sent. What can a modified client still work out in your game?**
+The answer, by a side road. The stray animal at a false sighting is a replicated actor, so a client is told it exists the moment it is spawned. The tiger is also replicated, so its position can be compared with the marker. I protected the roll, not the actors that follow from it.
+*Follow-up: how would you close that?* With relevancy. The server sends an actor only to players within a set distance of it. A stray far away would not exist on the client at all, and a player close enough to receive it can already see it.
+
+**Why did you accept that gap?**
+The map is 100 metres across and the default relevancy distance is 150 metres, so everything is sent to everyone. It is a co-op game for two friends, and cheating gains nothing against another person. Closing the gap means tuning relevancy distances against how far players need to see, which is real work for no gain here. In a competitive game I would do that work.
+*Follow-up: what is the cost of a short relevancy distance?* Actors pop into view when a player gets close, and anything that must be seen from far away, like the tiger across the map, can no longer be.
+
+**Why must the stray be spawned on the server?**
+An actor spawned on a client exists on that client only. The server does not know about it, cannot check a shot against it, and other players never see it. Spawned on the server with replication on, there is one actor and every client is sent a copy.
+*Follow-up: when is spawning on a client correct?* For things that are only looks and only for that player: a particle effect, a shell casing, a damage number.
+
+**Your beacon is in every player's game. Why is it not replicated?**
+It carries no information of its own. Its position and whether it is hidden both follow from two replicated values in the game state. Each machine has its own beacon, placed in the level, and moves it by reading those values. Replicating the actor as well would send the same position twice.
+*Follow-up: what is the general rule?* Replicate the facts, and let each machine build the picture from them.
+
+**Why are a sighting's values replicated variables and not a Multicast?**
+A sighting stays true for 20 seconds, so it is state, not a moment. A player who joins during those 20 seconds must see the marker. Replicated variables are sent to a late joiner with their current values. A Multicast is not sent again.
+*Follow-up: why a counter as well as a position?* Two real sightings in a row can mark the same spot. The position does not change, so nothing would tell a client that a new sighting was posted. The counter always changes.
+
+**What happens when there is no valid place for a false sighting?**
+The function that picks one returns `nullptr`, and the sighting becomes a real one. The server always posts something. If it skipped a sighting when no false spot was free, a missing sighting would tell players something about where the tiger is.
+*Follow-up: what bug does the empty check prevent?* Picking a random position in an empty list. The highest position would be minus one, and reading it stops the game.
+
+**The host is the server. Does the host player know which sightings are real?**
+Not through the game. The host's screen is built from the same game state values as the client's. The answer is in the server's memory and in its log, on the host's machine. On a listen server the host can always reach more than a client can, which is one reason competitive games use dedicated servers.
+*Follow-up: so can the host cheat?* Yes. A listen server trusts its host completely. That is the price of having no machine in the middle.
+
+## Checkpoint
+
+- [ ] With two players, the first beacon appears about five seconds in, at the same hiding spot in both windows.
+- [ ] Both HUDs show `Sighting:` and a distance in metres, and nothing before the first sighting.
+- [ ] The Output Log shows `CryTiger: sighting 3 posted, real: 0` style lines, 20 seconds apart.
+- [ ] You looked for the answer on the client's screen and on the host's screen and did not find it.
+- [ ] You walked to a false sighting and found the deer, in both windows.
+- [ ] You walked to a real sighting and scared the tiger.
+- [ ] The deer disappeared when the next sighting was posted.
+- [ ] A dart fired at the deer cost one dart.
+- [ ] No sighting was posted while the tiger was darted or asleep.
+- [ ] You wrote `PickFalseSpot` yourself, and you can say why the empty check comes first.
+- [ ] You can say what is protected in this chapter, what is not, and the name of the fix.
+- [ ] **Sighting Interval** is back to `20`.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show `CryTigerGameState.h`, `CryTigerGameState.cpp`, `HuntGameMode.h`, `HuntGameMode.cpp`, `BP_Stray`, `BP_SightingBeacon`, `M_Beacon`, `WBP_HUD`, `BP_FirstPersonGameMode` and `Lvl_Town`. Nothing from the Animals pack should be listed.
+
+```powershell
+git commit -m "U5: sightings and strays, the answer stays on the server"
+```
+
+```powershell
+git tag ch-u5-sightings
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → U6: The phone joins.** Until now both players have lived inside one PC, on a network with no delay and no distance. You put one of them on a phone, and find out what the server stops sending when a player is far away.

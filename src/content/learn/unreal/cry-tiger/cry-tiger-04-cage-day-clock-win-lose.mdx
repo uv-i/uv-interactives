@@ -1,0 +1,1103 @@
+---
+title: 'Cage, Day Clock, Win and Lose'
+description: 'Chapter 4 — the rules of a round on the server: a hold the server times, a day clock sent as a deadline, a HUD, and a round you can win and lose.'
+series: cry-tiger
+part: 4
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+Until now the hunt had no end. In this chapter a round gets rules: seven short days, a cage you close by holding a button for three seconds, and a result that both players see. Every rule runs on the server. The clients are sent only the facts they are allowed to know, and a player who joins halfway through sees the right day, the right dart count and the right result without one extra line of code.
+
+**Built and checked with:** Unreal Engine 5.9 and Visual Studio 2022 (17.14).
+
+**Tag at the end:** [`ch-u4-round`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-u4-round)
+
+## You will build
+
+1. A game state that carries the day, the end of the day, the darts and the result to every player.
+2. A game mode, `HuntGameMode`, that runs the day clock and decides when the round is won or lost.
+3. A cage component: hold **E** beside the sleeping tiger for three seconds, timed by the server.
+4. A HUD with the darts, the day, the seconds left, a cage progress bar and a result panel.
+5. A sun that gets dimmer each day.
+
+<Callout type="note" title="Screenshot U4-01 goes here">
+
+the finished result. Two windows side by side, both showing the panel "Tiger caged. You win." with the caged tiger in view.
+
+</Callout>
+
+This chapter is on both sides of the series rule. The round rules and the cage hold are decisions, so they are C++. The HUD, the **E** key and the sun are what a player sees or presses, so they are Blueprint.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Round | One full game, from the first day to a win or a loss |
+| Game state | The object that holds the facts of the round. Unlike the game mode, every machine has a copy |
+| Deadline | The moment something ends, written as a time on a clock. "The day ends at 120" is a deadline |
+| Countdown | The time still left before a deadline. It changes every frame |
+| Hold | Keeping a button pressed for a set time |
+| Owner | The one player a character belongs to. Your character's owner is you |
+| Owner-only replication | Sending a variable to the owner's machine and to nobody else |
+| Late joiner | A player who connects after the round has started |
+| Child class | A class built on top of another one. It gets everything the parent has, and adds its own |
+| Reparent | To change which class a Blueprint is a child of |
+| HUD | The text and bars drawn over the game picture. Short for "heads-up display" |
+| Binding | A small function attached to one property of a widget. Unreal runs it every frame and shows what it returns |
+| Level Blueprint | A Blueprint that belongs to one level and can reach the actors placed in it |
+| Lerp | A node that mixes two numbers. At 0 it gives the first, at 1 the second, at 0.5 the middle |
+| `double` | A decimal number with more digits than a `float`. Unreal uses it for clock time |
+
+## The idea first
+
+### The game mode decides, the game state tells
+
+In U1 you learned that the game mode exists on the server and nowhere else. That makes it the right home for rules: no client can read it, change it or even find it. It also makes it useless for showing anything, because a client has no game mode to look at.
+
+The game state is its partner. It exists on every machine, and its variables are replicated. So the work splits in two:
+
+- **The game mode decides.** "The day is over." "The darts are gone and the tiger is free: the round is lost."
+- **The game state tells.** It holds the results of those decisions as plain variables: `Day`, `DayEndsAt`, `DartsLeft`, `Result`.
+
+| Object | On the server | On your client | On another player's client |
+|---|---|---|---|
+| `HuntGameMode` (the rules) | Yes | **No** | **No** |
+| `CryTigerGameState` (the facts) | Yes | Yes | Yes |
+| Your `Cage` component | Yes | Yes | Yes, but without your progress value |
+
+The game state holds facts, not reasons. It says the result is Lost. It does not say which rule ended the round, and it never carries the tiger's position.
+
+### Send the deadline, not the countdown
+
+The HUD shows the seconds left in the day. The obvious way is a replicated variable `SecondsLeft` that the server lowers every frame. Count what that costs: a new value sent to every client, many times a second, for the whole round. And the number on a client is always a little old, because it was already out of date when it arrived.
+
+So the server sends something else: `DayEndsAt`, the time on the server's clock at which the day ends. That value changes once a day. Each machine then works out the seconds left for itself: the deadline, minus the server's clock time now.
+
+A client can do that sum because the game state keeps an estimate of the server's clock on every machine and corrects it regularly. You ask for it with one function, `GetServerWorldTimeSeconds`.
+
+There is a limit, and you should know it. A client's estimate of the server's clock is behind by about the time a message takes to travel. Two screens can differ by a fraction of a second. That does no harm, because a client's countdown is only a picture. The day ends when the **server's** clock passes the deadline.
+
+*Rejected: replicating the countdown.* It sends a value every frame to say what one value a day already says.
+
+### A hold that the server times
+
+Caging takes three seconds of holding a button beside the sleeping tiger. The question is which machine counts the three seconds.
+
+The client sends two messages and nothing else: "my button went down" and "my button came up". The server does the rest. Every frame it checks four things: the button is down, the round is still being played, the tiger is sedated, and the player is within 3 metres. While all four are true, a timer on the server grows. The moment one is false, the timer goes back to zero. When it reaches three seconds, the server cages the tiger.
+
+*Rejected: the client times the hold and reports "done".* A modified client would send "done" the moment the tiger went down, from the other side of the map. The server would have to believe it, or check everything again, and a check done once at the end cannot know whether the player stood there for three seconds. Whoever holds the timer holds the truth, so the server holds the timer.
+
+What can a cheating client still do? It can send "button down" without a finger on the key. That gains nothing. The three seconds, the distance and the tiger's state are all outside its reach.
+
+### One player's progress bar
+
+The server knows how far each hold has got, as a number from 0 to 1. One player needs to see it: the one who is holding. So `HoldProgress` is replicated with a condition, **owner only**. It travels to the machine of the player who owns that character and to no other.
+
+This is the same thinking as in U2: send each machine what it needs and nothing more. It saves traffic, and it is the habit that keeps secrets when the game has some.
+
+### What a late joiner sees
+
+A second player can join in the middle of day 4, with two darts left. Their screen must be right at once.
+
+It is, and you write nothing for it. When a client connects, Unreal sends it the game state actor with the current value of every replicated variable. `Day` arrives as 4. `DartsLeft` arrives as 2. `DayEndsAt` is a time on the server's clock, and the same game state brings the clock, so the countdown is right in the first second. If the round is already over, `Result` arrives as Won or Lost, and the result panel is on screen as soon as the HUD exists.
+
+*Rejected: a Multicast "you won" message.* This is the rule from U2 again. A Multicast reaches the players who are connected at that moment. A player who joins one second later would stand in a finished round with no result on screen. The result must still be true later, so it is a variable.
+
+### A game mode of our own
+
+The project already has a game mode in C++: `CryTigerGameMode`, the file the template made, where you added the player counter in U1.
+
+*Rejected: writing the round rules into that file.* It belongs to the template, and it already does a job. The rules go into a child class, `HuntGameMode`, that is ours from the first line to the last. A child gets everything its parent has, so the player counter still works. And when the next chapter replaces the rules file whole, the template's file is not touched.
+
+### A HUD that asks every frame
+
+The HUD uses **bindings**. A binding is a small function tied to one property, such as the text of a label. Unreal runs it every frame and shows the answer. This is polling again, as in the tiger's `Tick`.
+
+*Rejected for now: a HUD driven by events.* In that design each variable has a RepNotify, the RepNotify fires an event, and the HUD changes a label only when its value changes. Events win when a screen has many widgets, when a value is costly to work out, or on a phone where every frame counts. This HUD has six small reads. Bindings keep each one in a single place you can open and read. If the phone build in U6 shows the HUD costing time, this is the first thing to change.
+
+## Steps
+
+Open `CryTiger.slnx` in Visual Studio and check the toolbar reads **Development Editor** and **Win64**. Do not press **F5** yet. The first two steps change a header, so the editor must be closed.
+
+### Part 1: The facts of the round
+
+The game state from U3 holds one fact, the darts. It now gets the rest. This Part is C++.
+
+1. In Visual Studio open `CryTigerGameState.h`. Select everything in it with **Ctrl+A** and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "GameFramework/GameStateBase.h"
+    #include "CryTigerGameState.generated.h"
+
+    /** How the round stands. */
+    UENUM(BlueprintType)
+    enum class ERoundResult : uint8
+    {
+    	Playing,
+    	Won,
+    	Lost
+    };
+
+    /** Facts about the round that every player is allowed to know. */
+    UCLASS()
+    class CRYTIGER_API ACryTigerGameState : public AGameStateBase
+    {
+    	GENERATED_BODY()
+
+    public:
+    	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    	/** Seconds until the current day ends. Each machine works it out from DayEndsAt. */
+    	UFUNCTION(BlueprintPure, Category = "Round")
+    	float GetSecondsLeftInDay() const;
+
+    	/** Darts the team has left. The server changes it. Everyone can read it. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	int32 DartsLeft = 6;
+
+    	/** The current day, counted from 1. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	int32 Day = 1;
+
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	int32 DaysPerRound = 7;
+
+    	/** The server's clock time at which the current day ends. Sent once per day. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	float DayEndsAt = 0.0f;
+
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Round")
+    	ERoundResult Result = ERoundResult::Playing;
+    };
+    ```
+
+    Four variables are new, and all four are replicated. `GetSecondsLeftInDay` is not a variable. It is a function that each machine runs for itself.
+2. Open `CryTigerGameState.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "CryTigerGameState.h"
+
+    #include "Net/UnrealNetwork.h"
+
+    void ACryTigerGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+    {
+    	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    	DOREPLIFETIME(ACryTigerGameState, DartsLeft);
+    	DOREPLIFETIME(ACryTigerGameState, Day);
+    	DOREPLIFETIME(ACryTigerGameState, DaysPerRound);
+    	DOREPLIFETIME(ACryTigerGameState, DayEndsAt);
+    	DOREPLIFETIME(ACryTigerGameState, Result);
+    }
+    ```
+
+    One function is missing on purpose. The header promises `GetSecondsLeftInDay`, and nothing here provides it. That one is yours.
+
+## Your turn
+
+Write `GetSecondsLeftInDay` in `CryTigerGameState.cpp`, below `GetLifetimeReplicatedProps`. It is the whole idea of "send the deadline, not the countdown" in one line.
+
+```text
+Seconds left in the day:
+    take the time the day ends
+    take away the server's clock time, as this machine knows it
+    if the answer is below zero, give back zero
+```
+
+- The first line of the function is the line in the header with the class name and `::` in front of the function name, and without the `;`. Look at how `GetLifetimeReplicatedProps` does it in the same file.
+- The server's clock time comes from `GetServerWorldTimeSeconds()`. The game state already has that function. You call it with nothing in the brackets.
+- That function gives back a `double`. Your variable is a `float`. Write `(float)` in front of the call to turn the answer into a `float`.
+- `FMath::Max(A, B)` gives back the larger of two numbers. Think about which two numbers make "never below zero".
+- The function hands its answer back with `return`.
+
+Write it before you read "The code".
+
+3. When you have written it, press **F5**. If the build fails, read the first error in the **Error List**.
+
+### Part 2: The rules of the round
+
+The game mode is a decision-maker that only the server has, so it is C++. You will make a child of the template's game mode, then tell the game mode Blueprint to use it.
+
+**Create the class**
+
+4. In the editor choose **Tools → New C++ Class**.
+5. Click **All Classes**, type `CryTigerGameMode` in the search box, select it, and click **Next**.
+6. Set **Name** to `HuntGameMode`, leave the other boxes as they are, and click **Create Class**.
+
+    Unreal writes `HuntGameMode.h` and `HuntGameMode.cpp`, and compiles. If Visual Studio asks to reload the project, choose **Reload All**.
+7. Close the editor.
+
+**Read the plan before the code**
+
+```text
+When the level starts:
+    write the starting facts into the game state:
+        darts, day 1, days per round, the time day 1 ends, result Playing
+
+Every frame:
+    if the result is no longer Playing:  stop
+    if the level has no tiger:           stop
+
+    if the darts are gone and the tiger is free:
+        the round is lost
+        stop
+
+    if the server's clock has passed the end of the day:
+        if this was not the last day:
+            the day goes up by one
+            the end of the day moves one day length later
+        otherwise, if the tiger is free:
+            the round is lost
+        otherwise:
+            wait. The tiger is down. The round ends when it is caged or wakes
+
+When a cage hold completes:
+    the round is won
+
+To end the round:
+    if the result is no longer Playing:  stop
+    write the result into the game state
+```
+
+"Free" means the tiger is in Roam or Flee. The function `IsFree` on the tiger answers that, and you pasted it in U3.
+
+**Write the header**
+
+8. Open `HuntGameMode.h`. Select everything and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "CryTigerGameMode.h"
+    #include "CryTigerGameState.h"
+    #include "HuntGameMode.generated.h"
+
+    class ATiger;
+
+    /** The rules of one round: the day clock, and how the round is won and lost. Server only. */
+    UCLASS()
+    class CRYTIGER_API AHuntGameMode : public ACryTigerGameMode
+    {
+    	GENERATED_BODY()
+
+    public:
+    	AHuntGameMode();
+
+    	virtual void Tick(float DeltaSeconds) override;
+
+    	/** Called by a player's cage component when a hold completes. */
+    	void TigerCaged();
+
+    protected:
+    	virtual void BeginPlay() override;
+
+    	UPROPERTY(EditAnywhere, Category = "Round")
+    	int32 DaysPerRound = 7;
+
+    	/** Length of one day. In seconds. */
+    	UPROPERTY(EditAnywhere, Category = "Round")
+    	float DayLength = 60.0f;
+
+    	UPROPERTY(EditAnywhere, Category = "Round")
+    	int32 StartingDarts = 6;
+
+    private:
+    	ATiger* FindTiger();
+    	void EndRound(ERoundResult Result);
+
+    	UPROPERTY()
+    	ATiger* Tiger = nullptr;
+    };
+    ```
+
+**Write the source**
+
+9. Open `HuntGameMode.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "HuntGameMode.h"
+
+    #include "Engine/World.h"
+    #include "Kismet/GameplayStatics.h"
+    #include "Tiger.h"
+
+    AHuntGameMode::AHuntGameMode()
+    {
+    	PrimaryActorTick.bCanEverTick = true;
+    }
+
+    void AHuntGameMode::BeginPlay()
+    {
+    	Super::BeginPlay();
+
+    	ACryTigerGameState* Round = GetGameState<ACryTigerGameState>();
+    	if (Round == nullptr)
+    	{
+    		UE_LOG(LogTemp, Warning, TEXT("CryTiger: the Game State Class is not CryTigerGameState, so there is no round."));
+    		return;
+    	}
+
+    	Round->DartsLeft = StartingDarts;
+    	Round->Day = 1;
+    	Round->DaysPerRound = DaysPerRound;
+    	Round->DayEndsAt = GetWorld()->GetTimeSeconds() + DayLength;
+    	Round->Result = ERoundResult::Playing;
+    }
+
+    void AHuntGameMode::Tick(float DeltaSeconds)
+    {
+    	Super::Tick(DeltaSeconds);
+
+    	ACryTigerGameState* Round = GetGameState<ACryTigerGameState>();
+    	if (Round == nullptr || Round->Result != ERoundResult::Playing)
+    	{
+    		return;
+    	}
+
+    	ATiger* TheTiger = FindTiger();
+    	if (TheTiger == nullptr)
+    	{
+    		// A level with no tiger, such as the template level, has no round.
+    		return;
+    	}
+
+    	bool bTigerFree = TheTiger->IsFree();
+
+    	// Out of darts with the tiger still up: nothing can catch it now.
+    	if (Round->DartsLeft <= 0 && bTigerFree)
+    	{
+    		EndRound(ERoundResult::Lost);
+    		return;
+    	}
+
+    	if (GetWorld()->GetTimeSeconds() >= Round->DayEndsAt)
+    	{
+    		if (Round->Day < DaysPerRound)
+    		{
+    			Round->Day = Round->Day + 1;
+    			Round->DayEndsAt = Round->DayEndsAt + DayLength;
+    		}
+    		else if (bTigerFree)
+    		{
+    			EndRound(ERoundResult::Lost);
+    		}
+    		// Otherwise the last day is over but the tiger is down.
+    		// The round waits: it ends when the tiger is caged, or when it wakes.
+    	}
+    }
+
+    void AHuntGameMode::TigerCaged()
+    {
+    	EndRound(ERoundResult::Won);
+    }
+
+    void AHuntGameMode::EndRound(ERoundResult Result)
+    {
+    	ACryTigerGameState* Round = GetGameState<ACryTigerGameState>();
+    	if (Round == nullptr || Round->Result != ERoundResult::Playing)
+    	{
+    		return;
+    	}
+
+    	Round->Result = Result;
+    	UE_LOG(LogTemp, Display, TEXT("CryTiger: the round is over, %s"), *UEnum::GetValueAsString(Result));
+    }
+
+    ATiger* AHuntGameMode::FindTiger()
+    {
+    	if (Tiger == nullptr)
+    	{
+    		Tiger = Cast<ATiger>(UGameplayStatics::GetActorOfClass(this, ATiger::StaticClass()));
+    	}
+
+    	return Tiger;
+    }
+    ```
+
+    Look for `HasAuthority` in this file. It is not there. A game mode only ever exists on the server, so it never has to ask.
+10. Press **F5**.
+
+**Point the game mode Blueprint at the new class**
+
+The project's game mode is the Blueprint `BP_FirstPersonGameMode`. Its parent is `CryTigerGameMode`. You will change its parent to `HuntGameMode`. Everything set in the Blueprint stays as it is, because the new parent is a child of the old one.
+
+11. In the Content Browser open `Content/FirstPerson/Blueprints` and double-click `BP_FirstPersonGameMode`. If the window shows only a list of settings and a line saying it is a data only Blueprint, click **Open Full Blueprint Editor** in that line.
+12. On the toolbar click **Class Settings**.
+13. In Details, under **Class Options**, open the **Parent Class** dropdown and choose `HuntGameMode`. If Unreal asks whether you are sure, confirm.
+
+    <Callout type="note" title="Screenshot U4-02 goes here">
+
+    Class Settings with the Parent Class dropdown reading HuntGameMode.
+
+    </Callout>
+14. Click **Compile**, then click **Class Defaults** on the toolbar.
+15. In Details, check three boxes under **Classes**. **Game State Class** reads `CryTigerGameState`. **Default Pawn Class** reads `BP_FirstPersonCharacter`. **Player Controller Class** still names the template's controller Blueprint. If **Game State Class** reads anything else, set it to `CryTigerGameState` now.
+16. In the same panel find the **Round** category. It shows **Days Per Round** `7`, **Day Length** `60` and **Starting Darts** `6`. These are the numbers from your header.
+
+    <Callout type="note" title="Screenshot U4-03 goes here">
+
+    Class Defaults of BP_FirstPersonGameMode. The Round category with 7, 60 and 6, and Game State Class set to CryTigerGameState.
+
+    </Callout>
+17. Click **Save**.
+18. Open `Lvl_Town`, check the play settings still say `2` players and **Play As Listen Server**, and press **Play**.
+
+    The game looks as it did at the end of U3. The day clock is already running on the server. Nothing shows it yet. Press **Esc**.
+
+### Part 3: The cage, timed by the server
+
+The cage is a component, like the dart gun in U3. It sits on each player's character, so it exists on every machine. The part that decides runs on the server only. This Part is C++.
+
+**Create the class**
+
+19. In the editor choose **Tools → New C++ Class**.
+20. Pick **Actor Component** as the parent class and click **Next**.
+21. Set **Name** to `CageComponent` and click **Create Class**. If Visual Studio asks to reload the project, choose **Reload All**.
+22. Close the editor.
+
+**Read the plan before the code**
+
+The work is in one function, `TickComponent`. It is to a component what `Tick` is to an actor: Unreal calls it once every frame. Here is what it does, in order.
+
+It begins by asking the character it sits on whether this machine has authority. On a client the answer is no, and the function stops. A client's copy of the component never counts anything.
+
+On the server it finds the tiger. Then it works out one true-or-false answer, "can this player cage right now?". The answer is true only when four things are all true: the player is holding the button, there is a tiger, the tiger is sedated, and the player is within the cage distance. This is asked again every frame. A check made once when the button went down would miss a player who then walked away.
+
+If the answer is false, the timer and the progress both go back to zero, and the function stops. One rule covers letting go, stepping away and the tiger waking up.
+
+If the answer is true, the timer grows by the length of the frame. The progress is the timer divided by the hold time, kept between 0 and 1.
+
+When the timer reaches the hold time, the hold is over. The component clears its own values, then asks the tiger to go into the cage. The tiger checks its own state once more and answers yes or no. Only on a yes does the component tell the game mode that the tiger is caged.
+
+```text
+Every frame, on the server only:
+    find the tiger
+    can cage = button held
+               and there is a tiger
+               and the tiger is sedated
+               and the player is within the cage distance
+
+    if not can cage:
+        timer = 0, progress = 0
+        stop here for this frame
+
+    timer = timer + the length of this frame
+    progress = timer / hold time, kept between 0 and 1
+
+    if timer has reached hold time:
+        clear the button, the timer and the progress
+        ask the tiger to go into the cage
+        if it did:
+            tell the game mode the tiger is caged
+```
+
+**Write the header**
+
+23. Open `CageComponent.h`. Select everything and replace it with this:
+
+    ```cpp
+    #pragma once
+
+    #include "CoreMinimal.h"
+    #include "Components/ActorComponent.h"
+    #include "CageComponent.generated.h"
+
+    /** Lets a player cage a sedated tiger by holding a button. The server times the hold. */
+    UCLASS(ClassGroup = (CryTiger), meta = (BlueprintSpawnableComponent))
+    class CRYTIGER_API UCageComponent : public UActorComponent
+    {
+    	GENERATED_BODY()
+
+    public:
+    	UCageComponent();
+
+    	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+    	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    	/** Owning client: the cage button went down (true) or came up (false). */
+    	UFUNCTION(BlueprintCallable, Category = "Cage")
+    	void SetHolding(bool bNewHolding);
+
+    	/** From 0 to 1. Sent to the owning player only, for the progress bar. */
+    	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Cage")
+    	float HoldProgress = 0.0f;
+
+    protected:
+    	/** Client to server: "I am holding the button" or "I let go". */
+    	UFUNCTION(Server, Reliable)
+    	void ServerSetHolding(bool bNewHolding);
+
+    	/** Seconds the button must be held. */
+    	UPROPERTY(EditAnywhere, Category = "Cage")
+    	float HoldTime = 3.0f;
+
+    	/** The player must stay this close to the tiger. In centimetres. */
+    	UPROPERTY(EditAnywhere, Category = "Cage")
+    	float CageDistance = 300.0f;
+
+    private:
+    	/** Server: is the owning player holding the button? */
+    	bool bHolding = false;
+
+    	/** Server: seconds of unbroken hold so far. */
+    	float HeldFor = 0.0f;
+    };
+    ```
+
+**Write the source**
+
+24. Open `CageComponent.cpp`. Select everything and replace it with this:
+
+    ```cpp
+    #include "CageComponent.h"
+
+    #include "CryTigerGameState.h"
+    #include "Engine/World.h"
+    #include "GameFramework/Pawn.h"
+    #include "HuntGameMode.h"
+    #include "Kismet/GameplayStatics.h"
+    #include "Net/UnrealNetwork.h"
+    #include "Tiger.h"
+
+    UCageComponent::UCageComponent()
+    {
+    	PrimaryComponentTick.bCanEverTick = true;
+    	SetIsReplicatedByDefault(true);
+    }
+
+    void UCageComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+    {
+    	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    	// Only the player who is holding needs the progress bar.
+    	DOREPLIFETIME_CONDITION(UCageComponent, HoldProgress, COND_OwnerOnly);
+    }
+
+    void UCageComponent::SetHolding(bool bNewHolding)
+    {
+    	APawn* Holder = Cast<APawn>(GetOwner());
+    	if (Holder == nullptr || !Holder->IsLocallyControlled())
+    	{
+    		return;
+    	}
+
+    	ServerSetHolding(bNewHolding);
+    }
+
+    void UCageComponent::ServerSetHolding_Implementation(bool bNewHolding)
+    {
+    	bHolding = bNewHolding;
+    }
+
+    void UCageComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+    {
+    	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+    	if (!GetOwner()->HasAuthority())
+    	{
+    		return;
+    	}
+
+    	ACryTigerGameState* Round = GetWorld()->GetGameState<ACryTigerGameState>();
+    	ATiger* Tiger = Cast<ATiger>(UGameplayStatics::GetActorOfClass(this, ATiger::StaticClass()));
+
+    	// Checked again every frame: the button, the round, the tiger's state, and the distance.
+    	bool bCanCage = bHolding
+    		&& Round != nullptr
+    		&& Round->Result == ERoundResult::Playing
+    		&& Tiger != nullptr
+    		&& Tiger->GetTigerState() == ETigerState::Sedated
+    		&& FVector::Dist2D(GetOwner()->GetActorLocation(), Tiger->GetActorLocation()) < CageDistance;
+
+    	if (!bCanCage)
+    	{
+    		// Letting go, stepping away, the tiger waking, or the round ending all reset the hold.
+    		HeldFor = 0.0f;
+    		HoldProgress = 0.0f;
+    		return;
+    	}
+
+    	HeldFor = HeldFor + DeltaTime;
+    	HoldProgress = FMath::Clamp(HeldFor / HoldTime, 0.0f, 1.0f);
+
+    	if (HeldFor >= HoldTime)
+    	{
+    		bHolding = false;
+    		HeldFor = 0.0f;
+    		HoldProgress = 0.0f;
+
+    		if (Tiger->Cage())
+    		{
+    			AHuntGameMode* GameMode = GetWorld()->GetAuthGameMode<AHuntGameMode>();
+    			if (GameMode != nullptr)
+    			{
+    				GameMode->TigerCaged();
+    			}
+    		}
+    	}
+    }
+    ```
+
+    Read `SetHolding` and `ServerSetHolding`. The whole message a client can send is one `bool`. There is no time in it, no position and no tiger.
+25. Press **F5**.
+
+### Part 4: The E key
+
+Pressing a key is something a player does, so it is Blueprint. The pattern is the one you used for the dart gun.
+
+26. Open `BP_FirstPersonCharacter`.
+27. In the **Components** panel click **Add**, type `Cage`, and choose **Cage**. Name the new component `Cage`.
+28. Click the **Event Graph** tab. Right-click an empty part of the graph, type `keyboard e`, and choose **E** under **Keyboard Events**. You get a node with two white pins, **Pressed** and **Released**.
+29. Drag **Cage** from the Components panel into the graph. You get a small blue node.
+30. Drag from the **Cage** node and add **Set Holding**. Tick its **New Holding** box. Connect **Pressed** to its white input pin.
+31. Drag from the **Cage** node again and add a second **Set Holding**. Leave its **New Holding** box empty. Connect **Released** to its white input pin.
+
+    <Callout type="note" title="Screenshot U4-04 goes here">
+
+    the BP_FirstPersonCharacter graph. The E node with Pressed going to Set Holding ticked and Released going to Set Holding unticked, and Cage in the Components panel.
+
+    </Callout>
+32. Click **Compile**, then **Save**.
+
+Holding **E** now reaches the server. You cannot see it yet. The HUD is next.
+
+### Part 5: The HUD
+
+The HUD is one widget, `WBP_HUD`. Each value on it has a binding that reads the game state. This Part is Blueprint.
+
+**Lay it out**
+
+33. In the Content Browser open `Content/CryTiger/UI`. Right-click, choose **User Interface → Widget Blueprint**, pick **User Widget**, and name it `WBP_HUD`. Double-click it.
+34. From the **Palette**, drag a **Canvas Panel** onto the name `WBP_HUD` in the **Hierarchy** panel.
+35. Drag a **Text** onto the **Canvas Panel**. Rename it `Txt_Darts`. In Details set **Position X** to `40` and **Position Y** to `40`, and tick **Size To Content**.
+36. Drag two more **Text** widgets onto the **Canvas Panel**. Rename them `Txt_Day` and `Txt_Time`. Give both **Position X** `40`. Set **Position Y** to `80` for `Txt_Day` and `120` for `Txt_Time`. Tick **Size To Content** on both.
+37. Drag a **Progress Bar** onto the **Canvas Panel**. Rename it `Bar_Cage`. Open its **Anchors** dropdown and choose the bottom centre preset. Set **Position X** to `-200`, **Position Y** to `-120`, **Size X** to `400` and **Size Y** to `24`.
+
+    An anchor is the point of the screen a widget measures from. Anchored to the bottom centre, the bar stays near the bottom edge on any screen size.
+38. Drag a **Border** onto the **Canvas Panel**. Rename it `Panel_Result`. Choose the centre preset in **Anchors**. Set **Position X** to `-300`, **Position Y** to `-80`, **Size X** to `600` and **Size Y** to `160`. Set its **Brush Color** to black with **A** at `0.7`.
+39. Drag a **Text** onto `Panel_Result`. Rename it `Txt_Result`. Set its font **Size** to `36`, and set **Horizontal Alignment** and **Vertical Alignment** to centre.
+
+    <Callout type="note" title="Screenshot U4-05 goes here">
+
+    the WBP_HUD Designer. Three text lines top left, the bar at the bottom centre, the dark panel in the middle, and the Hierarchy listing all six names.
+
+    </Callout>
+
+**Bind the dart count**
+
+40. Select `Txt_Darts`. In Details, under **Content**, find **Text**. Click the **Bind** dropdown beside it and choose **Create Binding**.
+
+    Unreal opens a new graph with two nodes: a purple start node and a **Return Node**. This graph is a function. Unreal names it for you, something like `Get_Txt_Darts_Text_0`. Whatever reaches the **Return Value** pin is what the label shows.
+41. Right-click the graph and add **Get Game State**.
+42. Drag from its **Return Value** and add **Cast To CryTigerGameState**.
+
+    **Get Game State** hands you a plain game state. Your variables live on your own class. The cast says "treat this as a CryTigerGameState", and it fails safely if it is not one.
+43. Connect the white pin of the start node to the white input of the **Cast** node. Connect the top white output of the **Cast** node to the **Return Node**.
+44. Drag from **As Cry Tiger Game State** and add **Get Darts Left**.
+45. Right-click the graph and add **Append**. In its **A** box type `Darts: `, with a space after the colon. Drag **Darts Left** onto its **B** pin. Unreal adds a small conversion node.
+46. Drag from the **Return Value** of **Append** onto the **Return Value** pin of the **Return Node**. Unreal adds another conversion node. Click **Compile**.
+
+    Leave **Cast Failed** unconnected. On a client the game state arrives a moment after the level loads. Until it does, the cast fails, the function returns nothing, and the label is empty for that moment.
+
+    <Callout type="note" title="Screenshot U4-06 goes here">
+
+    the finished binding for Txt_Darts. Get Game State, the Cast, Darts Left, Append and the Return Node.
+
+    </Callout>
+
+**Bind the day**
+
+47. Click **Designer** at the top right. Select `Txt_Day`, and choose **Bind → Create Binding** beside **Text**. In the new graph repeat steps 41 to 43.
+48. Drag from **As Cry Tiger Game State** and add **Get Day**. Drag from it again and add **Get Days Per Round**.
+49. Add **Append** and click **Add pin** twice, so it has pins **A** to **D**. Type `Day ` in **A**, with a space after it. Connect **Day** to **B**. Type ` of ` in **C**, with a space on each side. Connect **Days Per Round** to **D**.
+50. Connect the **Return Value** of **Append** to the **Return Node**. The label will read `Day 2 of 7`.
+
+**Bind the seconds left**
+
+51. Go back to **Designer**, select `Txt_Time`, and choose **Bind → Create Binding** beside **Text**. Repeat steps 41 to 43.
+52. Drag from **As Cry Tiger Game State** and add **Get Seconds Left In Day**. This is your C++ function. The node has no white pins, because the function only reads.
+53. Drag from its **Return Value** and add **Ceil**. Ceil rounds a decimal number up to a whole one, so the label counts 60, 59, 58 and reaches 0 exactly when the day ends.
+54. Add **Append**. Type `Time: ` in **A**. Connect the output of **Ceil** to **B**. Connect the **Return Value** of **Append** to the **Return Node**.
+
+**Bind the cage bar**
+
+The bar does not read the game state. The progress lives on your own character's `Cage` component, and only your machine is sent it.
+
+55. Go back to **Designer**, select `Bar_Cage`, find **Percent** under **Progress**, and choose **Bind → Create Binding** beside it.
+56. Right-click the graph and add **Get Owning Player Pawn**. Drag from its **Return Value** and add **Cast To BP_FirstPersonCharacter**. Wire the white pins as in step 43.
+57. Drag from **As BP First Person Character** and add **Get Cage**. Drag from **Cage** and add **Get Hold Progress**. Connect **Hold Progress** to the **Return Value** of the **Return Node**.
+
+    A progress bar's **Percent** runs from 0 to 1, and so does **Hold Progress**. No sum is needed.
+
+**Bind the result panel**
+
+The panel is hidden while the result is Playing, and visible after.
+
+58. Go back to **Designer** and select `Panel_Result`. Under **Behavior** find **Visibility**, and choose **Bind → Create Binding** beside it. Repeat steps 41 to 43.
+59. Drag from **As Cry Tiger Game State** and add **Get Result**. Drag from **Result**, type `==`, and choose **Equal (Enum)**. Set the dropdown on the new node to **Playing**.
+60. Drag backwards from the **Return Value** pin of the **Return Node** and add **Select**. Connect the red output of **Equal (Enum)** to its **Index** pin. Set **False** to **Visible** and **True** to **Hidden**.
+
+    Read it aloud: "Is the result Playing? If true, hidden. If false, visible."
+61. Drag from **Cast Failed** and add a second **Return Node**. Set its **Return Value** to **Hidden**.
+
+    Without this step the panel would flash on a joining client for the moment before the game state arrives, because a function that returns nothing gives the first choice in the list, and that is Visible.
+
+    <Callout type="note" title="Screenshot U4-07 goes here">
+
+    the visibility binding for Panel_Result. Result, Equal (Enum) set to Playing, Select with Visible and Hidden, and the second Return Node on Cast Failed.
+
+    </Callout>
+62. Go back to **Designer**, select `Txt_Result`, and choose **Bind → Create Binding** beside **Text**. Repeat steps 41 to 43.
+63. Drag from **As Cry Tiger Game State** and add **Get Result**. Drag backwards from the **Return Value** of the **Return Node** and add **Select**. Connect **Result** to its **Index** pin. The node now has one box for each result: **Playing**, **Won** and **Lost**.
+64. Type `Tiger caged. You win.` in **Won** and `The tiger got away.` in **Lost**. Leave **Playing** empty.
+65. Click **Compile**, then **Save**.
+
+**Show it to the right player**
+
+A widget exists on one machine only. It is never replicated. So each machine must create its own HUD, once.
+
+The place is your character's **Event BeginPlay**, behind one check. Think about what each machine holds. With two players there are two characters, and both exist on both machines. **Event BeginPlay** therefore runs four times: twice in each window. Without a check, each window would create two HUDs, one for a character that is not yours. **Is Locally Controlled** is true for exactly one character on each machine: the one this machine's player controls.
+
+66. Open `BP_FirstPersonCharacter` and click the **Event Graph** tab. Find **Event BeginPlay**. If the graph has none, right-click and add it. If nodes are already connected to it, follow the white wire to the last node and continue from that node's white output.
+67. Drag from the white pin and add **Branch**.
+68. Right-click the graph, add **Is Locally Controlled**, and connect it to the **Condition** pin of **Branch**.
+69. Drag from the **True** pin and add **Create Widget**. In its **Class** dropdown choose `WBP_HUD`.
+70. Right-click the graph and add **Get Player Controller**. Connect it to the **Owning Player** pin of **Create Widget**.
+71. Drag from the **Return Value** of **Create Widget** and add **Add to Viewport**.
+
+    <Callout type="note" title="Screenshot U4-08 goes here">
+
+    Event BeginPlay in BP_FirstPersonCharacter. Branch on Is Locally Controlled, then Create Widget with WBP_HUD, then Add to Viewport.
+
+    </Callout>
+72. Click **Compile**, then **Save**.
+73. Open `Lvl_Town` and press **Play**.
+
+    Both windows show `Darts: 6`, `Day 1 of 7` and `Time:` counting down from 60. Compare the two countdowns. They show the same number, or differ by one for an instant. Neither window is being sent that number. Each is working it out from the same deadline. Press **Esc**.
+
+### Part 6: The sun gets dimmer
+
+Each day is a little darker than the one before. Light is something a player sees, so it is Blueprint. It goes in the Level Blueprint, because the sun is an actor placed in this level, and the Level Blueprint can reach placed actors directly.
+
+It needs no replication of its own. Every machine runs its own copy of the Level Blueprint, and every machine already has `Day`. Each one sets its own sun from a fact it was already sent. Replicating the light as well would send the same fact twice.
+
+74. With `Lvl_Town` open, click **DirectionalLight** in the **Outliner**.
+75. On the main toolbar click the **Blueprints** button (a small graph icon) and choose **Open Level Blueprint**.
+76. Right-click the graph and choose **Create a Reference to DirectionalLight**.
+77. Find **Event Tick**. If the graph has none, right-click and add it.
+78. Add **Get Game State**, drag from it, and add **Cast To CryTigerGameState**. Connect the white pin of **Event Tick** to the **Cast** node.
+79. Drag from **As Cry Tiger Game State** and add **Get Day**. Drag from **Day** and add **Subtract**, with `1` in the second box. Drag from the result and add **To Float (Integer)**.
+
+    This is how many days have passed: 0 on day 1, 6 on day 7.
+80. Drag from **As Cry Tiger Game State** and add **Get Days Per Round**. Drag from it and add **Subtract**, with `1` in the second box. Drag from the result and add **Max (Integer)**, with `1` in the second box. Drag from that result and add **To Float (Integer)**.
+
+    This is how many days can pass in a round: 6. The **Max** keeps it at 1 or more, so a round of one day never divides by zero.
+81. Drag from the first **To Float** and add **Divide**. Connect the second **To Float** to its lower pin.
+
+    The answer runs from 0 on the first day to 1 on the last. You turned both numbers into floats first for a reason: a whole number divided by a whole number gives a whole number, and 3 divided by 6 would be 0.
+82. Right-click the graph and add **Lerp**. Set **A** to `6` and **B** to `1.5`. Connect the output of **Divide** to **Alpha**.
+83. Drag from the **DirectionalLight** node and add **Set Intensity**. Unreal adds a **Light Component** node between them. Connect the top white output of the **Cast** node to **Set Intensity**, and the output of **Lerp** to **New Intensity**.
+
+    <Callout type="note" title="Screenshot U4-09 goes here">
+
+    the Level Blueprint. Event Tick, the Cast, the two subtractions, Divide, Lerp from 6 to 1.5, and Set Intensity on the DirectionalLight.
+
+    </Callout>
+84. Click **Compile**, then **Save**.
+
+### Part 7: Win it, lose it, join late
+
+Eight tests. Each one names what both windows show and what the Output Log shows. Open **Window → Output Log** and type `CryTiger:` in its search box before you start.
+
+**Win**
+
+85. Press **Play**. In the **client** window, find the tiger and dart it. Both windows print `Tiger: Groggy`, and it runs.
+86. Follow it. When it goes down, both windows print `Tiger growls` and `Tiger: Sedated`.
+87. Still in the client window, walk to within 3 metres of the tiger and hold **E**.
+
+    The bar at the bottom of the **client** window fills in three seconds. The bar in the **server** window does not move at all. The server is the machine doing the counting, and its own window shows nothing, because the progress is sent to the owner only.
+
+    <Callout type="note" title="Screenshot U4-10 goes here">
+
+    both windows during the hold. The bar half full in the client window and empty in the server window.
+
+    </Callout>
+88. Keep holding until the bar is full.
+
+    Both windows show the panel `Tiger caged. You win.` and print `Tiger: Caged`. The Output Log shows two lines, once each: `CryTiger: tiger state is now ETigerState::Caged` and `CryTiger: the round is over, ERoundResult::Won`.
+
+    <Callout type="note" title="Screenshot U4-11 goes here">
+
+    the Output Log filtered to `CryTiger:`, ending with the Caged line and the round is over, ERoundResult::Won line.
+
+    </Callout>
+89. Press **Esc**.
+
+**Let go early, and step away**
+
+90. Press **Play**, dart the tiger, and go to it when it is down. Hold **E** for about two seconds, then let go.
+
+    The bar empties at once. Hold again and it starts from nothing. The log shows no new line, because nothing was decided.
+91. Hold **E** and walk backwards while holding.
+
+    A little past 3 metres the bar empties, with your finger still on the key. Walk forward again, still holding. The bar starts from zero and fills. The server checks the distance every frame, not once.
+92. Press **Esc** before the bar is full.
+
+**The tiger wakes during a hold**
+
+Three seconds is too short to catch the tiger waking. Make the hold very long for one test.
+
+93. Open `BP_FirstPersonCharacter`, click **Cage** in the Components panel, and in Details set **Hold Time** to `60`. **Compile** and **Save**.
+94. Press **Play**, dart the tiger, go to it, and hold **E** without letting go.
+
+    The bar creeps up slowly. After 16 to 25 seconds the tiger wakes. Both windows print `Tiger: Flee`, it runs, and your bar drops to zero. No result panel appears. The log shows `tiger state is now ETigerState::Flee` and no line about the round.
+95. Press **Esc**. Set **Hold Time** back to `3`. **Compile** and **Save**.
+
+**Lose by days**
+
+96. Open `BP_FirstPersonGameMode`, click **Class Defaults**, and set **Day Length** to `5` and **Days Per Round** to `2`. **Compile** and **Save**.
+97. Press **Play** and do not fire.
+
+    Both windows show `Day 1 of 2` and count down from 5. At zero they change to `Day 2 of 2`, and the level gets darker in one step. Five seconds later both show the panel `The tiger got away.` The log shows `CryTiger: the round is over, ERoundResult::Lost`.
+
+    <Callout type="note" title="Screenshot U4-12 goes here">
+
+    both windows showing "The tiger got away." under the dim light of the last day.
+
+    </Callout>
+98. Press **Esc**.
+
+**The last day ends while the tiger is asleep**
+
+99. In the same Class Defaults set **Day Length** to `10`. **Compile** and **Save**.
+100. Press **Play** and dart the tiger as fast as you can. It starts 40 metres from you. If the round ends before your dart lands, press **Esc** and try again.
+101. Stay where you are and watch the HUD.
+
+    The clock reaches `Time: 0` on `Day 2 of 2`, and nothing happens. No panel appears. The tiger is down, so the round waits. When the tiger wakes, both windows print `Tiger: Flee` and the panel `The tiger got away.` appears in the same moment.
+102. Press **Esc**, press **Play**, and dart it again. This time run to it and cage it after the clock has reached zero.
+
+    Both windows show `Tiger caged. You win.` A dart that landed in time is never wasted by the clock.
+103. Press **Esc**.
+
+**Lose by darts**
+
+104. In Class Defaults set **Day Length** back to `60` and **Days Per Round** back to `7`. Set **Starting Darts** to `2`. **Compile** and **Save**.
+105. Press **Play**. Fire two darts into the ground, two seconds apart.
+
+    After the second shot both windows show `Darts: 0` and the panel `The tiger got away.` The log shows `CryTiger: shot accepted, hit tiger: 0, darts left: 0`, then `CryTiger: the round is over, ERoundResult::Lost`.
+
+    If your last dart hits the tiger, the round is not lost while it is down. It is lost only if the tiger wakes with no darts left.
+106. Press **Esc**. Set **Starting Darts** back to `6`. **Compile** and **Save**.
+107. Press **Ctrl+Shift+S** to save everything.
+
+**A late joiner**
+
+Play in the editor starts both players together. To join late you need two separate games, as at the end of U1.
+
+108. In File Explorer, right-click `CryTiger.uproject` and choose **Launch game**. Press **Alt+Enter** if it fills the screen. Click **Host**.
+109. Fire two darts into the ground. Then wait until the HUD reads `Day 2 of 7`.
+110. Launch a second copy the same way, leave `127.0.0.1` in the box, and click **Join**.
+
+    The new window shows `Day 2 of 7` and `Darts: 4` as soon as it loads. Its countdown matches the host's, and its sun is as dim as the host's. Nobody sent this player a message about what they missed. They were sent the current facts.
+
+    <Callout type="note" title="Screenshot U4-13 goes here">
+
+    the host window and the late joiner's window side by side, both reading Day 2 of 7 and Darts: 4 with the same time.
+
+    </Callout>
+111. In the host window fire the last four darts into the ground. Both windows show `The tiger got away.`
+112. Close the second window, launch it again, and click **Join**.
+
+    The panel `The tiger got away.` is on screen as soon as the level loads. This player joined a round that was already over, and their screen is right. A Multicast would have reached nobody here.
+113. Close both windows.
+
+<InstructorNotes title="teaching this live">
+
+Before step 87, ask the room: "Three seconds are about to be counted. On which machine?" After the hold, ask why the host's bar stayed empty while the host was the one counting. Before step 110, ask them to predict every value on the joiner's HUD, then join and compare. Finish with: "If the result had been a Multicast, what would the player in step 112 see?"
+
+</InstructorNotes>
+
+## The code
+
+Here is `GetSecondsLeftInDay`. Compare it with yours.
+
+```cpp
+float ACryTigerGameState::GetSecondsLeftInDay() const
+{
+	return FMath::Max(0.0f, DayEndsAt - (float)GetServerWorldTimeSeconds());
+}
+```
+
+Three things to check in yours:
+
+- **Deadline minus now, not now minus deadline.** The other way round gives a negative number, `Max` turns it into zero, and the HUD shows `Time: 0` all day.
+- **`GetServerWorldTimeSeconds`, not the machine's own clock.** A client's own clock starts when that client loads the level. A player who joins on day 4 would count from a clock three days behind. The server's clock is the only one the deadline makes sense on.
+- **`Max` with zero.** On the last day the round can wait for a sleeping tiger after the deadline has passed. Without `Max` the HUD would count down below zero.
+
+### New pieces of C++ in the game state
+
+| Line | What it means |
+|---|---|
+| `UFUNCTION(BlueprintPure, Category = "Round")` | Lets Blueprints call the function, as a node with no white pins. "Pure" is a promise that the function only reads and changes nothing. That is why you could use it inside a binding without wiring it into the chain |
+| `float GetSecondsLeftInDay() const;` | A function that hands back a `float`. In U2 you met `const` after a function. A pure function should always have it |
+| `GetServerWorldTimeSeconds()` | The server's clock time in seconds, as this machine knows it. On the server it is the real value. On a client it is the game state's estimate, corrected regularly |
+| `(float)` in front of a value | A cast: "turn this value into a `float`". The clock is a `double`. The rest of the sum is in `float`, so the clock is converted first |
+| `FMath::Max(0.0f, X)` | The larger of the two values. With zero as one of them it means "never below zero" |
+| `DayEndsAt - (float)GetServerWorldTimeSeconds()` | The deadline minus now. This subtraction is the whole reason the countdown is never sent |
+
+### New pieces of C++ in the game mode
+
+| Line | What it means |
+|---|---|
+| `#include "CryTigerGameMode.h"` | A child class must be able to see its parent, so the parent's header is included |
+| `class CRYTIGER_API AHuntGameMode : public ACryTigerGameMode` | "A HuntGameMode is a kind of CryTigerGameMode." It keeps the player counter from U1 without one line of that code being copied here |
+| `GetGameState<ACryTigerGameState>()` | The game mode asks for its game state, already cast to your class. It gives `nullptr` if the Game State Class is set to something else, and `BeginPlay` logs a warning for that case |
+| `Round->DayEndsAt = GetWorld()->GetTimeSeconds() + DayLength;` | The first deadline: the server's clock now, plus one day. `GetWorld()->GetTimeSeconds()` is the server's own clock, because this code only runs there |
+| `Round->Result != ERoundResult::Playing` | `!=` means "is not equal to". It appears at the top of `Tick` and of `EndRound`, so a finished round is never judged again |
+| `Round->DartsLeft <= 0 && bTigerFree` | `&&` means "and". The check passes only if both sides are true. Out of darts with the tiger down is not a loss yet |
+| `>=` | "Is greater than or equal to." The day is over when the clock has reached or passed the deadline |
+| `Round->DayEndsAt = Round->DayEndsAt + DayLength;` | The next deadline is the old deadline plus one day, not "now" plus one day. A frame that runs late does not make the days drift |
+| `else if (bTigerFree)` followed by only a comment | The third case, last day over with the tiger down, has no code. Doing nothing is the rule: the round waits |
+| `void TigerCaged();` in the `public:` part | The one door other classes may use. The cage component calls it. `EndRound` is `private:`, so nothing outside the game mode can end a round with a result of its choice |
+
+### New pieces of C++ in the cage component
+
+| Line | What it means |
+|---|---|
+| `PrimaryComponentTick.bCanEverTick = true;` | "Call my `TickComponent` every frame." The dart gun set this to `false`, because it only acts when asked |
+| `virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;` | A component's version of `Tick`. Unreal's own function has three parameters, so yours must list the same three, or it does not replace it |
+| `float DeltaTime` | How long the last frame took, in seconds. The hold timer grows by this much each frame. It is the only one of the three you use |
+| `ELevelTick TickType` | What kind of tick this is, such as a normal frame or a frame while the game is paused. You pass it on and do not read it |
+| `FActorComponentTickFunction* ThisTickFunction` | A pointer to Unreal's own record of this component's tick settings. You pass it on and do not read it |
+| `Super::TickComponent(DeltaTime, TickType, ThisTickFunction);` | Lets Unreal's own version do its part first, with the same three values |
+| `GetOwner()->HasAuthority()` | A component has no authority of its own. It asks the actor it sits on. `GetOwner()` is that actor, here the player's character |
+| `DOREPLIFETIME_CONDITION(UCageComponent, HoldProgress, COND_OwnerOnly);` | Registers the variable for replication, with a condition. It takes the same first two values as `DOREPLIFETIME`, and a third that says who receives it |
+| `COND_OwnerOnly` | "Send this to the machine of the player who owns this actor, and to nobody else." The owner of a character is the player who controls it |
+| `bool bCanCage = bHolding` and the three lines after it, each starting `&&` | One condition written over four lines so each part can be read by itself. The `;` at the end of the fourth line ends the statement. The parts are checked in order, and checking stops at the first false one. That is why `Tiger != nullptr` comes before the lines that use `Tiger` |
+| `FMath::Clamp(HeldFor / HoldTime, 0.0f, 1.0f)` | Keeps a value between a lowest and a highest. The progress never goes above 1, even on the frame the timer passes the hold time |
+| `if (Tiger->Cage())` | `Cage` returns `true` or `false`, so the call can stand inside an `if`. The tiger checks its own state one more time before it agrees |
+| `GetWorld()->GetAuthGameMode<AHuntGameMode>()` | "Give me the game mode, as a HuntGameMode." On the server it gives the game mode. On a client it gives `nullptr`, because a client has no game mode to give. This line is only reached on the server, and the `nullptr` check after it is still good manners |
+| `UFUNCTION(Server, Reliable)` above `ServerSetHolding` | A request from the owning client to the server, as in U3. Reliable, because a lost "button up" would leave the server thinking you are still holding |
+
+### C++ or Blueprint
+
+The clock, the win and loss rules and the hold timer are decisions, so they are C++ and run on the server. The key press, the HUD and the sun are what a player presses or sees, so they are Blueprint and run on each machine for itself. Between the two sits the game state: plain replicated variables, written by C++ on the server and read by Blueprint everywhere.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| The build fails with `unresolved external symbol` and `GetSecondsLeftInDay` in the message | The header promises the function and the `.cpp` has none yet | Finish "Your turn" |
+| The build fails with `Cannot open include file: 'CryTigerGameMode.h'` | The wizard put `HuntGameMode.h` in a different folder from the template's file | Move both HuntGameMode files into the folder that holds `CryTigerGameMode.h`, then right-click `CryTiger.uproject` and choose **Generate Visual Studio project files** |
+| The build fails with `'IsFree': is not a member of 'ATiger'` or the same for `Cage` | `Tiger.h` is still the U2 version | Replace `Tiger.h` and `Tiger.cpp` with the U3 versions |
+| The build fails with "cannot open output file" | The editor was still running | Close the editor, then press F5 |
+| `HuntGameMode` is not in the **Parent Class** dropdown | The class did not compile, or the editor was not restarted after it did | Close the editor, press F5, and read the first error if there is one |
+| The log says `CryTiger: the Game State Class is not CryTigerGameState, so there is no round.` | The game mode Blueprint lost its Game State Class | Step 15 |
+| The HUD shows `Darts: 6` but `Day 1 of 7` never changes and `Time: 0` stays | The Blueprint's parent is still `CryTigerGameMode`, so nothing runs the clock | Steps 12 and 13 |
+| The round never ends and the day never changes, in a level with no tiger | `HuntGameMode` runs no round without a tiger | Open `Lvl_Town` |
+| `Time:` counts up, or shows a huge number | `GetSecondsLeftInDay` subtracts the wrong way round, or uses the machine's own clock | Compare with "The code" |
+| The client's `Time:` is wrong by many seconds, the host's is right | The function uses `GetWorld()->GetTimeSeconds()` in place of `GetServerWorldTimeSeconds()` | Compare with "The code" |
+| The labels show `Text Block` and never change | The binding was not created, or was created on a different property | Select the widget and check **Text** shows a function name beside it |
+| A label is empty in both windows | The white wire in the binding does not reach the **Return Node** | Step 43 |
+| Two HUDs are drawn on top of each other | The **Branch** on **Is Locally Controlled** is missing or wired to **False** | Steps 67 to 69 |
+| The HUD shows in the host's window and not in the client's | On the client, your character began play before it knew its controller, so **Is Locally Controlled** answered false | Put a **Delay** node set to `0.2` between **Event BeginPlay** and **Branch** |
+| Holding **E** does nothing, even beside a sleeping tiger | The component is not on the character, or **Pressed** is not wired to **Set Holding** with the box ticked | Steps 27 to 31 |
+| The bar fills in the holder's window but nothing happens at the end | `BP_FirstPersonGameMode` is not a child of `HuntGameMode`, so there is no game mode to tell | Steps 12 and 13 |
+| The bar never moves for the client, but the round is won after three seconds | `HoldProgress` is not registered for replication | Check the `DOREPLIFETIME_CONDITION` line |
+| The bar never fills although you are close | You are more than 3 metres from the tiger's middle, or it is Groggy and not yet Sedated | Wait for `Tiger: Sedated`, then walk until you touch it |
+| The result panel is on screen from the start | The **Select** in the visibility binding has **Visible** and **Hidden** the wrong way round | Step 60 |
+| The result panel flashes for an instant when a client joins | **Cast Failed** has no **Return Node** set to **Hidden** | Step 61 |
+| The level does not get darker, though `Day` goes up | The division is done on whole numbers, or **Set Intensity** is not on the white wire | Steps 79 to 83 |
+| The light value changes but the picture looks the same after a second | The camera's automatic exposure brightens the darker scene again | Add a **Post Process Volume** to the level, tick **Infinite Extent (Unbound)**, and under **Exposure** set **Min EV100** and **Max EV100** to the same value |
+| After `The tiger got away.` you can still fire darts, and the panel does not change | The level keeps running after the round. The cage refuses to work once the result is no longer Playing, and `EndRound` refuses to change a result | Nothing is wrong. The result is decided once |
+| The rounds are very short | The test values are still set | Steps 104 and 106: `60`, `7` and `6` |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**Where do the rules of a round live, and why there?**
+In the game mode. It exists on the server only, so no client can read it or change it, and its code never has to ask whether it has authority. It decides when a day ends and when the round is won or lost. It writes the outcome into the game state, which is the part clients can see.
+*Follow-up: can a client call a function on the game mode?* No. A client has no game mode at all. Asking for it on a client gives nothing back. A client reaches the rules only through a Server RPC on something it owns, and the server decides what to do with the request.
+
+**What is the difference between the game mode and the game state?**
+The game mode is the rules, and only the server has it. The game state is the facts of the match that everyone may know, and every machine has a replicated copy. The server writes to the game state and the clients read from it. Rules go in the first, results in the second.
+*Follow-up: what would you never put in the game state?* Anything a player should not know. It is replicated to everyone, so a secret placed there is not a secret.
+
+**A player joins in the middle of the round. What do they see, and what did you write to make that work?**
+They see the current day, the darts left, the right countdown and, if the round is over, the result. Nothing was written for it. Those are replicated variables on the game state, and a joining client is sent the current value of each one when the actor first reaches it.
+*Follow-up: what would have broken it?* Sending any of them as a one-time message such as a Multicast. A message reaches only the players connected at that moment.
+
+**How does your hold-to-cage work, and how could a player cheat a client-timed version?**
+The client sends two things: button down and button up. The server runs the timer, and every frame it checks the button, the target's state and the distance. Any failed check resets the timer. With a client-timed hold, the client reports "done", and a modified client can report it instantly from anywhere. The server would be trusting a claim it cannot check after the fact.
+*Follow-up: what can a cheater still do in your version?* Send "button down" without pressing a key. That is all a button is, and it gains nothing. They still have to be in range of a sedated target for the full time, as the server sees it.
+
+**Why send a deadline and not a countdown?**
+A countdown changes every frame, so replicating it means constant traffic, and the value is already old when it arrives. A deadline changes once per period. Each machine subtracts the synchronised server time from it and gets a smooth countdown for free.
+*Follow-up: how exact is the client's number?* It is behind by roughly the travel time of a message, so a fraction of a second. That is fine, because the client's number is only shown. The server's clock is the one that ends the day.
+
+**What is owner-only replication, and where did you use it?**
+It is a condition on a replicated variable: send it to the machine of the player who owns the actor, and to nobody else. The cage progress uses it, because only the player who is holding has a bar to fill. It saves traffic, and it keeps a value away from players who have no reason to have it.
+*Follow-up: does the host see the other player's progress?* The host's machine has it, because the server has everything. The host's HUD reads the host's own character, so the host's screen does not show it.
+
+**Why is the result a replicated variable and not an event sent to everyone?**
+The result must still be true a minute later, and for anyone who connects after it was decided. That is state, and state is a variable. An event is for a moment that passes, such as a sound.
+*Follow-up: what stops the round from ending twice?* The function that ends it returns at once if the result is no longer Playing. Two players finishing a hold in the same frame produce one result, and the tiger itself refuses a second caging.
+
+**Why did you make a child of the template's game mode and not edit the template's file?**
+The template's class already has a job, and it is code the project did not design. A child class gets all of it and adds the round rules in a file the project fully owns. The rules can then be replaced or rewritten without touching the code underneath.
+*Follow-up: what did you have to change in the editor?* The parent class of the game mode Blueprint. Its settings stayed, because the new parent is a child of the old one.
+
+**Your HUD uses property bindings. What is the cost, and when would you change it?**
+A binding is a function that runs every frame for as long as the widget is on screen. For a handful of cheap reads that is too small to measure, and each value has one obvious place. With many widgets, costly reads or a slow device, I would switch to events: a RepNotify on each variable that tells the HUD to update only when the value changes.
+*Follow-up: why create the HUD only for the locally controlled character?* Every machine holds every player's character, so the creating code runs once for each of them. Only one of those characters is controlled by this machine's player, and only that one should make a HUD.
+
+## Checkpoint
+
+- [ ] `BP_FirstPersonGameMode` has `HuntGameMode` as its parent, and its Class Defaults show the **Round** category.
+- [ ] Both windows show the darts, the day and the same countdown.
+- [ ] Holding **E** beside a sedated tiger fills the bar in your window only, and after three seconds both windows show `Tiger caged. You win.`
+- [ ] Letting go, stepping away and the tiger waking each empty the bar.
+- [ ] You lost a round by days and a round by darts, and the log showed `ERoundResult::Lost` once each time.
+- [ ] You saw the round wait on the last day while the tiger was down.
+- [ ] A player who joined late saw the right day, darts and result.
+- [ ] The level gets darker as the day number rises.
+- [ ] You wrote `GetSecondsLeftInDay` yourself, and you can say why it uses the server's clock.
+- [ ] You can explain why the server times the hold, and why the result is a variable and not a Multicast.
+- [ ] **Day Length**, **Days Per Round**, **Starting Darts** and **Hold Time** are back to `60`, `7`, `6` and `3`.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show the six C++ files `CryTigerGameState`, `HuntGameMode` and `CageComponent` as `.h` and `.cpp`, and the assets `WBP_HUD`, `Lvl_Town`, `BP_FirstPersonCharacter` and `BP_FirstPersonGameMode`.
+
+```powershell
+git commit -m "U4: cage, day clock, win and lose"
+```
+
+```powershell
+git tag ch-u4-round
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → U5: Sightings and strays.** The town starts calling in tiger sightings. Half of them are a deer, and only the server knows which half.

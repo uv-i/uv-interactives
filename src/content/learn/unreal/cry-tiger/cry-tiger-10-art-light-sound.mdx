@@ -1,0 +1,639 @@
+---
+title: 'Art, Light and Sound'
+description: 'Chapter 10 — graybox colour, dusk that deepens each day, and 3D sound that tells players where to search.'
+series: cry-tiger
+part: 10
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+The game works, and it is grey and silent. In this chapter the map gets colour and landmarks, the seven days turn into a slow dusk with fog, and five sounds go in. None of it is decoration only. The growl tells you which way to run, the fog is what makes a deer look like a tiger, and a fence is something you can name to your partner. And not one new byte is sent over the network: every machine makes its own light and its own sound from facts the server was already sending.
+
+**Built and checked with:** Unreal Engine 5.9. No C++ in this chapter.
+
+**Tag at the end:** [`ch-s4-art-sound`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s4-art-sound)
+
+## You will build
+
+1. One material, `M_Graybox`, and four coloured instances of it for the ground, the houses, the fences and the van.
+2. Four fences and one van-sized box, so the map has places with names.
+3. A dusk: across the seven days the sun gets dimmer and warmer, and the fog gets thicker.
+4. Five sounds: the tiger's growl, the dart shot, the refused click, a win sting and a lose sting.
+5. Proof with two players that each machine plays its own sounds, and that a player who joins late hears nothing replayed.
+
+<Callout type="note" title="Screenshot S4-01 goes here">
+
+the finished result. Two windows side by side on a late day: coloured ground and houses, a fence and the van in view, warm low light and fog in the distance.
+
+</Callout>
+
+This chapter is all on the Blueprint side of the rule of this series. The server decided everything already. Here you only change what a player sees and hears.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Material | An asset that says how a surface looks: its colour, how rough it is, and more |
+| Material parameter | A value inside a material that has a name, so it can be changed without opening the material |
+| Material Instance | A copy of a material that only changes its parameters. It is cheap, and it stays linked to the material it came from |
+| Roughness | How dull a surface is. `1` is chalk, `0` is a mirror |
+| Lerp | Short for linear interpolation. It mixes two values. With an Alpha of `0` you get the first, with `1` the second, with `0.5` the middle |
+| Alpha | The mixing amount a Lerp takes, from `0` to `1` |
+| Exponential Height Fog | Unreal's ordinary fog actor. It is thickest near the ground and hides things more the farther away they are |
+| Sound Wave | A sound file after Unreal has imported it |
+| WAV | A common sound file format with no quality loss. It is what you import |
+| Mono and stereo | A mono sound has one channel. A stereo sound has two, left and right |
+| 2D sound | A sound with no position. It is equally loud wherever you stand. Menu clicks and music are 2D |
+| 3D sound | A sound that has a place in the world. It is louder when you are near and comes from a direction |
+| Listener | The point a machine hears from. It is the local player's camera |
+| Attenuation | How a 3D sound gets quieter with distance |
+| Inner radius | The distance from the sound inside which it plays at full volume |
+| Falloff distance | The distance beyond the inner radius over which the sound fades to silence |
+| Sting | A short piece of music that marks one moment, such as winning |
+| CC0 | A licence that puts a work in the public domain. You may use it and share it with no conditions |
+| Landmark | A thing on the map that is different from everything around it, so players can use it to say where they are |
+
+## The idea first
+
+### Two kinds of sound
+
+Sort the five sounds into two groups before you place them.
+
+| Sound | Kind | What the player learns from it |
+|---|---|---|
+| Tiger growl | **Information** | Which way the tiger went down. The rules say it gives one growl "so players have a direction to search" |
+| Dart shot | Information and feedback | Your shot was accepted. For your partner: somebody fired, and roughly where |
+| Refused click | Feedback | The server said no to your request |
+| Win sting, lose sting | Feedback | The round is over |
+
+A feedback sound confirms something the screen also shows. If it went missing, the game would still be playable. An information sound is different: the growl is part of the rules. A darted tiger runs 30 to 50 metres and drops behind a house. With no growl you search eight hiding spots. With a growl you turn your head and run. So the growl must be heard from far away, and it must come from a direction. Both of those are settings you will choose in Part 3, and both change how hard the game is.
+
+### A sound is never sent
+
+No sound travels over the network in this game, and in almost any game. What travels is a small fact: "the tiger went down, now" or "a shot went from here to there". Each machine receives the fact and plays its own copy of the sound file, from its own disk, through its own speakers.
+
+That has to be so, because what you hear depends on where you are. The same growl is loud in one player's left ear and faint in the other player's right ear. Only each player's own machine knows where its listener stands, so only that machine can mix the sound.
+
+You already built the facts. This chapter hangs a sound on each one.
+
+| Fact | How it reaches a machine | Who receives it | Sound |
+|---|---|---|---|
+| The tiger went down | Multicast: **Event Play Growl** | Every machine | Growl, 3D, at the tiger |
+| A shot was accepted | Multicast: **On Shot** | Every machine | Dart shot, 3D, at the start of the shot |
+| Your shot was refused | A message to one client: **On Refused** | The player who asked, nobody else | Click, 2D |
+| The round ended | Replicated variable: **Result** | Every machine, including one that joins later | Sting, 2D, once |
+
+Read the second column again. Three of the four are moments: they arrive as an event, and you play the sound inside that event. The fourth is a state. A state has no "now". Nobody calls you when **Result** changes, so your Blueprint has to notice the change itself. That is the one piece of real logic in this chapter, and it is yours to write.
+
+*Rejected: playing sounds from the server.* The server could call **Play Sound** itself. On a listen server that plays the sound on the host's speakers and nowhere else, because a sound is not an actor and is not replicated. The other route, sending the sound's bytes, is far too much traffic for something every machine already has on disk. The server sends the fact. Each machine makes the noise.
+
+### The mistake to avoid: a one-time sound on a state
+
+The rule from U2 was: if it must still be true for someone who joins late, it is a variable; if it is a moment that passes, it is a Multicast. Sound adds a second half to that rule.
+
+- A sound that belongs to a **moment** is played from the Multicast. A late joiner missed the moment and hears nothing. That is correct. A growl that plays again five minutes later, for a player who was not there, would send them running to a tiger that has moved.
+- A sound that marks a **change of state** must be played when the change is seen, not whenever the state is read. **Event Show State** runs once when the tiger first appears on a machine. Hang a one-time sound on it without care and every joining player hears it at once, for a change they never saw.
+
+So before you add any sound, ask: is this a moment, or a state? Then ask what a late joiner should hear. For every sound in this chapter the answer is "nothing".
+
+### The map stays grey boxes, with colour
+
+The map stays a graybox. It gets colour, and it gets a few shapes that are different from each other, because two players on voice chat need words for places. "Behind the van" and "the long fence by house two" are directions. "Over there by the grey box" is not.
+
+*Rejected: importing a full city pack now.* There are three reasons. A pack's licence does not allow it in a public repository, so every reader would have to download it before the map opens at all, and one more large download is one more place to give up. A city pack is many gigabytes of meshes and textures in a project that must also fit on a phone. And a phone that draws four cubes at a steady frame rate may not draw a detailed street at one. The networking lessons of this series do not need any of it.
+
+### The one art rule that is part of the design
+
+At a distance, the tiger and the deer must be hard to tell apart. The whole game rests on it: a false sighting is only a question if you have to walk over and look. If you can see from 60 metres that the shape is a deer, the sighting system from U5 is a waste of your players' time.
+
+Every art choice in this chapter serves that rule.
+
+- The ground is a dull earth colour, not green. An orange tiger on green grass stands out from far away. On dry earth, a tiger and a brown deer are both a warm shape.
+- The light gets dimmer and warmer each day. Warm light pushes every colour towards orange, so the tiger's coat stops being special.
+- The fog gets thicker each day. Fog removes colour and detail with distance, and leaves an outline. Two four-legged outlines of about the same size look the same.
+
+So the last day is not only darker. It is the day on which you are most likely to waste a dart on a deer.
+
+### Light is made locally too
+
+The Level Blueprint runs on every machine. It reads **Day**, a replicated variable, and sets its own sun and its own fog. The server never says "make the fog thicker". A player who joins on day 5 is sent `Day = 5` like every other variable, and their Level Blueprint builds day 5's light on its first frame. Because the light is worked out from a state, there is nothing to miss.
+
+## Steps
+
+Open the project the C++ way, as always: open `CryTiger.slnx` in Visual Studio, check the toolbar reads **Development Editor** and **Win64**, and press **F5**. Open `Lvl_Town`.
+
+### Part 1: Colour and landmarks
+
+You will make one material and four instances of it. One material means the phone compiles one small shader, and a change to the material reaches all four surfaces at once.
+
+*Rejected: four separate materials.* They would look the same today. The day you want all surfaces a little rougher, you would edit four assets and forget one.
+
+**Make the material**
+
+1. In the Content Browser open `Content/CryTiger`, make a new folder, and name it `Materials`.
+2. Inside it, right-click, choose **Material**, name it `M_Graybox`, and double-click it. The Material Editor opens with one large node named `M_Graybox`. Its pins are the properties of the surface.
+3. Right-click the empty graph, type `VectorParameter`, and choose **VectorParameter**. In the **Details** panel set **Parameter Name** to `Tint`, and open **Default Value** and set **R**, **G** and **B** to `0.5`.
+
+    A vector parameter holds a colour. Giving it a name is what lets an instance change it later.
+4. Drag from the top output pin of the `Tint` node, the white one, onto the **Base Color** pin of the `M_Graybox` node.
+5. Right-click the graph, type `ScalarParameter`, and choose **ScalarParameter**. Set **Parameter Name** to `Roughness` and **Default Value** to `0.9`. A scalar is a single number.
+6. Drag from the output pin of the `Roughness` node onto the **Roughness** pin of the `M_Graybox` node.
+
+    <Callout type="note" title="Screenshot S4-02 goes here">
+
+    the Material Editor. Two small nodes, Tint and Roughness, wired into Base Color and Roughness, and a grey preview ball.
+
+    </Callout>
+7. Click **Apply**, then **Save**, and close the Material Editor. The preview ball is dull grey.
+
+**Make the four instances**
+
+8. In the Content Browser right-click `M_Graybox` and choose **Create Material Instance**. Name it `MI_Ground` and double-click it.
+9. In **Details**, find the parameter list. Tick the box beside **Tint**, click the colour bar, and type **R** `0.30`, **G** `0.26`, **B** `0.18`. Tick the box beside **Roughness** and type `0.95`. Click **Save** and close the window.
+
+    A parameter with no tick uses the material's own value. The tick means "this instance has its own".
+10. Make three more instances of `M_Graybox` the same way, with these values:
+
+    | Name | Tint R, G, B | Roughness | Looks like |
+    |---|---|---|---|
+    | `MI_Ground` | `0.30`, `0.26`, `0.18` | `0.95` | Dry earth |
+    | `MI_House` | `0.55`, `0.50`, `0.42` | `0.9` | Pale plaster |
+    | `MI_Fence` | `0.22`, `0.15`, `0.09` | `0.9` | Dark wood |
+    | `MI_Van` | `0.80`, `0.80`, `0.76` | `0.4` | White paint, a little shiny |
+
+    <Callout type="note" title="Screenshot S4-03 goes here">
+
+    the Materials folder showing M_Graybox and the four instances, each thumbnail a different colour.
+
+    </Callout>
+
+**Put them on the map**
+
+11. In the **Outliner** click `Ground`. In **Details** find **Materials**, open the **Element 0** dropdown, and choose `MI_Ground`.
+12. Click `House1`, hold **Ctrl**, and click `House2`, `House3` and `House4`. With all four selected, set **Element 0** to `MI_House`.
+
+**Add four fences**
+
+13. From **Place Actors → Shapes** drag a **Cube** into the level. Set its **Location** to `-1000`, `-3200`, `60` and its **Scale** to `10`, `0.2`, `1.2`. Rename it `Fence1`.
+
+    That is a wall 10 metres long, 20 centimetres thick and 1.2 metres high. A player can see over it. The tiger cannot walk through it, and a dart cannot pass through it.
+14. With `Fence1` selected press **Ctrl+D** three times, and set each copy from this table:
+
+    | Name | Location | Scale | Where it is |
+    |---|---|---|---|
+    | `Fence1` | `-1000`, `-3200`, `60` | `10`, `0.2`, `1.2` | Between `House1` and `Spot2` |
+    | `Fence2` | `1000`, `3200`, `60` | `10`, `0.2`, `1.2` | Between `House4` and `Spot7` |
+    | `Fence3` | `-3200`, `1000`, `60` | `0.2`, `10`, `1.2` | Between `House3` and `Spot4` |
+    | `Fence4` | `3200`, `-1000`, `60` | `0.2`, `10`, `1.2` | Between `House2` and `Spot5` |
+
+    Two fences run one way and two run the other way. A player who sees a fence side-on knows which way they are facing. Each fence stands near a different house, so "the fence by house two" is one place only. The straight lines through the centre of the map are left open, so you can still see from one side to the other.
+15. Select all four fences and set **Element 0** to `MI_Fence`.
+
+**Add the van**
+
+16. Drag one more **Cube** into the level. Set its **Location** to `600`, `-600`, `110` and its **Scale** to `2`, `5`, `2.2`. Rename it `Van` and set **Element 0** to `MI_Van`.
+
+    It is the only white thing on the map, and it stands beside the place both players start. "Meet at the van" now means something.
+
+**Check the tiger can still find its way**
+
+17. Click in the level view and press **P**. The green NavMesh now has a clear gap around each fence and around the van, as it has around each house. Press **P** again to hide it.
+
+    If a fence has no gap, choose **Build → Build Paths** and look again.
+
+    <Callout type="note" title="Screenshot S4-04 goes here">
+
+    the map from above with the NavMesh showing. Earth-coloured ground, four houses, four fences, the white van, and a gap in the green around each.
+
+    </Callout>
+18. Press **Ctrl+S**, then **Play**. Walk around the van and along a fence in both windows. Press **Esc**.
+
+    You should now be able to name where you are in a few words from anywhere near the centre. That is the whole purpose of this Part.
+
+### Part 2: Seven days of dusk
+
+In U4 the Level Blueprint made the sun dimmer as **Day** rose. You will rebuild that small graph so that one number, from `0` on the first day to `1` on the last, drives three things: how bright the sun is, what colour it is, and how thick the fog is.
+
+| | Day 1 | Day 4 | Day 7 |
+|---|---|---|---|
+| Alpha | `0` | `0.5` | `1` |
+| Sun **Intensity** | `6.0` | `3.75` | `1.5` |
+| Sun **Light Color** R, G, B | `1.0`, `0.95`, `0.85` | `1.0`, `0.72`, `0.52` | `1.0`, `0.50`, `0.20` |
+| **Fog Density** | `0.02` | `0.085` | `0.15` |
+
+You type only the Day 1 and Day 7 columns. The Lerp nodes work out every day between them.
+
+**Prepare the sun and the fog**
+
+19. In the **Outliner** click `DirectionalLight`. In **Details** check **Mobility** is **Movable**. Then find **Cascaded Shadow Maps** and set **Dynamic Shadow Distance MovableLight** to `4000` and **Num Dynamic Shadow Cascades** to `2`.
+
+    A light must be Movable before a Blueprint may change it while the game runs. The two shadow numbers are for the phone: shadows are drawn only within 40 metres, in two steps of quality. Drawing sharp shadows across the whole 100 metre map is the most expensive thing this level could ask a phone to do.
+20. Look in the **Outliner** for an actor named `ExponentialHeightFog`. If there is none, open **Place Actors**, search for `Exponential Height Fog`, and drag one into the level.
+21. Click the fog actor. Set its **Location** to `0`, `0`, `0`. In **Details** set **Fog Density** to `0.02`, **Fog Height Falloff** to `0.2`, and **Fog Inscattering Color** to **R** `0.45`, **G** `0.38`, **B** `0.30`. Scroll to **Volumetric Fog** and check that it is not ticked.
+
+    The inscattering colour is the colour of the fog itself. A warm grey matches the dusk. **Volumetric Fog** is a far heavier kind of fog with light beams in it. It does not run on the phone, so the game must not depend on it.
+
+    <Callout type="note" title="Screenshot S4-05 goes here">
+
+    the fog actor selected, Details showing Fog Density 0.02, Fog Height Falloff 0.2, the warm grey inscattering colour, and Volumetric Fog unticked.
+
+    </Callout>
+
+**Work out one number for the day**
+
+22. On the main toolbar click the **Blueprint** button (the icon with small connected boxes) and choose **Open Level Blueprint**.
+23. Find **Event Tick**. Its wire goes to **Get Game State**, then to **Cast To CryTigerGameState**, and then to the nodes that set the brightness. Keep **Event Tick**, **Get Game State** and the cast. Select every node after the cast and press **Delete**.
+
+    You are not losing anything. The brightness comes back in step 27 as one of three outputs.
+24. Drag from the blue **As Cry Tiger Game State** pin of the cast and add **Get Day**. Drag from the same pin again and add **Get Days Per Round**.
+25. Right-click the graph and add **Map Range Clamped**. Drag **Day** onto its **Value** pin. Type `1` into **In Range A**. Drag **Days Per Round** onto **In Range B**. Type `0` into **Out Range A** and `1` into **Out Range B**.
+
+    Unreal adds a small conversion node on each wire, because **Day** is a whole number and this node wants a decimal one. **Map Range Clamped** turns "day 1 to day 7" into "0 to 1". Clamped means it never goes below `0` or above `1`, whatever it is given. Its **Return Value** is the Alpha for everything that follows.
+
+**Drive the sun's brightness**
+
+26. Right-click the graph and add **Lerp**. Type `6.0` into **A** and `1.5` into **B**. Drag the **Return Value** of **Map Range Clamped** onto **Alpha**.
+27. Click `DirectionalLight` in the **Outliner**. Go back to the Level Blueprint, right-click the graph, and choose **Create a Reference to DirectionalLight**. Drag from the new node and add **Set Intensity**. Drag the white output pin of the cast onto the white input pin of **Set Intensity**, and drag the **Return Value** of the **Lerp** onto **New Intensity**.
+
+    Unreal places a small **Light Component** node between the reference and **Set Intensity**. It is correct: the brightness belongs to the light component inside the actor.
+
+**Drive the sun's colour**
+
+28. Right-click the graph, type `Lerp (LinearColor)`, and add it. Click the colour bar beside **A** and type **R** `1.0`, **G** `0.95`, **B** `0.85`. Click the colour bar beside **B** and type **R** `1.0`, **G** `0.50`, **B** `0.20`. Drag the same **Return Value** of **Map Range Clamped** onto **Alpha**.
+29. Drag from the `DirectionalLight` reference again and add **Set Light Color**. Choose the one whose input is named **New Light Color**. Drag the white output pin of **Set Intensity** onto its white input pin, and drag the **Return Value** of the colour Lerp onto **New Light Color**.
+
+**Drive the fog**
+
+30. Add one more **Lerp**. Type `0.02` into **A** and `0.15` into **B**, and connect the same Alpha.
+31. Click the fog actor in the **Outliner**, go back to the graph, right-click, and choose **Create a Reference to ExponentialHeightFog**. Drag from it and add **Set Fog Density**. Drag the white output pin of **Set Light Color** onto its white input pin, and drag the **Return Value** of the last Lerp onto **Value**.
+
+    The graph is now one line of white wire: **Event Tick**, the cast, **Set Intensity**, **Set Light Color**, **Set Fog Density**. Below it, one **Map Range Clamped** feeds three Lerps.
+
+    <Callout type="note" title="Screenshot S4-06 goes here">
+
+    the finished Level Blueprint graph. One white wire through the cast and three Set nodes; Map Range Clamped feeding the Alpha of three Lerps.
+
+    </Callout>
+32. Click **Compile**, then **Save**.
+
+**Watch a whole week in one minute**
+
+A real round takes seven minutes to reach the last day. For this check you will shorten the day and put a deer on the map by hand.
+
+33. Open `BP_FirstPersonGameMode`, click **Class Defaults**, and in the **Round** category set **Day Length** to `10`. **Compile** and **Save**.
+
+    This is a test value. You will put `60` back in step 37.
+34. Drag `BP_Stray` from the Content Browser into the level and set its **Location** to `-600`, `4000`, `100`. The tiger starts at `Spot7`, six metres beside it.
+35. Press **Play**. In the host window turn around and walk away from the animals until you stand in the gap between `House1` and `House2`. Look back across the map. You are 60 metres from both animals.
+
+    The light warms and the far side of the map fades every ten seconds, in clear steps. The step is deliberate: the players see the day turn.
+
+    <Callout type="note" title="Screenshot S4-07 goes here">
+
+    the same view on day 1 and on day 7, side by side. Bright and clear on the left; orange, dim and foggy on the right.
+
+    </Callout>
+36. Stay where you are and look at the two animals on the first day, and again on the last. This is the confusion test from S2, repeated in the light the game is played in.
+
+    On the first day you may be able to tell them apart by colour. By the last day you should see two dark shapes of about the same size. If the tiger is still plainly a tiger on day 7, raise the fog's last value in step 30 from `0.15` to `0.2`. If you cannot see the houses from the centre of the map, lower it.
+
+    <Callout type="note" title="Screenshot S4-08 goes here">
+
+    the tiger and the deer side by side, seen from between House1 and House2 on the last day. Two similar dark shapes in the fog.
+
+    </Callout>
+37. Press **Esc**. Delete the `BP_Stray` you placed. Open `BP_FirstPersonGameMode`, set **Day Length** back to `60`, then **Compile** and **Save**.
+
+> **On the phone.** Everything in this Part runs on an OpenGL ES phone: one Movable sun with short shadows, and plain height fog. Three things do not, and you should leave them off: **Volumetric Fog**, a second fog layer (**Second Fog Data**), and long shadow distances. If the phone's frame rate drops after this Part, lower **Dynamic Shadow Distance MovableLight** to `2500` before you change anything else.
+
+### Part 3: Five sounds
+
+**Find or record the sounds**
+
+You need five short sounds. You will not find them in this chapter, because where a sound comes from is your responsibility, and it is a habit worth building early.
+
+| Sound | Length | Channels | What to look for |
+|---|---|---|---|
+| Tiger growl | 1.5 to 3 seconds | Mono | A low growl or a groan. Not a roar: the tiger is falling asleep |
+| Dart shot | Under half a second | Mono | A puff of air, a soft thud. Not a gunshot |
+| Refused click | Under a third of a second | Mono or stereo | A dry click, like an empty trigger |
+| Win sting | 2 to 4 seconds | Stereo is fine | A short rising phrase |
+| Lose sting | 2 to 4 seconds | Stereo is fine | A short falling phrase |
+
+The growl and the dart shot must be mono. Unreal places a mono sound at a point in the world. A stereo sound already has its left and right fixed, so it cannot come from a direction.
+
+38. Get the five sounds as WAV files, 16-bit, at 44100 or 48000 Hz. Use only sounds you are allowed to share:
+
+    - Sounds released under **CC0**, which have no conditions at all.
+    - Sounds you recorded yourself. Your own voice doing a growl into a phone is a perfectly good tiger, and nobody can ever dispute your right to it.
+
+    A sound you import becomes a file inside `Content/CryTiger`, and that folder is pushed to a public repository. You are not only using the sound, you are giving it to everyone who clones the project. "Free to download" does not mean "free to share". Read the licence on the page where you get each file, and if it asks for anything more than you are willing to do, choose another sound.
+39. In the repository root, beside `README.md`, create a text file named `AUDIO-SOURCES.md` and write one line for each sound: the file name, what it is, where it came from, who made it, its licence, and the date you got it.
+
+    ```markdown
+    | File | Sound | Source | Author | Licence | Date |
+    |---|---|---|---|---|---|
+    | SW_Growl | Tiger growl | Recorded on my phone | Me | Own work | 2026-12-30 |
+    ```
+
+    Write the line on the day you get the file. Six months from now you will not remember where a sound came from, and a project with one sound nobody can account for is a project you cannot publish. These lines go into the README credits in the next chapter.
+
+**Import them**
+
+40. In the Content Browser open `Content/CryTiger`, make a new folder, and name it `Audio`.
+41. Drag the five WAV files from File Explorer into the `Audio` folder. Unreal imports each one as a **Sound Wave**.
+42. Rename the five assets with **F2**:
+
+    | Name | Sound |
+    |---|---|
+    | `SW_Growl` | Tiger growl |
+    | `SW_Dart` | Dart shot |
+    | `SW_Refused` | Refused click |
+    | `SW_Win` | Win sting |
+    | `SW_Lose` | Lose sting |
+43. Hover over each asset and click the play button that appears on its thumbnail. You hear the sound. Listen for silence at the start: half a second of nothing before a dart shot makes the game feel late. Trim it in an audio editor and import again if you hear any.
+
+    <Callout type="note" title="Screenshot S4-09 goes here">
+
+    the Audio folder with the five Sound Waves and the two Sound Attenuation assets, all named.
+
+    </Callout>
+
+**Say how far each sound carries**
+
+A Sound Attenuation asset holds the rule for how a 3D sound fades with distance. Two numbers matter. Inside the **inner radius** the sound is at full volume. Beyond it, the sound fades across the **falloff distance** and is silent at the end of it.
+
+44. In the `Audio` folder right-click, open **Audio**, and choose **Sound Attenuation**. Name it `SA_Growl` and double-click it.
+45. In the **Attenuation (Volume)** section check that **Enable Volume Attenuation** is ticked. Set **Attenuation Function** to **Linear**, **Attenuation Shape** to **Sphere**, **Inner Radius** to `1500`, and **Falloff Distance** to `13000`. In the **Attenuation (Spatialization)** section check that **Enable Spatialization** is ticked. Click **Save**.
+
+    The growl is at full volume within 15 metres and fades out at 145 metres. The map is 141 metres from corner to corner, so the growl is heard from anywhere on it, and it is clearly louder when you are close. Spatialization is what puts it in your left ear or your right.
+
+    These two numbers are a difficulty setting. A darted tiger drops up to 50 metres from where it was hit, behind cover. If the growl carried only 30 metres, players who were far away when it went down would have no clue at all, and the sedation would run out while they searched. If you want a harder game later, shorten the **Falloff Distance**. Do not shorten it by accident.
+
+    <Callout type="note" title="Screenshot S4-10 goes here">
+
+    SA_Growl open. Linear function, Sphere shape, Inner Radius 1500, Falloff Distance 13000, spatialization ticked.
+
+    </Callout>
+46. In the Content Browser select `SA_Growl`, press **Ctrl+D**, and name the copy `SA_Dart`. Open it, set **Inner Radius** to `300` and **Falloff Distance** to `6000`, and **Save**.
+
+    A dart shot fades out at 63 metres, a little more than the dart's own range of 60 metres. The shooter stands at the sound and hears it at full volume. A partner 30 metres away hears it at about half.
+
+**The growl, in BP_Tiger**
+
+47. Open `BP_Tiger` and go to the **Event Graph**. Find **Event Play Growl**. Since U3 it has been wired to a **Print String** that says the tiger growls. Click that **Print String** and press **Delete**.
+48. Drag from the white pin of **Event Play Growl** and add **Play Sound at Location**. Open its **Sound** dropdown and choose `SW_Growl`.
+49. Right-click the graph and add **Get Actor Location**. Drag its **Return Value** onto the **Location** pin of **Play Sound at Location**.
+50. Click the small arrow at the bottom of **Play Sound at Location** to show all its pins. Open the **Attenuation Settings** dropdown and choose `SA_Growl`. **Compile** and **Save**.
+
+    This event is a Multicast. The server calls it once, at the moment the tiger goes down, and it runs on every machine. Each machine plays `SW_Growl` at the place its own copy of the tiger is standing.
+
+    <Callout type="note" title="Screenshot S4-11 goes here">
+
+    the BP_Tiger graph. Event Play Growl wired to Play Sound at Location, with SW_Growl, Get Actor Location and SA_Growl connected.
+
+    </Callout>
+
+**The dart shot and the refused click, in BP_FirstPersonCharacter**
+
+The **On Shot** and **On Refused** events already do things: a tracer, a hit effect, a line on the overlay. You will keep all of that and add a sound beside it. A **Sequence** node does this. It runs its outputs one after another, so two jobs can hang on one event without touching each other.
+
+51. Open `BP_FirstPersonCharacter` and find the red **On Shot (DartGun)** event. Look at which node its white pin is wired to, and remember it.
+52. Right-click the graph and add **Sequence**. Drag the white pin of **On Shot** onto the white input pin of the **Sequence**. The old wire is replaced. Now drag **Then 0** of the **Sequence** onto the white input pin of the node you remembered.
+
+    Everything the event did before still happens, through **Then 0**.
+53. Drag from **Then 1** and add **Play Sound at Location**. Set **Sound** to `SW_Dart`. Drag the **Start** pin of **On Shot** onto **Location**. Show all the pins and set **Attenuation Settings** to `SA_Dart`.
+
+    **On Shot** is a Multicast too, so this runs on every machine. The shooter's machine plays it at its own camera, at full volume. The partner's machine plays the same sound at the same place in the world, which is far away from its own listener, so it is quieter and comes from the shooter's direction.
+54. Find the red **On Refused (DartGun)** event. Add a second **Sequence** and wire it in the same way as in step 52. Drag from its **Then 1** and add **Play Sound 2D**. Set **Sound** to `SW_Refused`. **Compile** and **Save**.
+
+    There is no location and no attenuation, because this sound is for one person. And you did nothing to make it private. **On Refused** is a message the server sends to the client that asked, and to no other machine, so the node never runs anywhere else.
+
+    <Callout type="note" title="Screenshot S4-12 goes here">
+
+    the BP_FirstPersonCharacter graph. On Shot and On Refused each feeding a Sequence, with Play Sound at Location on one and Play Sound 2D on the other.
+
+    </Callout>
+
+## Your turn
+
+Write the graph that plays the win or lose sting, in `WBP_HUD`. It is the one sound in this chapter that hangs on a state, so it is the one that needs thought.
+
+`WBP_HUD` is the right place because exactly one exists on each machine: you create it only for the locally controlled player. One HUD, one sting.
+
+Here is the problem. **Result** is a plain replicated variable. Nothing calls your Blueprint when it changes. The only tool you have is **Event Tick**, which runs every frame, so the graph must look at **Result** every frame and decide for itself whether this is the frame to play a sound.
+
+```text
+Every frame, on this machine:
+    read Result from the game state
+    if Result is Playing:
+        remember that I saw the round being played
+    otherwise:
+        if I remember seeing the round being played:
+            forget it again
+            if Result is Won:  play the win sting
+            if Result is Lost: play the lose sting
+```
+
+Hints:
+
+- "Remember" is a variable. Make a Boolean named `SawPlaying` in `WBP_HUD`. A Boolean holds true or false.
+- You need two **Branch** nodes, one inside the other.
+- "Is Playing" is an **Equal (Enum)** node. Drag from the **Result** pin and type `==`.
+- **Switch on ERoundResult** gives you one white output for each value.
+- Both stings are **Play Sound 2D**.
+
+Before you build it, answer two questions on paper. What would you hear if you left out the remembering and played the sting whenever **Result** was not Playing? And what does the remembering do for a player who joins after the round is already over?
+
+55. Build the graph in the **Graph** view of `WBP_HUD`, on its **Event Tick**. **Compile** and **Save**. Then compare it with "The code".
+
+### Part 4: Hear it with two players
+
+Two game windows on one PC share one set of speakers. To judge who hears what, you will first listen to one window only, and then use a second device.
+
+56. Open **Edit → Editor Preferences → Level Editor → Play**. Under **Multiplayer Options** tick **Solo Audio in First PIE Client**. You now hear the host window and nothing from the other one.
+57. Put on headphones if you have them. Press **Play** with two players. In the host window fire one dart at the ground. The shot is loud.
+58. Walk the client far from the host, 30 metres or more, and fire one dart from the client window. Through the host's ears the shot is quieter, and it comes from the client's side.
+
+    Both machines played the sound. You are hearing the host's copy of it.
+59. Find the tiger and dart it from the host window. Follow it with your eyes, then stop and listen. When it goes down you hear one growl. Turn the host's view left and right while a growl plays next time: the sound moves from ear to ear.
+
+    The growl is long enough to turn towards. That is why its length is 1.5 seconds or more.
+60. In the client window press **C** to send the request from a false position. The overlay shows the refusal. You hear no click, because you are listening to the host and the host was not refused. Now press **C** in the host window. You hear the click.
+61. Fire the rest of the darts into the ground from either window. When the last one is gone with the tiger still free, the round is lost, `Panel_Result` appears, and the lose sting plays once. Wait ten seconds. It does not play again. Press **Esc**.
+
+**The other side, on a second device**
+
+62. Start a game as host on the PC and join it from the phone, as you did in U6. Repeat steps 57 to 61 with the phone as the client and listen to the phone.
+
+    This time you hear the client's side. The phone's own shot is loud on the phone. The click plays on the phone when the phone is refused, and the PC stays silent. The sting plays once on each device, at nearly the same moment. A phone speaker is one speaker, so direction is lost on it. With headphones on the phone, the growl has a direction again.
+
+**A player who joins late**
+
+63. Close the editor's play session. Start the game as host, alone, the way you did in U1: right-click `CryTiger.uproject`, choose **Launch game**, and click **Host**. Fire all six darts into the ground. The round is lost and the sting plays.
+64. Wait until it is silent. Launch a second copy of the game and **Join** `127.0.0.1`.
+
+    The second player arrives and sees `Panel_Result` with the lost message. No sting plays, no dart shots, no growl.
+
+    This is correct, and the two halves of it are the lesson of the chapter. The result is a **state**: it is still true, so the late player must see it, and the replicated variable makes sure they do. The sting marked the **moment** the result changed, and that moment is over. The dart shots were Multicasts, sent once to whoever was connected. Nothing stores them, so nothing sends them again. Now imagine it the other way round: a result sent as a one-time message would leave the late player staring at a game that looks as if it is still running. A state replayed as sound would greet them with six dart shots and a sting for a round they never played.
+
+<InstructorNotes title="teaching this live">
+
+Before step 60, ask the room: "The client is about to be refused. How many machines will play the click, and what did we do to make that so?" The answer they should reach is "one, and nothing: the message only goes to one machine". Before step 64, ask what the joining player should hear and have them vote. Then ask the harder one: "If the tiger snored while it was sedated, should a late joiner hear the snoring?" Yes, because that sound belongs to a state that is still true. It would be started from the state, not from the growl's Multicast.
+
+</InstructorNotes>
+
+## The code
+
+There is no C++ in this chapter. "The code" is the one graph you wrote yourself.
+
+### The sting graph in WBP_HUD
+
+1. **Event Tick** → **Get Game State** → **Cast To CryTigerGameState**.
+2. From **As Cry Tiger Game State**: **Get Result**.
+3. **Result** → **Equal (Enum)**, with the second value set to **Playing** → the **Condition** of the first **Branch**. The cast's white output pin goes into this Branch.
+4. First Branch, **True**: **Set SawPlaying**, ticked.
+5. First Branch, **False**: a second **Branch** whose **Condition** is **Get SawPlaying**.
+6. Second Branch, **True**: **Set SawPlaying**, not ticked, then **Switch on ERoundResult** with **Result** as its **Selection**.
+7. Switch, **Won**: **Play Sound 2D** with `SW_Win`. Switch, **Lost**: **Play Sound 2D** with `SW_Lose`. The **Playing** output and the second Branch's **False** are left empty.
+
+Compare it with yours, piece by piece.
+
+| Piece | Why it is there |
+|---|---|
+| **Event Tick** | **Result** has no event of its own. Looking every frame is the only way this widget can notice a change |
+| The cast | **Get Game State** returns the general type. The cast is what lets you read **Result**. On a client the game state arrives a moment after the HUD is made. Until then the cast fails, nothing runs, and that is fine |
+| First Branch: is it Playing? | Splits every frame into "the round is on" and "the round is over" |
+| **Set SawPlaying** true | Records that this machine was present while the round was being played |
+| Second Branch: did I see it being played? | The guard. Only a machine that saw Playing, and now sees something else, saw the change happen |
+| **Set SawPlaying** false, before the sound | Makes the guard pass once. On the next frame the second Branch is false and nothing plays |
+| **Switch on ERoundResult** | Chooses the sting from the value. You never need to know which machine is the host |
+
+Now the two questions.
+
+**Without the remembering,** the Branch is true on every frame after the round ends. **Play Sound 2D** would start a new copy of the sting sixty times a second. You would hear a loud buzzing roar, and you would know at once what you forgot. Everyone makes this mistake once.
+
+**For a late joiner,** `SawPlaying` starts as false and is never set, because that machine never sees **Result** as Playing. The second Branch stays false, and no sting plays. The variable is not only a "play once" guard. It is the difference between "the result is not Playing" and "I watched the result stop being Playing". Only the second one is a moment.
+
+A **Do Once** node would also stop the buzzing, and it is the tool many people reach for first. It would not pass the late-joiner test in step 64: the joining machine would run it once, on its first frame.
+
+### C++ or Blueprint
+
+Blueprint, all of it. Go through the chapter and count what the server was asked to do that it was not doing before: nothing. No new variable is replicated and no new message is sent. `Tiger.cpp`, `DartGunComponent.cpp` and `HuntGameMode.cpp` were not opened. That is what the hooks from U3 and U4 were for: the server announces facts, and how a fact looks or sounds can change as often as you like without touching a rule.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| The ground or a house shows a grey checker pattern | The material was not applied, or it did not compile | Open `M_Graybox`, click **Apply**, and read the message in its **Stats** panel |
+| **Tint** and **Roughness** are not listed in the Material Instance | The nodes are constants, not parameters, or the material was not saved | Step 3 and step 5: the nodes must be **VectorParameter** and **ScalarParameter**. Then step 7 |
+| Changing the colour in an instance does nothing | The box beside **Tint** is not ticked | Step 9 |
+| The tiger walks into a fence and stops | The NavMesh was built before the fence was placed | **Build → Build Paths**, then press **P** and look for a gap around the fence |
+| A dart that looks good stops in mid-air | It hit a fence. The server's trace is blocked by anything solid | Nothing is wrong. Fences are cover. Shoot over them from closer, or around them |
+| The light and the fog never change | The Level Blueprint's cast fails, or **Day Length** is still `60` and you did not wait | Check the **Game State Class** is still `CryTigerGameState`. For a quick look, step 33 |
+| The sun's brightness does not change, with a warning that the light is not movable | The light's **Mobility** is **Static** or **Stationary** | Step 19 |
+| The light changes on the host and not on the client | The graph is behind a **Has Authority** or **Is Server** check | Remove the check. Every machine sets its own light |
+| The fog is thick on the PC and missing on the phone | **Volumetric Fog** is ticked, or the look depends on a second fog layer | Step 21. Use **Fog Density** only |
+| The whole map is a flat orange wall on the last day | The fog's last value is too high for your screen | Lower **B** in step 30 to `0.1` |
+| The phone's frame rate dropped after Part 2 | Shadows are drawn too far | Set **Dynamic Shadow Distance MovableLight** to `2500` |
+| No sound at all in the editor | The editor's own sound is muted, or the game window is not the one being listened to | Check the volume in the level view's settings menu, then step 56 |
+| The growl is equally loud everywhere and has no direction | **Attenuation Settings** is empty on the node, or `SW_Growl` is stereo | Step 50. If it is set, convert the file to mono and import it again |
+| The growl cannot be heard from the far side of the map | **Falloff Distance** is too short | Step 45: `13000` |
+| Every sound plays twice, a moment apart | You are hearing both windows | Step 56 |
+| The sting is a loud buzzing noise | It starts again on every frame | Compare your graph with "The code". `SawPlaying` must be set to false before the sound plays |
+| The sting plays for a player who joined after the round ended | The guard is a **Do Once** node, or `SawPlaying` has a default value of true | Use the two Branches from "The code", and check the variable's default is not ticked |
+| The tracer or the overlay stopped working after you added a sound | The event's old wire was replaced and not connected again | Step 52: **Then 0** must go to the node the event was wired to before |
+| The refused click plays on both machines | It was put on **On Shot**, or played from a Multicast | It belongs on **On Refused**, which only the asking client receives |
+| The host hears nothing when the client fires far away | The client is beyond `SA_Dart`'s reach of 63 metres | Nothing is wrong. Walk closer and fire again |
+| A dragged file is refused on import | It is an MP3, or a WAV in a format Unreal does not read | Convert it to a 16-bit WAV at 44100 or 48000 Hz |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**Why is a sound not replicated?**
+A sound is the result of a fact, and it is different for every listener. The server sends the fact, such as "a shot went from here to there". Each machine plays its own copy of the file and mixes it for where its own player is standing. Sending audio would cost far more than sending the fact, and the server cannot mix for a listener position that only the client knows exactly.
+*Follow-up: what happens if the server plays the sound itself?* On a listen server only the host hears it. On a dedicated server nobody does, because it has no speakers.
+
+**Which events in your game are Multicasts and which are states, and how does that decide how a sound is triggered?**
+The dart shot and the growl are Multicasts, the refusal is a message to one client, and the tiger's state, the darts left, the day and the result are replicated variables. A sound for a Multicast is played inside the event, because the event is the moment. A sound for a state has to be played when the machine sees the value change, so I compare what I saw before with what I see now. For the result sting I keep a flag that says this machine saw the round being played.
+*Follow-up: why not a RepNotify on the result?* That is the cleaner design, and with one more hook in C++ I would use it. I would still need the same guard, because a RepNotify also runs for a late joiner when the value they receive differs from the default.
+
+**What is attenuation, and how did you choose the values?**
+Attenuation is the rule for how a 3D sound fades with distance: full volume inside an inner radius, then a fade across a falloff distance. I chose them from the design. The growl is the clue for finding a sedated tiger, so it reaches across the whole map, 141 metres corner to corner. The dart shot reaches a little past the dart's range.
+*Follow-up: is that a sound setting or a gameplay setting?* For the growl it is gameplay. Shortening it makes the search harder, so it is tuned with the sedation times, not by ear.
+
+**A player joins after the tiger was darted and the round was won. What do they hear, and what do they see?**
+They hear nothing and they see the result screen. The result is a replicated variable, so they are sent its current value. The shots and the growl were Multicasts to whoever was connected at that moment, and nothing stores them. The sting is guarded so it plays only on a machine that watched the result change.
+*Follow-up: when should a late joiner hear something?* When the sound belongs to a state that is still true, such as a looping alarm. That sound is started from the state, so it starts for them too.
+
+**Why must the growl be a mono file?**
+Spatialization places one channel at a point in the world and works out how much of it reaches each ear. A stereo file has that decision already baked in, so the engine plays it as it is and it has no direction.
+*Follow-up: and the stings?* They are 2D sounds with no position, so stereo is right for them.
+
+**Your day and night light changes over time. How does a client stay in step with the server?**
+The server does not send light at all. It replicates the day number. Every machine reads the day and works out its own sun brightness, sun colour and fog density from it. A client that joins on day 5 receives the number 5 and builds the right light on its first frame.
+*Follow-up: what would go wrong if the server sent "make it darker" as a message each day?* A late joiner would have missed the earlier messages and would play day 5 in day 1's light. And in this game that is an advantage, not only a visual bug.
+
+**How can lighting be a gameplay advantage?**
+The game depends on the tiger and a harmless deer being hard to tell apart at a distance. Fog and warm low light remove the colour and detail that would separate them. A player whose machine showed no fog could tell real sightings from false ones without walking over.
+*Follow-up: can a player turn the fog off?* On their own machine, with a modified client, yes. Fog is presentation, and presentation is never security. The real protection is that the server never tells a client which sighting is real.
+
+**What would you do differently for a competitive game, where a sound gives away a player's position?**
+Here every machine is told about every shot, which is fine for two people on the same team. In a competitive game a Multicast to everyone is a leak: a modified client can read the event and draw the shooter on a map, even if the sound itself was too quiet to hear. The server should send the event only to the clients it decides are within earshot, and it should not replicate the positions of enemies those clients can neither see nor hear.
+*Follow-up: what about footsteps?* They are usually made locally from a replicated position, so the position is already on the client. The protection is again on the server: do not send the position until the enemy is close enough to matter.
+
+**Why one material with instances and not four materials?**
+A material is compiled into a shader, and each separate material is another one to compile, store and load, which matters on a phone. An instance only stores different parameter values, and it follows any change I make to the parent.
+*Follow-up: when would you make a second material?* When a surface needs different maths, not different numbers. Glass, water or a glowing sign would each need one.
+
+**The dart shot is an unreliable Multicast. Is a missing sound acceptable?**
+For the shot, yes. The result of the shot is carried by state: the darts counter drops and the tiger's state changes, and those always arrive. The sound only confirms it. The growl is a harder case, because it carries information the screen does not show.
+*Follow-up: would you make the growl reliable?* I would consider it, and I would first add a second clue that is a state, such as an effect on the sleeping tiger, so the game never depends on one message arriving.
+
+## Checkpoint
+
+- [ ] The ground, the houses, the fences and the van each have their own colour, and all four use instances of one material.
+- [ ] Pressing **P** shows a gap in the NavMesh around each fence and around the van.
+- [ ] From the centre of the map you can describe where you are using a landmark.
+- [ ] With a short day length, the sun dims and warms and the fog thickens in seven steps, in both windows.
+- [ ] From 60 metres away on the last day, the tiger and the deer are two similar dark shapes.
+- [ ] The growl is heard from across the map and comes from the tiger's direction.
+- [ ] A dart shot is loud for the shooter and quieter for the other player.
+- [ ] The refused click plays only for the player who was refused.
+- [ ] The sting plays once on each machine, and not at all for a player who joins after the round ended.
+- [ ] You wrote the sting graph yourself, and you can say what `SawPlaying` does that a **Do Once** node does not.
+- [ ] You can explain why no sound is sent over the network, and why the light needs no message either.
+- [ ] `AUDIO-SOURCES.md` has one line for each of the five sounds, with its licence.
+- [ ] **Day Length** is back to `60`, and no test `BP_Stray` is left in the level.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show `Lvl_Town`, the five assets in `Materials`, the seven in `Audio`, `BP_Tiger`, `BP_FirstPersonCharacter`, `WBP_HUD` and `AUDIO-SOURCES.md`. No WAV file should be listed: the WAV files stay outside the project, and the imported Sound Waves are what the game uses.
+
+```powershell
+git commit -m "S4: graybox materials, landmarks, dusk and fog, five sounds"
+```
+
+```powershell
+git tag ch-s4-art-sound
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → S5: Bad networks, the video and the README.** Everything so far ran on a perfect connection inside one PC. You will add 300 milliseconds of delay and lose one packet in twenty, watch what still holds, and then show the game to someone who has two minutes.

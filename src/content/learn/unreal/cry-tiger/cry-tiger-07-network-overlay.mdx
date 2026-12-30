@@ -1,0 +1,741 @@
+---
+title: 'The Network Overlay and the Refused Request'
+description: 'Chapter 7 — an on-screen overlay that shows what each machine knows, and a demo where the server refuses a cheating request.'
+series: cry-tiger
+part: 7
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+The game is complete, and its best idea is invisible. The server decides everything, and nothing on screen says so. In this chapter you build a small panel that shows what each machine knows, and you use it to catch the server saying "no" to a cheat. After this, anyone who watches a recording of your game can see who is in charge.
+
+**Built and checked with:** Unreal Engine 5.9 and Visual Studio 2022 (17.14).
+
+**Tag at the end:** [`ch-s1-overlay`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s1-overlay)
+
+## You will build
+
+1. `WBP_NetOverlay`, a dark panel in the top left corner with eight lines of text, switched on and off with **N**.
+2. Two small memories on the player character: the last shot and the last refusal.
+3. A script of key presses, the refused-request demo, that makes the server refuse a shot three different ways while you watch.
+4. A `NET` button for the phone, which has no keyboard.
+
+<Callout type="note" title="Screenshot S1-01 goes here">
+
+the finished result. Two windows side by side with the overlay on. The left reads "This machine: Server", the right reads "This machine: Client" with "Last refusal: Bad Position" in orange.
+
+</Callout>
+
+This chapter is all Blueprint. Not one rule of the game changes. By the rule of this series, what the server decides is C++ and what the player sees is Blueprint, and an overlay is only something a player sees.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Overlay | A panel drawn on top of the game that shows facts about the game, not the game itself |
+| Local value | A value this machine holds in its own memory right now |
+| Authoritative | Having the final say. The server's copy of a value is the authoritative one |
+| Ping | The time a message takes to go to the server and for the answer to come back, in milliseconds |
+| Millisecond (ms) | One thousandth of a second. 50 ms is one twentieth of a second |
+| Request | A message from a client that asks the server to do something. A fire request says "I want to shoot" |
+| Refusal | The server's answer when it will not do what a request asked |
+| Timer | A way to ask Unreal to run an event again and again, a fixed time apart |
+| Custom Event | An event you create and name yourself. Other graphs can call it by that name |
+| Sequence | A Blueprint node that runs several chains of nodes one after another, top to bottom |
+| Console | A hidden text box in the game where you type commands for the engine |
+| Hit-testable | Able to receive clicks and touches. A widget that is not hit-testable lets them pass through |
+
+## The idea first
+
+### What an overlay is for
+
+An overlay has three jobs, and you will use all three.
+
+- **Teaching.** You have read that the client is told the tiger's state. With the overlay on, you watch two machines side by side, and you see one of them learn the state a moment after the other.
+- **Debugging.** When the game misbehaves on a phone, there is no Output Log to read. A panel on screen is the only log you carry with you.
+- **Showing your work.** A person who watches a video of your game sees two players and a tiger. They cannot see that the server checked every shot. With the overlay on, the proof is in the picture.
+
+### What a machine knows, and what it is told
+
+Every line on the panel is one of two kinds. Learn to sort them, because an interviewer will ask.
+
+| Line | Kind | Where the value comes from |
+|---|---|---|
+| This machine: Server or Client | Known locally | This machine asks itself whether it has authority |
+| Ping | Measured locally | Timed from this machine's own network traffic |
+| Tiger state | Told | A replicated variable on the tiger, from U2 |
+| Darts | Told | A replicated variable on the game state, from U3 |
+| Day | Told | A replicated variable on the game state, from U4 |
+| Last shot | Told | The server's message to every machine that a shot happened, from U3 |
+| Last refusal | Told | The server's private answer to the one player who asked, from U3 |
+| Cage hold | Told | A variable replicated to the owning player only, from U4 |
+
+On a client, only the first two lines are its own knowledge. Everything else is a copy of something the server decided. A client knows what it pressed, where its camera points, and what it asked for. It does not know whether the answer was yes until the server says so.
+
+On the host the same panel shows the server's own values, because the host is the server. That difference is the whole point of putting two windows side by side.
+
+### The overlay adds no networking
+
+The panel reads values that are already in this machine's memory. It sends nothing and it asks the server for nothing.
+
+That is a rule, and it has a useful side. If you want to show a value and it is not on this machine, the overlay has taught you something true: this machine does not know it. The sedation timer is an example. It lives on the server only, so the client's panel cannot show it, and no cheat tool on that client can read it either.
+
+*Rejected: replicating extra values so the overlay can show them.* It is tempting to replicate the sedation timer "only for debugging". There are three reasons not to. A debug tool that adds traffic changes the thing it measures. A value sent to a client can be read by a modified client, so the tool becomes a leak. And debug replication is rarely removed before release, so every player pays for it for ever.
+
+*Rejected: Unreal's built-in views as the only tool.* The engine has good ones. `stat net` prints traffic numbers, and `p.NetShowCorrections 1` draws every position correction. You will try both in Part 8. They are made for engineers: small text, dozens of numbers, engine words. Nobody watching a 60 second video can read them. They also know nothing about your game, so they cannot say "the server refused that shot because of the cooldown". Your own panel can.
+
+### Why "Has Authority" answers "server or client"
+
+In U2 you learned that an actor has authority on the machine that decides for it. The overlay asks that question about your own player character.
+
+The server created your character and replicated it to you. So on the server the character has authority, and on your client it does not. The answer to "does my character have authority?" is the same as the answer to "am I the server?".
+
+The test works here because of who created the actor. It would give the wrong answer for an actor that a client creates for itself. The overlay widget is one of those. So is `BP_SightingBeacon` from U5, which is not replicated: every machine has its own, and every machine has authority over its own. Ask the question about an actor the server spawned and replicated, or the answer means nothing.
+
+### One refresh, and why not bindings
+
+In U4 you filled the HUD with bindings. A binding is a small function attached to one text box, and Unreal runs it every frame.
+
+*Rejected for this panel: eight bindings.* Each binding is its own function, and each one must find the game state or the character again by itself. Eight lines means eight functions and eight lookups, 60 times a second, spread across eight tabs. For four values on a HUD that cost is fine, and bindings are quicker to make. For a panel of eight values, one event named `Refresh` is better: it finds the character once, sets all eight lines in an order you can read from top to bottom, and runs ten times a second on a timer. Ten times a second is also kinder to the eye. A ping number that changes 60 times a second is a blur.
+
+### A refusal is a moment, so it clears itself
+
+The last refusal is shown for three seconds and then goes back to `None`. A refusal is not a state of the game. It is something that happened. If the panel kept showing `Too Soon` for a minute, you could not tell an old refusal from a new one.
+
+## Steps
+
+Open the project the C++ way: open `CryTiger.slnx` in Visual Studio, check the toolbar reads **Development Editor** and **Win64**, and press **F5**. You will not change any C++. Opening it this way keeps the habit, and keeps the Output Log attached.
+
+### Part 1: Draw the panel
+
+You make the look first, with placeholder text, so that you can see the panel before any graph exists.
+
+1. In the Content Browser open `Content/CryTiger/UI`. Right-click an empty area, choose **User Interface → Widget Blueprint**, click **User Widget**, and name it `WBP_NetOverlay`. Double-click it.
+2. From the **Palette** panel on the left, drag a **Canvas Panel** onto the name `[WBP_NetOverlay]` in the **Hierarchy** panel. A canvas lets you place things at a position on the screen.
+3. Drag a **Border** from the Palette onto **Canvas Panel** in the Hierarchy. Press **F2** and rename it `Panel_Net`. A Border is a coloured box that holds one thing inside it.
+4. With `Panel_Net` selected, in **Details** set **Position X** to `20` and **Position Y** to `20`, then tick **Size To Content**. The box now sits near the top left corner and grows to fit whatever you put in it.
+5. In Details find **Brush Color** and click the colour bar. Set **R**, **G** and **B** to `0` and **A** to `0.6`, then click **OK**. A is alpha, which means how solid the colour is. At `0.6` you can still see the game through the panel.
+6. Set **Padding** to `12`. Padding is the gap between the edge of the box and what is inside.
+7. In Details open the **Behavior** group and set **Visibility** to **Not Hit-Testable (Self & All Children)**.
+
+    The panel now lets clicks and touches pass through it. Without this step, the panel would swallow a tap on any touch button that happens to be under it on the phone.
+
+    <Callout type="note" title="Screenshot S1-02 goes here">
+
+    the Details panel for Panel_Net. Position 20 and 20, Size To Content ticked, the black Brush Color at 0.6, Padding 12, and the Visibility setting.
+
+    </Callout>
+8. Drag a **Vertical Box** from the Palette onto `Panel_Net`. A Vertical Box stacks its children one under another.
+9. Drag a **Text** from the Palette onto **Vertical Box**. Rename it `Txt_Machine`.
+10. With `Txt_Machine` selected, tick **Is Variable** at the top of Details. A text box is only reachable from the graph when this is ticked.
+11. In Details open **Font**. Set **Typeface** to **Mono** and **Size** to `14`.
+
+    Mono is a typeface in which every character has the same width. Numbers that change do not push the rest of the line left and right.
+12. In the **Text** box at the top of the **Content** group, type `This machine: ...`.
+13. Click `Txt_Machine` in the Hierarchy and press **Ctrl+C**. Click **Vertical Box** and press **Ctrl+V** seven times. Rename the seven copies and change their **Text** from this table:
+
+    | Name | Text |
+    |---|---|
+    | `Txt_Ping` | `Ping: ...` |
+    | `Txt_Tiger` | `Tiger: ...` |
+    | `Txt_Darts` | `Darts: ...` |
+    | `Txt_Day` | `Day ...` |
+    | `Txt_Shot` | `Last shot: ...` |
+    | `Txt_Refusal` | `Last refusal: ...` |
+    | `Txt_Cage` | `Cage hold: ...` |
+
+    Each copy keeps the font and the **Is Variable** tick.
+14. Click **Compile**, then **Save**.
+
+    The designer shows a dark box with eight lines of even, typewriter-style text in the top left corner.
+
+    <Callout type="note" title="Screenshot S1-03 goes here">
+
+    the designer. The Hierarchy shows Canvas Panel, Panel_Net, Vertical Box and the eight Txt_ entries. The dark panel with eight lines is in the top left of the canvas.
+
+    </Callout>
+
+### Part 2: The character remembers
+
+Two of the eight lines show things that happen in a moment: a shot and a refusal. A moment is gone by the time the panel looks for it. So the character stores each one in a variable, and the panel reads the variable.
+
+The character is the right place for them, because the dart gun's events from U3 already arrive in the character's graph.
+
+**Two variables**
+
+15. Open `BP_FirstPersonCharacter` from `Content/FirstPerson/Blueprints`. In the **My Blueprint** panel click the **+** beside **Variables** and name the new variable `LastShot`.
+16. With `LastShot` selected, in Details set **Variable Type** to **String**. Click **Compile**, then type `none` in the **Default Value** box.
+17. Add a second variable named `LastRefusal`. Open its **Variable Type** dropdown, type `Dart Refusal`, and choose **EDartRefusal**. Click **Compile**. Its default value reads **None**, which is what you want.
+
+    This is the enum from `DartGunComponent.h`. Its four values are None, NoDarts, TooSoon and BadPosition.
+
+**Remember the last shot**
+
+18. In the **Event Graph**, find the red node **On Shot (DartGun)** that you made in U3. It leads to the nodes that draw the debug line.
+19. Hold **Alt** and click the white wire that leaves **On Shot (DartGun)**. The wire disappears. You are about to put a new node in its place.
+20. Drag from the white pin of **On Shot (DartGun)**, release, and add **Sequence**.
+
+    A Sequence runs whatever is wired to **Then 0**, and when that chain has finished it runs **Then 1**. It lets one event do two separate jobs without the wires of one job passing through the other.
+21. Drag from **Then 0** to the white input pin of the node that the event led to before step 19. The debug line works again, exactly as it did.
+22. Drag from **Then 1** and add **Branch**.
+23. Right-click the graph and add **Is Locally Controlled**. Connect its red pin to the **Condition** pin of the Branch.
+
+    **On Shot** runs on every machine, and it runs in the copy of the character that fired. On your machine that is your own character when you shoot, and the other player's character when they shoot. **Is Locally Controlled** is true only in the character this machine drives. So the panel will show your shots, not your partner's.
+24. Drag `LastShot` from the Variables list into the graph and choose **Set LastShot**. Connect the **True** pin of the Branch to it.
+25. Right-click the graph and add **Select String**. Type `hit` in its **A** box and `miss` in its **B** box.
+26. Drag from the **Hit Tiger** pin of **On Shot (DartGun)** to the **Pick A** pin of **Select String**.
+27. Drag from the **Return Value** of **Select String** to the **Last Shot** input pin of the **Set** node.
+
+**Remember the last refusal**
+
+28. Find the red node **On Refused (DartGun)** from U3. Select the **Print String** it leads to, and any small conversion node feeding it, and press **Delete**. The panel replaces that print.
+29. Drag `LastRefusal` into the graph and choose **Set LastRefusal**. Connect the white pin of **On Refused (DartGun)** to it.
+30. Drag from the **Reason** pin of the event to the **Last Refusal** input pin of the **Set** node.
+31. Drag from the white output pin of the **Set** node and add **Retriggerable Delay**. Set **Duration** to `3`.
+
+    A Retriggerable Delay waits three seconds and then carries on. If a second refusal arrives while it is waiting, the wait starts again from zero. A plain **Delay** would ignore the second refusal, and the first one's timer would wipe the new message early.
+32. Drag `LastRefusal` into the graph again and choose **Set LastRefusal**. Leave its dropdown at **None**. Connect the **Completed** pin of the delay to it.
+33. Click **Compile**, then **Save**.
+
+    <Callout type="note" title="Screenshot S1-04 goes here">
+
+    the character's Event Graph. On Shot with a Sequence, the old debug line chain on Then 0 and the Branch, Select String and Set LastShot on Then 1. Below it, On Refused leading to Set, Retriggerable Delay, Set.
+
+    </Callout>
+
+### Part 3: Fill every line from one place
+
+Now the panel's graph. One event named `Refresh` runs ten times a second and writes all eight lines.
+
+Each line is built from the same three nodes. Learn the pattern on the first line and the other seven are repetition:
+
+```text
+get the value  →  Append (label + value)  →  SetText on the text box
+```
+
+**Start the timer**
+
+34. In `WBP_NetOverlay`, click **Graph** at the top right. The graph holds three pale nodes that Unreal put there. You need one of them, **Event Construct**, which runs once when the widget is created.
+35. Drag from the white pin of **Event Construct** and add **Set Timer by Event**. Type `0.1` in **Time** and tick **Looping**.
+36. Right-click an empty part of the graph, choose **Add Custom Event**, and name it `Refresh`.
+37. Drag from the small red square at the top right of the **Refresh** node to the red **Event** pin of **Set Timer by Event**.
+
+    You have said: "every 0.1 seconds, for as long as this widget exists, run Refresh".
+
+    <Callout type="note" title="Screenshot S1-05 goes here">
+
+    Event Construct wired to Set Timer by Event with Time 0.1 and Looping ticked, and the red wire from the Refresh custom event to the Event pin.
+
+    </Callout>
+
+**Find the character once**
+
+38. Drag from the white pin of **Refresh** and add **Cast To BP_FirstPersonCharacter**.
+39. Right-click the graph and add **Get Owning Player Pawn**. Connect its **Return Value** to the **Object** pin of the cast.
+
+    A widget belongs to one player. This node gives you that player's character. The cast then says "treat it as a `BP_FirstPersonCharacter`", so that you can reach `LastShot`, `LastRefusal`, `DartGun` and `Cage`.
+40. Right-click the blue **As BP First Person Character** pin and choose **Promote to Variable**. Name the variable `Me`.
+
+    Unreal adds a **Set Me** node and wires it in. From here on, any part of this graph can use `Me` without a long wire back to the cast.
+41. Drag from the white output pin of **Set Me** and add **Sequence**. Click **Add pin** on it once, so that it has **Then 0**, **Then 1** and **Then 2**.
+
+    Then 0 will fill the six plain lines. Then 1 will fill the tiger line. Then 2 will fill the refusal line and its colour.
+
+**Line 1: server or client**
+
+42. Drag `Txt_Machine` from the Variables list into the graph and choose **Get Txt_Machine**. Drag from it and add **SetText (Text)**. Connect **Then 0** to the white input pin of **SetText**.
+43. Right-click the graph and add **Append**. In its **A** box type `This machine: `, with a space after the colon.
+44. Right-click the graph and add **Select String**. Type `Server` in **A** and `Client` in **B**.
+45. Drag `Me` into the graph and choose **Get Me**. Drag from it and add **Has Authority**. Connect its red **Return Value** to **Pick A**.
+46. Connect the **Return Value** of **Select String** to the **B** pin of **Append**.
+47. Drag from the **Return Value** of **Append** to the **In Text** pin of **SetText**. Unreal adds a small conversion node between them. A text box wants the type Text, and Append makes a String; the small node converts one to the other.
+
+**Line 2: ping**
+
+48. Drag `Txt_Ping` into the graph, choose **Get**, drag from it and add **SetText (Text)**. Connect the white output pin of the first **SetText** to this one.
+49. Drag a new **Get Me** into the graph. Drag from it and add **Get Player State**.
+
+    The Player State is an object the server keeps for each player and replicates to everyone. It holds facts about a player that outlast one character, such as a name, a score and the ping.
+50. Drag from the **Player State** pin and add **Get Ping in Milliseconds**.
+51. Drag from its green **Return Value** and add **Round**. The ping arrives with decimals. Round turns it into a whole number.
+52. Add an **Append** node and click **Add pin** once. Type `Ping: ` in **A** and ` ms` in **C**, with a space before `ms`. Connect the **Return Value** of **Round** to **B**. Unreal adds a conversion node.
+53. Connect the **Return Value** of this **Append** to **In Text** on the `Txt_Ping` **SetText**.
+
+**Lines 3 and 4: darts and day**
+
+54. Drag from the white output pin of the `Txt_Ping` **SetText** and add **Cast To CryTigerGameState**.
+55. Right-click the graph and add **Get Game State**. Connect it to the **Object** pin of the cast.
+56. Drag `Txt_Darts` into the graph, choose **Get**, and add **SetText (Text)** from it. Connect the top white output pin of the cast to it.
+57. Drag from **As Cry Tiger Game State** and add **Get Darts Left**.
+58. Add an **Append**. Type `Darts: ` in **A** and connect **Darts Left** to **B**. Connect its **Return Value** to **In Text** on the `Txt_Darts` **SetText**.
+59. Drag `Txt_Day` into the graph, choose **Get**, and add **SetText (Text)** from it. Connect the white output of the `Txt_Darts` **SetText** to it.
+60. Drag from **As Cry Tiger Game State** twice more, adding **Get Day** and **Get Days Per Round**.
+61. Add an **Append** and click **Add pin** twice, so that it has **A**, **B**, **C** and **D**. Type `Day ` in **A** and ` of ` in **C**, with a space on both sides of `of`. Connect **Day** to **B** and **Days Per Round** to **D**. Connect the **Return Value** to **In Text** on the `Txt_Day` **SetText**.
+
+**Line 5: last shot**
+
+62. Drag `Txt_Shot` into the graph, choose **Get**, and add **SetText (Text)** from it. Connect the white output of the `Txt_Day` **SetText** to it.
+63. Drag a **Get Me** into the graph. Drag from it and add **Get Last Shot**.
+64. Add an **Append**. Type `Last shot: ` in **A** and connect **Last Shot** to **B**. Connect the **Return Value** to **In Text** on the `Txt_Shot` **SetText**.
+
+    The sixth line of this chain, the cage hold, is yours to build. It comes after this Part.
+
+**Line 6: the tiger's state**
+
+65. Right-click the graph and add **Get Actor Of Class**. Set **Actor Class** to `BP_Tiger`.
+
+    This node searches every actor in the level for the first one of that class. That search is too slow to run every frame in a real game. Ten times a second, in a tool you can switch off, it costs nothing you could measure.
+66. Drag from its **Return Value** and add **Is Valid**. Two nodes have that name. Choose the one with a white question mark, which has white pins. Connect **Then 1** of the Sequence to its **Exec** pin.
+67. Drag `Txt_Tiger` into the graph, choose **Get**, and add **SetText (Text)** from it. Connect the **Is Valid** output pin to it.
+68. Drag from the **Return Value** of **Get Actor Of Class** and add **Get Tiger State**.
+69. Add an **Append**. Type `Tiger: ` in **A** and connect **Get Tiger State** to **B**. Unreal adds a conversion node that turns the state into text. Connect the **Return Value** to **In Text**.
+70. Drag a second **Get Txt_Tiger** into the graph and add a second **SetText (Text)** from it. Connect the **Is Not Valid** pin to it, and type `Tiger: not on this machine` in its **In Text** box.
+
+    A machine can have no tiger at all. Unreal stops replicating an actor to a client that is too far from it, and removes that client's copy. In this map the tiger is always in range, so you should never see this message. If you do, the panel has told you something no Print String could.
+
+**Line 7: last refusal, with a warning colour**
+
+71. Drag `Txt_Refusal` into the graph, choose **Get**, and add **SetText (Text)** from it. Connect **Then 2** of the Sequence to it.
+72. Drag a **Get Me** into the graph. Drag from it and add **Get Last Refusal**.
+73. Add an **Append**. Type `Last refusal: ` in **A** and connect **Last Refusal** to **B**. Connect the **Return Value** to **In Text**.
+74. Drag from the white output of this **SetText** and add **Branch**.
+75. Drag from the **Last Refusal** pin again and add **Not Equal (Enum)**. Leave its dropdown at **None**. Connect its red pin to the **Condition** of the Branch.
+
+    The Branch now asks: "is the last refusal anything other than None?"
+76. Drag a new **Get Txt_Refusal** into the graph. Drag from it and add **Set Color and Opacity**. Connect the **True** pin of the Branch to it.
+77. Drag from its **In Color and Opacity** pin and add **Make SlateColor**. Click the **Specified Color** bar and set **R** `1`, **G** `0.55`, **B** `0.1`, **A** `1`. That is a strong orange.
+78. Drag another **Get Txt_Refusal** into the graph, add another **Set Color and Opacity**, and connect the **False** pin of the Branch to it. Add a **Make SlateColor** for it and set all four values to `1`, which is white.
+79. Click **Compile**, then **Save**.
+
+    <Callout type="note" title="Screenshot S1-06 goes here">
+
+    the whole Refresh graph, zoomed out. The cast and Set Me on the left, the Sequence, the long Then 0 chain along the top, the tiger line in the middle and the refusal line with its Branch at the bottom.
+
+    </Callout>
+
+## Your turn
+
+Build the last line, `Cage hold: 62%`, yourself. It joins the end of the **Then 0** chain, after the `Txt_Shot` **SetText**.
+
+It is the same three-node pattern, with one sum in the middle:
+
+```text
+take Me
+    get its Cage component
+        get Hold Progress          (a number from 0 to 1)
+multiply it by 100                 (now 0 to 100)
+round it                           (no decimals)
+Append:  "Cage hold: "  +  the number  +  "%"
+SetText on Txt_Cage
+```
+
+- Every node you need has appeared in Part 3 except one: **Multiply**. Drag from a green pin and type `*`.
+- Look at how the ping line turned a number with decimals into a whole number, and how it put text on both sides of it.
+- `Hold Progress` is found by dragging from the **Cage** pin, the same way `Darts Left` was found from the game state.
+
+Build it before you read "The graphs".
+
+80. When your line is wired, click **Compile**, then **Save**. If Compile shows an error, read the red text under the node it marks.
+
+### Part 4: One key to show and hide
+
+The panel exists but nothing creates it. You will make it the first time the key is pressed, and after that only show and hide it.
+
+*Rejected: creating a new panel on every key press.* The old one would stay in memory with its timer still running, and after ten presses there would be ten panels refreshing behind the scenes. Create once, then change visibility.
+
+81. In the Event Graph of `BP_FirstPersonCharacter`, right-click, choose **Add Custom Event**, and name it `ToggleNetOverlay`.
+
+    It is a custom event, and not wired straight to the key, so that something other than a key can call it. The phone will need that in Part 7.
+82. Drag from its white pin and add **Create Widget**. Set **Class** to `WBP_NetOverlay`. Leave **Owning Player** empty. An empty Owning Player means "this machine's own player".
+83. Right-click the **Return Value** pin and choose **Promote to Variable**. Name the variable `NetOverlay`. Unreal adds a **Set** node and wires it in.
+84. Drag from the white output of the **Set** node and add **Add to Viewport**. Click the small arrow at the bottom of the node to show **ZOrder**, and type `10`. A higher number is drawn on top, so the panel sits above the HUD.
+85. Drag `NetOverlay` from the Variables list into the graph and choose **Get NetOverlay**. Drag from it and add **Is Valid**, the one with the question mark.
+86. Drag from the white pin of **ToggleNetOverlay** to the **Exec** pin of **Is Valid**. This replaces the wire that went to **Create Widget**.
+87. Drag from the **Is Not Valid** pin to the white input of **Create Widget**.
+
+    Read it back: "if there is no panel yet, make one, remember it, and put it on screen".
+88. Drag from the **Is Valid** pin and add **Branch**.
+89. Drag from **Get NetOverlay** and add **Is Visible**. Connect its red pin to the **Condition** of the Branch.
+90. Drag from **Get NetOverlay** and add **Set Visibility**. Connect the **True** pin of the Branch to it, and set **In Visibility** to **Collapsed**. Collapsed means hidden, and taking no space.
+91. Drag from **Get NetOverlay** again and add a second **Set Visibility**. Connect the **False** pin to it, and set **In Visibility** to **Visible**.
+92. Right-click the graph, type `keyboard n`, and choose **N** under **Keyboard Events**. Drag from its **Pressed** pin and add **Toggle Net Overlay**.
+
+    There is no **Is Locally Controlled** check here, and none is needed. A key press only ever reaches the character that this machine controls. The other player's character on your machine never hears your keyboard.
+93. Click **Compile**, then **Save**.
+
+    <Callout type="note" title="Screenshot S1-07 goes here">
+
+    the ToggleNetOverlay graph. Is Valid at the left, the Create Widget, Set and Add to Viewport chain on Is Not Valid, the Branch with two Set Visibility nodes on Is Valid, and the N key event calling it.
+
+    </Callout>
+
+### Part 5: Read two machines side by side
+
+94. Open **Window → Output Log** and type `CryTiger:` in its search box.
+95. Check the play settings say `2` players and **Play As Listen Server**, then press **Play**.
+96. Click inside the **server** window and press **N**.
+
+    The panel appears. Its first line reads `This machine: Server` and its second reads `Ping: 0 ms`.
+
+    The host's ping is 0 because ping is the time of a round trip across a network connection, and the host has no connection to the server. It is the server. There is nothing to time.
+97. Click inside the **client** window and press **N**.
+
+    This one reads `This machine: Client`, and a ping that is small but not 0. Both windows are on one PC, so no message travels down a cable. The number you see is mostly waiting: a message waits for the next frame on one side, and the answer waits for the next frame on the other. Unreal also sends the ping to clients as a small rounded number, so on the client it moves in steps of 4.
+
+    <Callout type="note" title="Screenshot S1-08 goes here">
+
+    both windows with the panel on. Server and 0 ms on the left, Client and a small ping on the right, the same Tiger, Darts and Day values in both.
+
+    </Callout>
+98. Compare the other lines. `Tiger`, `Darts` and `Day` are the same in both windows. In the server window they are the real values. In the client window they are copies.
+99. In the client window, walk towards the tiger and keep both panels in view. Both change to `Tiger: Flee`.
+
+    The server's panel changes first. The client's follows a moment later, by about its ping. On one PC the gap is too small to see. In S5 you add 200 ms of delay, and the gap becomes plain.
+100. Press **N** in each window to hide the panel, and again to show it. Then press **Esc**.
+
+### Part 6: The refused-request demo
+
+This is the part to rehearse. It is a short script that makes the server refuse a shot in three ways, and it is the clearest proof of server authority in the whole project. You will record it in S5.
+
+The server checks a fire request in a fixed order, which you wrote in `CheckShot` in U3: darts first, then cooldown, then position. It stops at the first rule that is broken.
+
+**Set the stage**
+
+101. Open `BP_FirstPersonGameMode`, click **Class Defaults**, and in the **Round** category set **Starting Darts** to `3`. Click **Compile**, then **Save**.
+
+    This is a test value, so that you can run out of darts quickly. You will put `6` back in step 112.
+102. Press **Play**. Press **N** in both windows, and place the windows side by side with the Output Log below them.
+
+**Refusal 1: a lie about position**
+
+103. In the **client** window, press **C** once.
+
+    The client's panel shows `Last refusal: Bad Position` in orange for three seconds. `Darts` stays at `3` in both windows. No line is drawn. The Output Log prints:
+
+    ```text
+    CryTiger: shot refused, EDartRefusal::BadPosition
+    ```
+
+    **C** is the cheat from U3. It sends a real fire request with a false starting point, 50 metres from where you stand. The server compares the claimed start with where it sees your character, finds them more than 3 metres apart, and refuses. Nothing in the game changed, because nothing the client said was taken on trust.
+
+    The panel writes `Bad Position` with a space and the log writes `BadPosition` without one. They are the same value. Blueprint shows an enum's friendly name, and the C++ log line prints its exact name.
+
+    <Callout type="note" title="Screenshot S1-09 goes here">
+
+    the client window with "Last refusal: Bad Position" in orange, Darts still at 3, and the Output Log line "shot refused, EDartRefusal::BadPosition".
+
+    </Callout>
+104. Look at the **server** window's panel. Its `Last refusal` still reads `None`.
+
+    The server answered one player: the one who asked. The host's player did nothing wrong and was told nothing.
+
+**Refusal 2: too fast**
+
+105. In the client window, aim at the sky and click twice, as fast as you can.
+
+    The first click is accepted. A red line is drawn, `Last shot` reads `miss`, and `Darts` drops to `2` in both windows. The second click is refused: `Last refusal: Too Soon`. The log prints one line of each kind:
+
+    ```text
+    CryTiger: shot accepted, hit tiger: 0, darts left: 2
+    ```
+
+    ```text
+    CryTiger: shot refused, EDartRefusal::TooSoon
+    ```
+
+    Your client sent both requests. It does not know the cooldown; it asks every time you click. The server keeps the time of the last accepted shot and compares.
+
+    <Callout type="note" title="Screenshot S1-10 goes here">
+
+    the client window showing "Last shot: miss", "Darts: 2" and "Last refusal: Too Soon", with both log lines visible.
+
+    </Callout>
+
+**Refusal 3: nothing left**
+
+106. Count two seconds, then click once. `Darts` reads `1`.
+107. Count two seconds, then click once more. `Darts` reads `0`.
+
+    The round ends at once, and the result panel from U4 appears. A team with no darts and a free tiger cannot win, so the server calls it. The log prints `CryTiger: the round is over, ERoundResult::Lost`.
+108. Click again.
+
+    The panel shows `Last refusal: No Darts`, and the log prints `CryTiger: shot refused, EDartRefusal::NoDarts`.
+109. Press **C**.
+
+    The refusal is `No Darts` again, not `Bad Position`. The server stops at the first broken rule, and the dart count is checked first.
+
+**The same, from the host**
+
+110. Press **Esc**, then **Play** again, and press **N** in the server window.
+111. In the **server** window press **C**, then aim at the sky and click twice quickly.
+
+    The host is refused in the same words: `Bad Position`, then `Too Soon`.
+
+    The host is a player who happens to share a computer with the server. Its fire request does not cross a network, but it goes through the same function and the same checks as the client's. The rules do not ask who is asking. That is what you want: if the host were trusted more than the client, the host could cheat.
+
+    <Callout type="note" title="Screenshot S1-11 goes here">
+
+    the server window with "This machine: Server", "Ping: 0 ms" and "Last refusal: Too Soon" in orange.
+
+    </Callout>
+112. Press **Esc**. Open `BP_FirstPersonGameMode`, click **Class Defaults**, and set **Starting Darts** back to `6`. Click **Compile**, then **Save**.
+
+### Part 7: The phone has no keyboard
+
+The phone joins as a client, and its panel is the most interesting one, because its ping is real. It needs a button.
+
+113. Open `WBP_HUD` from `Content/CryTiger/UI`. In the Hierarchy, find `Btn_Fire` from U6. It sits inside the **Canvas Panel**.
+114. Drag a **Button** from the Palette onto the **Canvas Panel**, so that the new button is beside `Btn_Fire` in the list. Rename it `Btn_Net`.
+
+    Leave it visible on every device. On the PC it is a second way to open the panel, and it shows a viewer of your video that the phone has the same tool.
+115. In the designer, drag `Btn_Net` to the top right corner of the screen and make it small, about `120` wide and `60` high. Keep it away from the fire and cage buttons.
+116. Drag a **Text** from the Palette onto `Btn_Net` and set its **Text** to `NET`.
+117. Select `Btn_Net`. At the bottom of Details, in **Events**, click the **+** beside **On Clicked**.
+118. Unreal opens the graph at a new **On Clicked (Btn_Net)** node. Drag from its white pin and add **Cast To BP_FirstPersonCharacter**.
+119. Right-click the graph, add **Get Owning Player Pawn**, and connect it to the **Object** pin.
+120. Drag from **As BP First Person Character** and add **Toggle Net Overlay**. Connect the white output of the cast to it.
+121. Click **Compile**, then **Save**.
+
+    The next time you launch on the phone, as in U6, tap **NET**. The panel reads `This machine: Client` and a ping far larger than the PC client's, because this time the messages cross real Wi-Fi.
+
+    <Callout type="note" title="Screenshot S1-12 goes here">
+
+    the phone's screen with the NET button in the top right and the panel on, showing "This machine: Client" and a real ping.
+
+    </Callout>
+
+### Part 8: Unreal's own tools
+
+Your panel is for people. The engine's tools are for you, when something is wrong and you need more detail than eight lines.
+
+122. Press **Play** and click inside the client window. Press the backtick key, which is left of **1** on most keyboards. A text box opens at the bottom of the window. This is the console.
+123. Type this and press **Enter**:
+
+    ```text
+    stat net
+    ```
+
+    A table of numbers appears. Find **Ping**, and compare it with your panel. Find **In Rate** and **Out Rate**: the bytes arriving and leaving each second. Walk about and fire, and watch them rise.
+
+    <Callout type="note" title="Screenshot S1-13 goes here">
+
+    the client window with the stat net table on the right and the overlay on the left, the two ping values close to each other.
+
+    </Callout>
+124. Open the console again and enter `stat net` a second time. The table goes away.
+125. Open the console and enter:
+
+    ```text
+    p.NetShowCorrections 1
+    ```
+
+    This asks Unreal to draw a marker each time the server corrects where your character is. On one PC with no delay you will see none, and that is the right result. Remember the command: in S5 you add a bad network, and the corrections appear.
+126. Enter `p.NetShowCorrections 0` to switch it off, and press **Esc**.
+
+<InstructorNotes title="teaching this live">
+
+Put the two windows on the projector with the panels on and ask: "Which of these eight lines does the client know for itself?" Let the room argue about the ping line. Before step 103, ask them to predict what `Darts` will read after the cheat. Before step 111, ask: "The host is the server. Will the server refuse itself?" Take a vote, then press the key.
+
+</InstructorNotes>
+
+## The graphs
+
+Here is the cage line. Compare it with yours.
+
+```text
+Get Me  →  Get Cage  →  Get Hold Progress  →  Multiply by 100  →  Round
+Append:  A = "Cage hold: "   B = (the rounded number)   C = "%"
+Get Txt_Cage  →  SetText (Text),  wired after the Txt_Shot SetText
+```
+
+Three things to check in yours:
+
+- **Multiply before Round.** Rounding first turns every value under 0.5 into 0 and every value above it into 1, and the line jumps from `0%` to `100%`.
+- **It is on the Then 0 chain.** If you left its white input pin unconnected, the node never runs and the line keeps its placeholder text.
+- **It reads `Me`, not a new cast.** The character was found once at the top of `Refresh`.
+
+To see it move, dart the tiger, stand within 3 metres of it, and hold **E**. The line climbs from `0%` to `100%` over three seconds. Watch the other player's panel while you do it: theirs stays at `0%`. `Hold Progress` is replicated to the owning player only, so the other machine was never sent your number.
+
+### The whole Refresh event
+
+```text
+Every 0.1 seconds:
+    Me = this widget's player, as a BP_FirstPersonCharacter
+    (if there is no such character yet, stop)
+
+    Then 0:
+        Txt_Machine  = "This machine: " + (Me has authority ? "Server" : "Client")
+        Txt_Ping     = "Ping: " + round(Me's Player State ping) + " ms"
+        Txt_Darts    = "Darts: " + game state Darts Left
+        Txt_Day      = "Day " + game state Day + " of " + game state Days Per Round
+        Txt_Shot     = "Last shot: " + Me's LastShot
+        Txt_Cage     = "Cage hold: " + round(Me's Cage Hold Progress x 100) + "%"
+
+    Then 1:
+        if there is a BP_Tiger on this machine:
+            Txt_Tiger = "Tiger: " + its Tiger State
+        otherwise:
+            Txt_Tiger = "Tiger: not on this machine"
+
+    Then 2:
+        Txt_Refusal = "Last refusal: " + Me's LastRefusal
+        colour it orange if LastRefusal is not None, white if it is
+```
+
+### The character's three graphs
+
+```text
+On Shot (DartGun):
+    Then 0:  the debug line from U3, unchanged
+    Then 1:  if this character is locally controlled:
+                 LastShot = "hit" if Hit Tiger, otherwise "miss"
+
+On Refused (DartGun):
+    LastRefusal = Reason
+    wait 3 seconds (start the wait again if another refusal arrives)
+    LastRefusal = None
+
+ToggleNetOverlay (called by N and by Btn_Net):
+    if NetOverlay does not exist:  create it, remember it, add it to the screen
+    otherwise:  if it is visible, collapse it; if it is collapsed, show it
+```
+
+### New nodes in this chapter
+
+| Node | What it does |
+|---|---|
+| **Set Timer by Event** | Runs the event wired to its red pin after **Time** seconds. With **Looping** ticked it keeps doing so |
+| **Add Custom Event** | Makes an event with a name you choose. It runs when something calls it |
+| **Promote to Variable** | Makes a variable of the same type as the pin you clicked, and stores the pin's value in it |
+| **Sequence** | Runs **Then 0** to the end, then **Then 1**, and so on. Each chain is separate |
+| **Select String** | Gives back **A** when **Pick A** is true, and **B** when it is false |
+| **Has Authority** | True on the machine that decides for this actor. For your character, that is the server |
+| **Get Player State** | The replicated object that holds a player's ping, name and score |
+| **Get Ping in Milliseconds** | The round-trip time of this player's connection, as the Player State holds it |
+| **Round** | The nearest whole number |
+| **Get Actor Of Class** | Searches the level for the first actor of a class. Slow, so never on every frame |
+| **Is Valid** (question mark) | Sends the white wire one way if the object exists, and another way if it does not |
+| **Not Equal (Enum)** | True when the two enum values are different |
+| **Set Color and Opacity** | Changes the colour of a text box |
+| **Retriggerable Delay** | Waits, and starts the wait again if it is reached a second time |
+| **Is Visible** / **Set Visibility** | Asks whether a widget is shown, and shows or hides it |
+
+### C++ or Blueprint
+
+Nothing in this chapter decides anything, so nothing in it is C++. The dart gun already had an **On Refused** event because the player needs to know that a click did nothing. The overlay only writes down what that event said. If you deleted every graph from this chapter, the game would play exactly the same, and that is the test of a good debug tool.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| **N** does nothing | The window does not have keyboard focus, or the key event is not wired to **Toggle Net Overlay** | Click inside the game window first. Then check step 92 |
+| The panel appears but every line shows its placeholder, such as `Ping: ...` | `Refresh` never runs: the timer is not started, or **Looping** is not ticked, or the red wire is missing | Steps 35 to 37 |
+| Only the first one or two lines fill in | A **SetText** in the **Then 0** chain has no white wire into it, so the chain stops there | Follow the white wire from **Then 0** to the last line |
+| Both windows read `This machine: Server` | **Has Authority** is asking about the widget or another local object, not about `Me` | Step 45. The target of **Has Authority** must be `Me` |
+| Both windows read `This machine: Client` | `Server` and `Client` are in the wrong boxes of **Select String** | Step 44. `Server` goes in **A** |
+| The log shows `Accessed None trying to read property Me` | The cast failed and the graph carried on from **Cast Failed**, or `Me` is read before it is set | The Sequence must hang from **Set Me**, which hangs from the cast's top white pin |
+| The log shows `Accessed None` and names the Player State | The panel was opened in the first moment of joining, before the Player State arrived | Nothing is wrong. It stops by itself within a second |
+| `Ping` reads `0 ms` in the client window too | You are looking at the server window, or the game was started with one player | Check the play settings say `2` players and **Play As Listen Server** |
+| `Tiger: not on this machine` | **Actor Class** is empty or set to the wrong class, or you pressed Play in a level with no tiger | Step 65, and open `Lvl_Town` |
+| `Last shot` changes when the other player fires | The **Is Locally Controlled** check is missing | Steps 22 and 23 |
+| `Last shot` never changes, but the debug line is drawn | **Then 1** of the Sequence is not wired to the Branch | Step 22 |
+| The debug line from U3 stopped appearing | **Then 0** was not connected back to the old chain | Step 21 |
+| `Last refusal` shows a reason and never goes back to `None` | The second **Set LastRefusal** is not wired to **Completed** | Step 32 |
+| The refusal text is never orange | **Not Equal (Enum)** is comparing with a value other than **None**, or **True** and **False** are swapped | Steps 75 to 78 |
+| The refusal still prints on screen as in U3 | The old **Print String** is still wired to **On Refused** | Step 28 |
+| Pressing **C** shows `Too Soon`, not `Bad Position` | You pressed it within 1.5 seconds of an accepted shot. The cooldown is checked before the position | Wait two seconds and press **C** again |
+| Pressing **C** draws a line and uses a dart | The **C** key is wired to **Fire**, not **Fire From Fake Position** | Check the **C** event from U3 |
+| `Cage hold` jumps between `0%` and `100%` | **Round** comes before **Multiply** | Swap them. See "The graphs" |
+| The panel covers the HUD's text | Both sit in the top left corner | Select `Panel_Net` and raise **Position Y** until it clears the HUD |
+| A second panel appears each time you press **N** | **ToggleNetOverlay** goes straight to **Create Widget** | Steps 85 to 87 |
+| On the phone, the `NET` button never appears | `Btn_Net` was dropped inside another button, or it sits under the fire and cage buttons | Step 114. In the Hierarchy it must be directly inside the **Canvas Panel**. Then step 115 |
+| The console does not open | Your keyboard layout puts another character on that key | Open **Edit → Project Settings → Engine → Input**, find **Console Keys**, and add a key you can type |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**How would you prove to someone that your game is server-authoritative?**
+I would show them a client breaking a rule and the server refusing. My game has a debug key that sends a fire request with a false position. With my overlay on, you see the client's request refused with a reason, the dart count unchanged on both machines, and the matching line in the server's log. Then I do the same from the host, and it is refused as well.
+*Follow-up: why is a demo better than showing the code?* Code shows what I intended. A refused request on screen shows what the running game does. It also takes ten seconds to watch.
+
+**What does a client actually know?**
+Its own input, its own camera, and what it has asked the server for. Everything else it holds is a copy the server sent: other players' positions, the tiger's state, the dart count, even whether its own shot was accepted. It also only holds what the server chose to send, so anything kept on the server, such as a hidden timer, is not there to read.
+*Follow-up: so what can a cheating client do?* It can lie in its requests and read whatever it was sent. The defence is to check every request on the server, and to send clients only what they need.
+
+**What does Has Authority mean on a listen-server host?**
+Authority belongs to the machine that decides for an actor, and for replicated actors that is the server. The host is the server, so on the host every replicated actor has authority, including the other players' characters. It does not mean "this is my own character". For that question the test is Is Locally Controlled.
+*Follow-up: when does a client have authority?* Over actors it spawned for itself that are not replicated, such as a local effect or a UI helper. That is why Has Authority only answers "am I the server?" when you ask it about an actor the server created.
+
+**How is ping measured, and why does the host read 0?**
+Unreal numbers the packets on a connection and times how long each one takes to be acknowledged. It averages those times and stores the result in the player's Player State, which is replicated so that everyone can read everyone's ping. The host's own player has no network connection to the server, because it is the server. There is no round trip to time, so its ping is 0.
+*Follow-up: two windows on one PC show a ping of 20 ms. Why not 0?* The message still waits for the next frame on each side before it is read and answered. On one PC, ping is mostly frame time.
+
+**Why should debug UI not add replication?**
+A debug tool should show the system as it is. Extra replicated values add traffic, so the tool changes what it measures. They also put server-only facts on the client, where a modified client can read them. And debug code tends to stay in the game after release.
+*Follow-up: what if you really need a server-only value while debugging?* Read it on the server: in the server's log, or on the host's screen. If it has to be on a client, send it only in development builds and only to that developer.
+
+**The host pressed the cheat key and was refused. Why can the host be refused?**
+The host's request does not travel over a network, but it runs through the same server function and the same checks as a client's. The checks compare the request with what the server knows. They do not look at who sent it. If the host skipped the checks, a listen-server host would have powers the other player does not.
+*Follow-up: is a listen server safe against a cheating host?* No. The host owns the server's memory and can change it directly. Checks protect against cheating clients. Against a cheating host you need a dedicated server that no player controls.
+
+**Your client sends a fire request during the cooldown and gets refused. Should the client have checked first?**
+In a finished game, yes: the client can check the cooldown itself and not send a request that is sure to fail. That saves traffic and lets the game react at once, with a click sound for example. But the client's check is for comfort. The server's check is the one that counts, and it must stay, because a modified client can skip its own check.
+*Follow-up: can the two checks disagree?* Yes, by about the ping. The client may think the cooldown is over a moment before the server does. The server wins, and the client must handle a refusal without breaking.
+
+**Why does the panel refresh from one timer and not from a binding on each text?**
+A binding is a function per property that runs every frame and has to find its data by itself. Eight lines would mean eight functions and eight lookups per frame. One refresh event finds the character once, writes every line in a readable order, and can run at ten times a second.
+*Follow-up: is there a better way than a timer?* For values that change rarely, react to the change: an event or a RepNotify sets the text once. Polling is acceptable for a debug panel. For a shipping HUD with many values, events are cheaper.
+
+**Your overlay shows "Darts" and "Last shot". Which one would you trust on a bad network?**
+Darts. It is a replicated variable, so the client is always brought up to date, even after lost packets. The last shot comes from an unreliable message sent once to every machine. If that packet is lost, the line is never drawn and the panel never learns of the shot, although the dart was spent.
+*Follow-up: why not make that message reliable?* It carries an effect, not a fact the game depends on. A reliable message that is late must be sent again, and a tracer that arrives a second late is worse than no tracer.
+
+**What does Unreal give you for looking at the network?**
+`stat net` shows ping, bytes in and out, and packet counts on the machine where you type it. `p.NetShowCorrections 1` draws each correction the server makes to a client's predicted position. Network emulation in the editor's play settings adds delay and packet loss so that you can see how the game behaves on a bad connection.
+*Follow-up: why build your own overlay as well?* The engine's tools know nothing about my game's rules. Mine can say which request was refused and why, in words a non-engineer can read.
+
+## Checkpoint
+
+- [ ] **N** shows and hides the panel in each window, and pressing it many times never makes a second panel.
+- [ ] The server window reads `This machine: Server` and `Ping: 0 ms`. The client window reads `This machine: Client` and a ping above 0.
+- [ ] `Tiger`, `Darts` and `Day` read the same in both windows.
+- [ ] Pressing **C** on the client shows `Bad Position` in orange on the client only, leaves `Darts` unchanged, and prints `shot refused, EDartRefusal::BadPosition` in the log.
+- [ ] Two fast clicks show `Too Soon`, and a click with no darts shows `No Darts`.
+- [ ] The host is refused in the same way as the client, and you can say why.
+- [ ] A refusal goes back to `None` after three seconds.
+- [ ] You built the `Cage hold` line yourself, and it climbs smoothly while you hold **E** beside a sedated tiger.
+- [ ] You can sort the eight lines into "known locally" and "told by the server".
+- [ ] You can say why the overlay replicates nothing.
+- [ ] **Starting Darts** is back to `6`.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show `WBP_NetOverlay`, `BP_FirstPersonCharacter` and `WBP_HUD`. No `.h` or `.cpp` file should be listed. If `BP_FirstPersonGameMode` is listed, open it and check that **Starting Darts** is `6`.
+
+```powershell
+git commit -m "S1: network overlay and the refused-request demo"
+```
+
+```powershell
+git tag ch-s1-overlay
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → S2: The tiger walks: animation.** The tiger still slides across the floor like a toy on ice. You give it a walk, a run and a way to lie down, and you send no new data across the network to do it.

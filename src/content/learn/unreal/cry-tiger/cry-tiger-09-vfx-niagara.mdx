@@ -1,0 +1,966 @@
+---
+title: 'Effects with Niagara'
+description: 'Chapter 9 — six Niagara effects with every setting, and the rule for multiplayer effects: one-shots on a moment, loops on a state.'
+series: cry-tiger
+part: 9
+level: beginner
+engineVersion: '5.9'
+packageRepo: 'https://github.com/bhuvigamedev/cry-tiger'
+updated: '2026-12-30'
+draft: true
+---
+
+A dart leaves a pale streak in the air and a puff where it lands. A sleeping tiger breathes out slow blue-white puffs, a running one kicks up dust, a captured one sets off a fountain of colour, and the sighting marker becomes a column of amber light you can find from across the map. You build all six effects yourself, value by value. Not one particle crosses the network: the server sends a fact, and each machine draws its own effect from it.
+
+**Built and checked with:** Unreal Engine 5.9 and Visual Studio 2022 (17.14).
+
+**Tag at the end:** [`ch-s3-vfx`](https://github.com/bhuvigamedev/cry-tiger/tree/ch-s3-vfx)
+
+## You will build
+
+1. Six Niagara systems in `Content/CryTiger/VFX`: a dart tracer, a hit puff, a sleep effect, a cage burst, a sighting beacon and flee dust.
+2. The wiring in three Blueprints that starts each effect from an event the game already has.
+3. Proof with two players, and with a player who joins late, that each machine makes its own effects and the server sends none.
+4. A frame rate check on the phone, and a plan for what to cut if the phone struggles.
+
+<Callout type="note" title="Screenshot S3-01 goes here">
+
+the finished result. Two windows side by side a moment after a shot at the tiger: the pale tracer and the green hit puff visible in both, with the amber beacon column in the distance.
+
+</Callout>
+
+This chapter is on the Blueprint side of the series rule. Effects are something the player sees, so there is no C++ here and nothing to compile in Visual Studio.
+
+## Words you need
+
+| Word | Meaning |
+|---|---|
+| Niagara | Unreal's tool for visual effects made of many small moving pieces: sparks, smoke, dust, beams |
+| Particle | One of those small pieces. It is born, it lives for a short time, and it dies |
+| System | The Niagara asset you place or spawn. One system is one finished effect, such as the hit puff |
+| Emitter | The part of a system that makes particles of one kind. A system holds one or more emitters. Ours hold one each |
+| Module | One small block of settings inside an emitter that does one job, such as "add gravity" or "set the colour" |
+| Spawn rate | How many particles an emitter makes each second, on and on |
+| Burst | A fixed number of particles made all at once |
+| Lifetime | How many seconds one particle lives |
+| Sprite | A flat picture that always turns to face the camera. Most particles are sprites |
+| Ribbon | A strip drawn through a row of particles. A beam is a ribbon with a start and an end |
+| User parameter | A value on a system that a Blueprint can set from outside, such as where a beam ends |
+| CPU simulation | The particles are moved by the processor, the same chip that runs your game logic |
+| GPU simulation | The particles are moved by the graphics chip. It handles huge counts, and it needs features this phone's graphics mode does not have |
+| Bounds | An invisible box around an effect. Unreal draws the effect only when that box is in view |
+| One-shot | An effect that plays once and ends by itself |
+| Looping | An effect that keeps going until something switches it off |
+| Overdraw | The same pixel being painted more than once in a frame, because see-through pictures are stacked on top of each other |
+
+## The idea first
+
+### An effect is never replicated
+
+You already replicate what matters: the tiger's state, the darts left, the sighting position. And you already send moments: **On Shot** tells every machine that a shot happened, where it started, where it ended, and whether it hit.
+
+An effect is only a picture of one of those facts. So the rule is short. **The server replicates a fact or sends a moment. Each machine makes its own particles from it.**
+
+There are three reasons.
+
+- **Cost.** A hit puff is 20 particles, each with a position, a speed and a colour, all changing every frame. Sending that would cost more than everything else in the game together. The fact behind it is two positions and one true-or-false value.
+- **Agreement does not matter.** If a spark flies left on your screen and right on mine, nobody loses. The rules of the game never read a particle. Only things the rules read need to agree.
+- **The server has nothing to draw for others.** The host draws effects for the host's own screen, the same way a client does. It never draws on behalf of anyone else.
+
+### One-shot hangs on a moment, looping hangs on a state
+
+In U2 you learned when to use a replicated variable and when to use a Multicast. Effects follow the same split.
+
+- A **one-shot** effect plays once and ends by itself. It hangs on a **moment**: an event driven by a Multicast. A player who joins two seconds later does not see the tracer of a shot already fired, and that is correct. The shot is over.
+- A **looping** effect keeps going until something switches it off. It hangs on a **state**: an event driven by a RepNotify. A player who joins while the tiger is asleep is sent the state Sedated, **Event Show State** runs on their machine, and their sleep effect switches on. Nobody wrote any code for late joiners. It follows from hanging the effect on a state.
+
+Here are the six effects, and what each one hangs on:
+
+| System | Started by | Kind | Why |
+|---|---|---|---|
+| `NS_DartTracer` | **On Shot** (a Multicast) | One-shot | A shot is a moment. It is over in a blink |
+| `NS_DartHit` | **On Shot** (a Multicast) | One-shot | The same moment, at the other end of the line |
+| `NS_Sleep` | **Event Show State**, while the state is Sedated | Looping | Sleeping is a state. A late joiner must see it |
+| `NS_FleeDust` | **Event Show State**, while the state is Flee or Groggy | Looping | Running is a state |
+| `NS_Beacon` | **Sighting Location** and **Sighting Number** in the game state | Looping | A sighting stays posted until the next one. A late joiner must see it |
+| `NS_CageBurst` | **Event Show State**, when the state becomes Caged | One-shot | The capture is a moment, but the only hook for it is a state change. Read the note below |
+
+The cage burst is the odd one. It is a one-shot hung on a state. That has a price: a player who joins after the capture is sent the state Caged, so the burst plays as they arrive, although the capture happened earlier. In this game that harms nothing, because the round is over. In a game where it mattered, you would add a Multicast for the moment of capture and hang the burst on that. Know the price, then decide.
+
+### How a Niagara emitter is laid out
+
+Open any emitter and you see a list of **modules** in four groups. Each group answers one question.
+
+| Group | When it runs | The question it answers | Examples |
+|---|---|---|---|
+| **Emitter Update** | Every frame, once for the whole emitter | How many particles are born, and when? | Emitter State, Spawn Rate, Spawn Burst Instantaneous |
+| **Particle Spawn** | Once for each particle, at the moment it is born | What does a new particle start with? | Initialize Particle, Shape Location, Add Velocity |
+| **Particle Update** | Every frame, for each living particle | How does a particle change while it lives? | Gravity Force, Scale Color, Solve Forces and Velocity |
+| **Render** | Every frame | What is drawn for each particle? | Sprite Renderer, Ribbon Renderer |
+
+Modules in a group run from top to bottom. Building an effect means choosing modules and typing numbers into them. You write no code.
+
+There are two more groups you will see and leave alone: **Emitter Spawn**, which runs once when the emitter starts, and the system's own groups in the blue node.
+
+### Rules for the phone
+
+The phone draws with OpenGL ES 3.2. That decides four rules for every effect in this project.
+
+1. **CPU simulation only.** Niagara's GPU simulation needs a graphics feature called compute shaders, and Niagara uses it only on newer graphics modes such as Vulkan. On OpenGL ES a GPU emitter draws nothing at all. Every emitter here has **Sim Target** set to **CPUSim**.
+2. **A particle budget.** Each effect has a largest number of particles alive at once, and you can work it out before you build: **spawn rate multiplied by lifetime**. The whole game stays under 300.
+3. **Fixed Bounds.** By default Unreal re-measures the box around an effect every frame. That costs processor time on every effect, every frame. You type the box in once instead.
+4. **No lights and no collision.** A particle that casts light adds a moving light to the scene, and the phone can afford very few. A particle that bounces off the floor needs a search of the world for every particle, every frame. Sparks here fall through the ground and die out of sight.
+
+The budget, worked out before a single step:
+
+| System | How the count is found | Most alive at once |
+|---|---|---|
+| `NS_DartTracer` | Burst of 2 | 2 |
+| `NS_DartHit` | Burst of 20 | 20 |
+| `NS_Sleep` | 2 a second, living 1.5 seconds | 3 |
+| `NS_FleeDust` | 12 a second, living 0.6 seconds | About 7 |
+| `NS_Beacon` | 40 a second, living 2 seconds | 80 |
+| `NS_CageBurst` | Burst of 150, once a round | 150 |
+
+An ordinary moment is the beacon, the dust and a shot from each player: about 130 particles. The cage burst adds 150 for two seconds at the very end.
+
+### What was rejected
+
+*Rejected: an effect actor that the server spawns and replicates.* The server would create an actor for every puff, send it to each client, and destroy it a second later. Each machine would see the puff late, by the time the actor took to arrive. All of that traffic would carry nothing the clients did not already know from **On Shot**.
+
+*Rejected: Cascade.* Cascade is Unreal's older particle tool, and you will meet it in old projects and old tutorials. Epic stopped adding to it when Niagara replaced it. Learning it today is learning a tool you will be asked to convert away from.
+
+*Rejected: GPU sprites.* On a PC a GPU emitter can move a million particles. On this phone it draws nothing, and our largest effect is 150 particles. There is no problem here for the GPU to solve.
+
+## Steps
+
+Open the project the C++ way: open `CryTiger.slnx` in Visual Studio, check the toolbar reads **Development Editor** and **Win64**, and press **F5**.
+
+One rule for the whole chapter. A starting template already holds some modules. **If a step tells you to add a module and it is already in the list, do not add a second copy. Click the one that is there.**
+
+### Part 1: The dart tracer, and a tour of the editor
+
+The tracer is a thin beam from the gun to the place the dart ended. It lives for 0.15 seconds. You build it first because it is the smallest system, and because it introduces the one thing the other five build on: a value the Blueprint hands to the effect.
+
+**Create the system**
+
+1. In the Content Browser open `Content/CryTiger`, make a new folder, and name it `VFX`.
+2. Inside it, right-click and choose **FX → Niagara System**.
+3. In the window that opens, select the template named **Static Beam** and click **Create**.
+
+    A template is a small ready-made effect to start from. Static Beam is a straight ribbon between two points.
+4. Name the new asset `NS_DartTracer` and double-click it.
+
+**Look around before you change anything**
+
+The Niagara editor has five areas you will use.
+
+- **Preview**, top left. The effect, playing. It replays every few seconds, each time the **Timeline** panel at the bottom starts again.
+- **System Overview**, the large middle area. It holds a blue node for the system and an orange node for the emitter. The orange node lists the four groups you read about, with their modules.
+- **Selection**, on the right. It shows the values of whatever you clicked last in the System Overview. Every number in this chapter is typed here.
+- **User Parameters**, on the left. The values a Blueprint can set from outside.
+- **Timeline**, along the bottom.
+
+To add a module, click the **+** at the right end of a group's header, type the module's name, and press **Enter**. To remove one, click it and press **Delete**.
+
+<Callout type="note" title="Screenshot S3-02 goes here">
+
+the Niagara editor with NS_DartTracer open. Look at the orange emitter node and find the four groups: Emitter Update, Particle Spawn, Particle Update, Render.
+
+</Callout>
+
+**Set the emitter**
+
+5. In the orange emitter node, click **Properties**. In the Selection panel set **Sim Target** to `CPUSim`.
+
+    This is the first phone rule. Check it in every system, even when the template has it right.
+6. Click **Emitter State**. Set **Life Cycle Mode** to `Self`, **Loop Behavior** to `Once` and **Loop Duration** to `0.2`.
+
+    `Self` means this emitter decides for itself when it is finished. `Once` means it runs one time. After 0.2 seconds it reports that it is complete, and the system can then remove itself from the level. A one-shot that never reports "complete" stays in memory for the whole round.
+7. Click **Spawn Burst Instantaneous**. Set **Spawn Count** to `2`.
+
+    A straight beam needs two particles, one at each end. The ribbon is drawn between them.
+8. Click **Initialize Particle**. Set **Lifetime Mode** to `Direct Set` and **Lifetime** to `0.15`.
+9. In the same module, set **Color Mode** to `Direct Set`. Click the colour bar beside **Color** and type **R** `1`, **G** `0.95`, **B** `0.7`, **A** `1`.
+
+    That is a pale warm yellow. **A** is alpha: how solid the colour is. 1 is solid and 0 is invisible.
+10. Click **Beam Width**. Set **Beam Width** to `3`.
+
+    Three centimetres. Thin enough to read as a dart's path, thick enough to see at 30 metres.
+11. Look in the **Particle Update** group. If it holds a module named **Color**, click it and press **Delete**.
+
+    You set the colour once, at birth. A second colour module in Particle Update would write over it every frame.
+12. Click the **+** on **Particle Update**, type `Scale Color`, and press **Enter**.
+13. In the Selection panel, click the small down arrow at the right end of the **Scale Alpha** row, type `curve`, and choose **Float from Curve**.
+
+    A curve is a value that changes over the particle's life. The left edge of the graph is the moment of birth, and the right edge is the moment of death.
+14. The curve has two keys, drawn as small diamonds. Click the left key and set **Time** to `0` and **Value** to `1`. Click the right key and set **Time** to `1` and **Value** to `0`.
+
+    The beam starts solid and fades to nothing as it dies. Without the fade it would switch off like a lamp.
+
+**Give the Blueprint a handle**
+
+The system cannot know where a dart ended. Only the Blueprint knows that, at the moment of the shot. A **user parameter** is a named slot on the system that a Blueprint fills in.
+
+15. In the **User Parameters** panel click **+**, choose **Position**, and name the new parameter `End`.
+
+    The name and the type both matter. The Blueprint will ask for a Position called `End`. A different spelling, or a different type, is a different parameter, and the Blueprint's value goes nowhere.
+16. Click `End` in the User Parameters panel and set its value to `500`, `0`, `0`.
+
+    This is the value used when no Blueprint has set one, which is the case in the Preview. It gives you a beam 5 metres long to look at.
+17. Click **Beam Emitter Setup**. Set **Beam Start** to `0`, `0`, `0` and check that **Absolute Beam Start** is not ticked.
+
+    Not absolute means "measured from where the system is". The system will be spawned at the gun, so the beam starts at the gun.
+18. Click the small down arrow at the right end of the **Beam End** row, type `End`, and choose the user parameter **End**.
+
+    The three number boxes are replaced by the name `End` with a **User** label. Inside Niagara the parameter's full name is `User.End`.
+19. Tick **Absolute Beam End**.
+
+    Absolute means "a position in the world". The dart's end point is a world position, so this box must be ticked. Leave it unticked and the beam shoots off by the wrong amount in the wrong direction.
+
+**Set the bounds**
+
+20. In the blue system node click **Properties**. Tick **Fixed Bounds**. Set **Min** to `-6000`, `-6000`, `-6000` and **Max** to `6000`, `6000`, `6000`.
+
+    The box is measured from the system's position. A dart flies up to 60 metres in any direction, so the box reaches 60 metres every way. It is a large box, and that is fine for something that lives 0.15 seconds.
+21. Click **Bounds** on the toolbar to see the box in the Preview. Click it again to hide it.
+22. Click **Compile**, then **Save**.
+
+    The Preview shows a pale line 5 metres long that flashes and fades.
+
+    <Callout type="note" title="Screenshot S3-03 goes here">
+
+    NS_DartTracer finished. Beam Emitter Setup selected, with Beam End showing the user parameter End and Absolute Beam End ticked. The User Parameters panel lists End.
+
+    </Callout>
+
+**Check your values**
+
+| Module | Parameter | Value |
+|---|---|---|
+| Properties (emitter) | Sim Target | `CPUSim` |
+| Emitter State | Life Cycle Mode | `Self` |
+| Emitter State | Loop Behavior | `Once` |
+| Emitter State | Loop Duration | `0.2` |
+| Spawn Burst Instantaneous | Spawn Count | `2` |
+| Beam Emitter Setup | Beam Start | `0`, `0`, `0` |
+| Beam Emitter Setup | Absolute Beam Start | Off |
+| Beam Emitter Setup | Beam End | User parameter `End` |
+| Beam Emitter Setup | Absolute Beam End | On |
+| Initialize Particle | Lifetime Mode, Lifetime | `Direct Set`, `0.15` |
+| Initialize Particle | Color | `1`, `0.95`, `0.7`, alpha `1` |
+| Beam Width | Beam Width | `3` |
+| Scale Color | Scale Alpha | Curve: `1` at time 0, `0` at time 1 |
+| Ribbon Renderer | Material | Unchanged |
+| Properties (system) | Fixed Bounds | Min `-6000` on all three, Max `6000` on all three |
+| User parameter | `End` | Type Position, value `500`, `0`, `0` |
+
+### Part 2: The hit puff
+
+Twenty small sparks pop out from the point the dart landed, fall, shrink and vanish. The colour comes from the Blueprint: green for a hit on the tiger, grey for anything else. This is the standard sprite effect, and the next four are variations of it.
+
+23. In `Content/CryTiger/VFX`, right-click, choose **FX → Niagara System**, select the template **Simple Sprite Burst**, and click **Create**. Name it `NS_DartHit` and double-click it.
+24. In the emitter node click **Properties**. Set **Sim Target** to `CPUSim`.
+25. Click **Emitter State**. Set **Life Cycle Mode** to `Self`, **Loop Behavior** to `Once` and **Loop Duration** to `1`.
+26. Click **Spawn Burst Instantaneous**. Set **Spawn Count** to `20`.
+27. Click **Initialize Particle**. Set **Lifetime Mode** to `Random`, **Lifetime Min** to `0.3` and **Lifetime Max** to `0.6`.
+
+    Each spark picks its own lifetime between the two numbers. If all 20 died on the same frame, the puff would blink off. A spread makes it thin out.
+28. In the same module, set **Sprite Size Mode** to `Uniform` and **Uniform Sprite Size** to `6`.
+
+    Uniform means the sprite is as wide as it is tall. Six centimetres.
+29. In the **User Parameters** panel click **+**, choose **Linear Color**, and name it `Color`. Click it and set its value to **R** `0.6`, **G** `0.6`, **B** `0.6`, **A** `1`.
+
+    Grey is the value used when no Blueprint sets one.
+30. Click **Initialize Particle** again. Set **Color Mode** to `Direct Set`. Click the small down arrow at the right end of the **Color** row, type `Color`, and choose the user parameter **Color**.
+31. Click the **+** on **Particle Spawn** and add **Shape Location**. Set **Shape Primitive** to `Sphere` and **Sphere Radius** to `5`.
+
+    Without this module every spark is born on the same point. Shape Location scatters the starting positions inside a shape.
+32. Click the **+** on **Particle Spawn** and add **Add Velocity**. Set **Velocity Mode** to `From Point`.
+
+    From Point pushes each particle straight away from the centre, in whatever direction it happens to lie. The result is a ball of sparks flying outward.
+33. Click the small down arrow at the right end of the **Velocity Speed** row, type `random`, and choose **Random Range Float**. Set **Minimum** to `150` and **Maximum** to `300`.
+
+    Speeds are in centimetres a second. The small down arrow works on almost any value in Niagara: it swaps a fixed number for something smarter, such as a random range, a curve or a user parameter.
+34. Click the **+** on **Particle Update** and add **Gravity Force**. Check **Gravity** reads `0`, `0`, `-980`.
+
+    That is the pull of the Earth in Unreal's units: 980 centimetres a second, every second, downward.
+35. Click the **+** on **Particle Update** and add **Solve Forces and Velocity**. Check it sits below **Gravity Force** in the list, and drag it down if it does not.
+
+    Add Velocity and Gravity Force only write down what should happen. Solve Forces and Velocity is the module that moves the particle each frame. Modules run from top to bottom, so the forces must be written before the solver reads them. Without the solver nothing moves at all.
+36. Click the **+** on **Particle Update** and add **Scale Sprite Size**. Click the small down arrow at the right end of the **Uniform Scale Factor** row and choose **Float from Curve**. Set the left key to **Time** `0`, **Value** `1` and the right key to **Time** `1`, **Value** `0`.
+
+    The module multiplies the size the particle was born with. 1 is full size and 0 is nothing, so each spark shrinks away over its life.
+37. Click **Scale Color** in **Particle Update**. Set **Scale Alpha** to **Float from Curve**, with the left key at **Time** `0`, **Value** `1` and the right key at **Time** `1`, **Value** `0`.
+38. In the blue system node click **Properties**. Tick **Fixed Bounds**. Set **Min** to `-200`, `-200`, `-400` and **Max** to `200`, `200`, `200`.
+
+    The fastest spark travels 300 centimetres a second for 0.6 seconds: 180 centimetres. Gravity pulls it down about as far again. The box is a little larger than both, and deeper below than above.
+39. Click **Compile**, then **Save**.
+
+    The Preview shows grey sparks that pop outward, arc down, shrink and vanish.
+
+    <Callout type="note" title="Screenshot S3-04 goes here">
+
+    NS_DartHit finished, with the burst in the Preview. Look for the three added modules: Shape Location, Add Velocity, and Solve Forces and Velocity below Gravity Force.
+
+    </Callout>
+
+**Check your values**
+
+| Module | Parameter | Value |
+|---|---|---|
+| Properties (emitter) | Sim Target | `CPUSim` |
+| Emitter State | Life Cycle Mode, Loop Behavior, Loop Duration | `Self`, `Once`, `1` |
+| Spawn Burst Instantaneous | Spawn Count | `20` |
+| Initialize Particle | Lifetime Mode, Min, Max | `Random`, `0.3`, `0.6` |
+| Initialize Particle | Color | User parameter `Color` |
+| Initialize Particle | Sprite Size Mode, Uniform Sprite Size | `Uniform`, `6` |
+| Shape Location | Shape Primitive, Sphere Radius | `Sphere`, `5` |
+| Add Velocity | Velocity Mode | `From Point` |
+| Add Velocity | Velocity Speed | Random Range Float, `150` to `300` |
+| Gravity Force | Gravity | `0`, `0`, `-980` |
+| Solve Forces and Velocity | Position in the list | Below Gravity Force |
+| Scale Sprite Size | Uniform Scale Factor | Curve: `1` at time 0, `0` at time 1 |
+| Scale Color | Scale Alpha | Curve: `1` at time 0, `0` at time 1 |
+| Sprite Renderer | Material | Unchanged |
+| Properties (system) | Fixed Bounds | Min `-200`, `-200`, `-400`; Max `200`, `200`, `200` |
+| User parameter | `Color` | Type Linear Color, value `0.6`, `0.6`, `0.6`, alpha `1` |
+
+### Part 3: The sleep effect
+
+Slow, soft, blue-white puffs rise from the tiger's back while it is sedated. This is your first looping effect. The difference from a burst is in one group only: Emitter Update. A burst says "make 20 now". A loop says "make 2 every second until you are told to stop".
+
+40. Create a Niagara System from the **Simple Sprite Burst** template, as in step 23. Name it `NS_Sleep` and double-click it.
+41. In the emitter node click **Properties**. Set **Sim Target** to `CPUSim` and check **Local Space** is not ticked.
+
+    With Local Space off, a particle stays where it was born in the world, even if the thing that made it moves away.
+42. Click **Emitter State**. Set **Life Cycle Mode** to `Self`, **Loop Behavior** to `Infinite` and **Loop Duration** to `1`.
+
+    `Infinite` means the emitter never reports that it is complete. It runs until a Blueprint switches it off.
+43. Click **Spawn Burst Instantaneous** and press **Delete**.
+44. Click the **+** on **Emitter Update** and add **Spawn Rate**. Set **Spawn Rate** to `2`.
+
+    Two puffs a second, each living 1.5 seconds, means three alive at any moment. Count them in the Preview when you finish.
+45. Click **Initialize Particle**. Set **Lifetime Mode** to `Direct Set` and **Lifetime** to `1.5`.
+46. In the same module, set **Color Mode** to `Direct Set` and **Color** to **R** `0.7`, **G** `0.85`, **B** `1`, **A** `0.8`.
+47. In the same module, set **Sprite Size Mode** to `Uniform` and **Uniform Sprite Size** to `12`.
+48. Click the **+** on **Particle Spawn** and add **Shape Location**. Set **Shape Primitive** to `Sphere` and **Sphere Radius** to `15`.
+49. Click the **+** on **Particle Spawn** and add **Add Velocity**. Set **Velocity Mode** to `Linear` and **Velocity** to `0`, `0`, `40`.
+
+    Linear gives every particle the same velocity. Here that is straight up, at 40 centimetres a second. There is no Gravity Force in this system: a breath does not fall.
+50. Click the **+** on **Particle Update** and add **Solve Forces and Velocity**.
+51. Click the **+** on **Particle Update** and add **Scale Sprite Size**. Set **Uniform Scale Factor** to **Float from Curve**, with the left key at **Time** `0`, **Value** `1` and the right key at **Time** `1`, **Value** `2.5`.
+
+    A puff is born at 12 centimetres and ends at 12 multiplied by 2.5, which is 30.
+52. Click **Scale Color**. Set **Scale Alpha** to **Float from Curve**, with the left key at **Time** `0`, **Value** `1` and the right key at **Time** `1`, **Value** `0`.
+
+    Growing while fading is what makes a puff look soft. It is the standard recipe for smoke, steam, breath and dust.
+53. In the blue system node click **Properties**. Tick **Fixed Bounds**. Set **Min** to `-60`, `-60`, `-30` and **Max** to `60`, `60`, `130`.
+54. Click **Compile**, then **Save**.
+
+    The Preview shows pale blue puffs rising, swelling and fading. Never more than four are visible.
+
+    <Callout type="note" title="Screenshot S3-05 goes here">
+
+    NS_Sleep finished. Three puffs in the Preview at different heights and sizes, and Spawn Rate in Emitter Update where the burst used to be.
+
+    </Callout>
+
+**Check your values**
+
+| Module | Parameter | Value |
+|---|---|---|
+| Properties (emitter) | Sim Target, Local Space | `CPUSim`, off |
+| Emitter State | Life Cycle Mode, Loop Behavior, Loop Duration | `Self`, `Infinite`, `1` |
+| Spawn Rate | Spawn Rate | `2` |
+| Spawn Burst Instantaneous | | Removed |
+| Initialize Particle | Lifetime Mode, Lifetime | `Direct Set`, `1.5` |
+| Initialize Particle | Color | `0.7`, `0.85`, `1`, alpha `0.8` |
+| Initialize Particle | Sprite Size Mode, Uniform Sprite Size | `Uniform`, `12` |
+| Shape Location | Shape Primitive, Sphere Radius | `Sphere`, `15` |
+| Add Velocity | Velocity Mode, Velocity | `Linear`; `0`, `0`, `40` |
+| Solve Forces and Velocity | | Present |
+| Scale Sprite Size | Uniform Scale Factor | Curve: `1` at time 0, `2.5` at time 1 |
+| Scale Color | Scale Alpha | Curve: `1` at time 0, `0` at time 1 |
+| Properties (system) | Fixed Bounds | Min `-60`, `-60`, `-30`; Max `60`, `60`, `130` |
+
+### Part 4: The cage burst
+
+When the tiger is caged, 150 sprites in mixed bright colours shoot up in a fountain and fall back. It is the hit puff made bigger, aimed upward and coloured at random, so you start from a copy of the hit puff. Copying a finished system and changing its numbers is how most effects are made in a real project.
+
+55. In the Content Browser, right-click `NS_DartHit` and choose **Duplicate**. Name the copy `NS_CageBurst` and double-click it.
+56. Click **Initialize Particle**. Click the small down arrow at the right end of the **Color** row and choose the entry that removes the link to the user parameter. The row shows a plain colour bar again.
+
+    This burst picks its own colours, so it needs nothing from the Blueprint.
+57. In the **User Parameters** panel, right-click `Color` and choose **Delete**.
+58. Click **Initialize Particle**. Set **Color Mode** to `Random Hue/Saturation/Value`, and set **Color** to **R** `1`, **G** `0.2`, **B** `0.2`, **A** `1`.
+
+    Hue is the position of a colour on the colour wheel: red, then orange, yellow, green, blue, purple, and round to red again.
+59. In the same module, set **Hue Shift Range** to **Minimum** `0` and **Maximum** `1`.
+
+    Each particle starts from your red and moves a random distance around the wheel. A range of 0 to 1 is the whole wheel, so every bright colour appears.
+60. In the same module, set **Lifetime Min** to `1`, **Lifetime Max** to `2` and **Uniform Sprite Size** to `8`.
+61. Click **Spawn Burst Instantaneous**. Set **Spawn Count** to `150`.
+62. Click **Emitter State**. Set **Loop Duration** to `2`.
+63. Click **Shape Location**. Set **Sphere Radius** to `20`.
+64. Click **Add Velocity**. Set **Velocity Mode** to `In Cone`, **Cone Axis** to `0`, `0`, `1` and **Cone Angle** to `35`.
+
+    In Cone fires every particle within a cone. The axis `0`, `0`, `1` points the cone straight up, and 35 degrees is how wide it opens.
+65. In the same module, set the **Velocity Speed** range to **Minimum** `400` and **Maximum** `700`.
+
+    The fastest sprite climbs for 0.7 seconds and reaches about 2.5 metres above where it started. Then gravity wins.
+66. Click **Scale Sprite Size** and press **Delete**. These sprites stay at 8 centimetres until they fade.
+67. In the blue system node click **Properties**. Set the **Fixed Bounds** **Min** to `-800`, `-800`, `-700` and **Max** to `800`, `800`, `400`.
+
+    The sprites that live longest fall below the point they started from, and below the ground. The ground hides them. Nothing collides, by the phone rules, and nobody can tell.
+68. Click **Compile**, then **Save**.
+
+    The Preview shows a fountain of many colours that rises, opens, and rains down.
+
+    <Callout type="note" title="Screenshot S3-06 goes here">
+
+    NS_CageBurst finished, with the fountain at its widest in the Preview. Look at Add Velocity set to In Cone, and at the mixed colours.
+
+    </Callout>
+
+**Check your values**
+
+| Module | Parameter | Value |
+|---|---|---|
+| Properties (emitter) | Sim Target | `CPUSim` |
+| Emitter State | Life Cycle Mode, Loop Behavior, Loop Duration | `Self`, `Once`, `2` |
+| Spawn Burst Instantaneous | Spawn Count | `150` |
+| Initialize Particle | Lifetime Mode, Min, Max | `Random`, `1`, `2` |
+| Initialize Particle | Color Mode | `Random Hue/Saturation/Value` |
+| Initialize Particle | Color | `1`, `0.2`, `0.2`, alpha `1` |
+| Initialize Particle | Hue Shift Range | `0` to `1` |
+| Initialize Particle | Uniform Sprite Size | `8` |
+| Shape Location | Shape Primitive, Sphere Radius | `Sphere`, `20` |
+| Add Velocity | Velocity Mode | `In Cone` |
+| Add Velocity | Velocity Speed | Random Range Float, `400` to `700` |
+| Add Velocity | Cone Axis, Cone Angle | `0`, `0`, `1`; `35` |
+| Gravity Force | Gravity | `0`, `0`, `-980` |
+| Solve Forces and Velocity | Position in the list | Below Gravity Force |
+| Scale Sprite Size | | Removed |
+| Scale Color | Scale Alpha | Curve: `1` at time 0, `0` at time 1 |
+| Properties (system) | Fixed Bounds | Min `-800`, `-800`, `-700`; Max `800`, `800`, `400` |
+| User parameters | | None |
+
+### Part 5: The beacon
+
+The sighting marker becomes a column of amber light 12 metres tall. It has one job: a player 60 metres away must find it at a glance. It is the sleep effect made taller, faster and denser, so you start from a copy of that.
+
+69. Right-click `NS_Sleep`, choose **Duplicate**, name the copy `NS_Beacon`, and double-click it.
+70. In the emitter node click **Properties**. Tick **Local Space**.
+
+    With Local Space on, the particles belong to the emitter and move with it. The beacon actor jumps to each new sighting. With this ticked, the whole column jumps with it. With it off, the old column would stay behind for two seconds, and for those two seconds players would see two sightings.
+71. Click **Spawn Rate**. Set **Spawn Rate** to `40`.
+
+    Forty a second, each living 2 seconds: 80 alive. This is the most expensive effect that runs all the time, and it is the first place to cut if the phone struggles.
+72. Click **Initialize Particle**. Set **Lifetime** to `2`.
+73. In the same module, set **Color** to **R** `1`, **G** `0.6`, **B** `0.1`, **A** `0.9`, and **Uniform Sprite Size** to `20`.
+
+    Amber is a colour nothing else in the town uses. That matters more than brightness.
+74. Click **Shape Location**. Set **Shape Primitive** to `Cylinder`, **Cylinder Height** to `20` and **Cylinder Radius** to `30`.
+
+    Particles are born inside a flat disc 60 centimetres across. That disc is the foot of the column.
+75. Click **Add Velocity**. Set **Velocity** to `0`, `0`, `600`.
+
+    Six metres a second for 2 seconds: the column is 12 metres tall, three times the height of a house.
+76. Click **Scale Sprite Size** and press **Delete**.
+77. Click **Scale Color** and look at the **Scale Alpha** curve. Right-click the line between the two keys and choose **Add Key**.
+78. Set the three keys to **Time** `0`, **Value** `1`; **Time** `0.6`, **Value** `1`; and **Time** `1`, **Value** `0`.
+
+    Every particle rises at the same speed, so a particle's age is also its height. "Stay solid until 60 percent of your life, then fade" means "stay solid for the first 7 metres, then fade out towards the top". The column has no hard end. It dissolves into the sky.
+79. In the blue system node click **Properties**. Set the **Fixed Bounds** **Min** to `-60`, `-60`, `-20` and **Max** to `60`, `60`, `1300`.
+
+    The box is narrow and 13 metres tall. Get this one wrong and the column vanishes whenever you look at its foot, because the box no longer covers its top.
+80. Click **Compile**, then **Save**.
+
+    The Preview shows a steady amber column that fades out near the top. Zoom the Preview out with the mouse wheel to see all of it.
+
+    <Callout type="note" title="Screenshot S3-07 goes here">
+
+    NS_Beacon finished, Preview zoomed out to show the whole 12 metre column fading at the top. The Scale Alpha curve with its three keys is visible in the Selection panel.
+
+    </Callout>
+
+**Check your values**
+
+| Module | Parameter | Value |
+|---|---|---|
+| Properties (emitter) | Sim Target, Local Space | `CPUSim`, on |
+| Emitter State | Life Cycle Mode, Loop Behavior, Loop Duration | `Self`, `Infinite`, `1` |
+| Spawn Rate | Spawn Rate | `40` |
+| Initialize Particle | Lifetime Mode, Lifetime | `Direct Set`, `2` |
+| Initialize Particle | Color | `1`, `0.6`, `0.1`, alpha `0.9` |
+| Initialize Particle | Sprite Size Mode, Uniform Sprite Size | `Uniform`, `20` |
+| Shape Location | Shape Primitive | `Cylinder` |
+| Shape Location | Cylinder Height, Cylinder Radius | `20`, `30` |
+| Add Velocity | Velocity Mode, Velocity | `Linear`; `0`, `0`, `600` |
+| Solve Forces and Velocity | | Present |
+| Scale Sprite Size | | Removed |
+| Scale Color | Scale Alpha | Curve: `1` at time 0, `1` at time 0.6, `0` at time 1 |
+| Properties (system) | Fixed Bounds | Min `-60`, `-60`, `-20`; Max `60`, `60`, `1300` |
+
+### Part 6: The flee dust
+
+Low, sandy puffs at the tiger's feet while it runs. Dust is the quietest effect of the six. If a player notices it as an effect, it is too strong. It is again a copy of the sleep effect: a soft puff that grows and fades.
+
+81. Right-click `NS_Sleep`, choose **Duplicate**, name the copy `NS_FleeDust`, and double-click it.
+82. In the emitter node click **Properties**. Check **Local Space** is not ticked.
+
+    This is the opposite choice from the beacon, for the opposite reason. Dust must stay where it was kicked up while the tiger runs on. That trail is what makes it read as speed.
+83. Click **Spawn Rate**. Set **Spawn Rate** to `12`.
+84. Click **Initialize Particle**. Set **Lifetime** to `0.6`.
+85. In the same module, set **Color** to **R** `0.76`, **G** `0.65`, **B** `0.45`, **A** `0.35`, and **Uniform Sprite Size** to `20`.
+
+    The alpha is low on purpose. Several puffs overlap, and their alphas add up.
+86. Click **Shape Location**. Set **Shape Primitive** to `Cylinder`, **Cylinder Height** to `5` and **Cylinder Radius** to `30`.
+87. Click **Add Velocity**. Set **Velocity Mode** to `From Point` and **Velocity Speed** to `50`.
+
+    The puffs are born in a flat disc, so "away from the centre" means sideways. Each one drifts outward along the ground at half a metre a second.
+88. Click **Scale Sprite Size** and check the curve still runs from **Value** `1` to **Value** `2.5`. A puff grows from 20 centimetres to 50.
+89. In the blue system node click **Properties**. Set the **Fixed Bounds** **Min** to `-600`, `-600`, `-30` and **Max** to `600`, `600`, `150`.
+
+    The box is measured from the tiger, and the dust is left behind in the world. At full run the tiger covers 5 metres in the 0.6 seconds a puff lives, so the box must reach 6 metres behind it in every direction it might run.
+90. Click **Compile**, then **Save**.
+
+    The Preview shows faint sandy puffs spreading low and fading fast.
+
+    <Callout type="note" title="Screenshot S3-08 goes here">
+
+    NS_FleeDust finished. Low sandy puffs in the Preview, with Add Velocity set to From Point and the low alpha in Initialize Particle.
+
+    </Callout>
+
+**Check your values**
+
+| Module | Parameter | Value |
+|---|---|---|
+| Properties (emitter) | Sim Target, Local Space | `CPUSim`, off |
+| Emitter State | Life Cycle Mode, Loop Behavior, Loop Duration | `Self`, `Infinite`, `1` |
+| Spawn Rate | Spawn Rate | `12` |
+| Initialize Particle | Lifetime Mode, Lifetime | `Direct Set`, `0.6` |
+| Initialize Particle | Color | `0.76`, `0.65`, `0.45`, alpha `0.35` |
+| Initialize Particle | Sprite Size Mode, Uniform Sprite Size | `Uniform`, `20` |
+| Shape Location | Shape Primitive | `Cylinder` |
+| Shape Location | Cylinder Height, Cylinder Radius | `5`, `30` |
+| Add Velocity | Velocity Mode, Velocity Speed | `From Point`, `50` |
+| Solve Forces and Velocity | | Present |
+| Scale Sprite Size | Uniform Scale Factor | Curve: `1` at time 0, `2.5` at time 1 |
+| Scale Color | Scale Alpha | Curve: `1` at time 0, `0` at time 1 |
+| Properties (system) | Fixed Bounds | Min `-600`, `-600`, `-30`; Max `600`, `600`, `150` |
+
+All six systems now exist. None of them is in the game yet. An effect does nothing until an event starts it.
+
+### Part 7: Wire the shot
+
+**On Shot** already runs on every machine, for every shot, with the three facts an effect needs: **Start**, **End** and **Hit Tiger**. In U3 you used it to draw a debug line. The line goes, and two effects take its place.
+
+91. Open `BP_FirstPersonCharacter` from `Content/FirstPerson/Blueprints` and click the **Event Graph** tab. Find the red node **On Shot (DartGun)**.
+92. Click the **Draw Debug Line** node and press **Delete**. Delete any node that was only feeding it, such as the one that chose green or red.
+93. Drag from the white pin of **On Shot (DartGun)** and add **Spawn System at Location**.
+
+    This node creates a Niagara system at a point in the world, on this machine only. It is not a networked node, and it must not be. The event before it is what reached every machine.
+94. On the new node, open the **System Template** dropdown and choose `NS_DartTracer`.
+95. Drag from the **Start** pin of the event and add **Subtract**. In the second row of the Subtract node type `0`, `0`, `20`.
+
+    **Start** is the position of the shooter's eye. A beam that starts at your eye and travels along your line of sight is seen end-on, as a dot. Starting it 20 centimetres lower gives you a line that runs from below your view to the point you aimed at.
+96. Drag from the result pin of **Subtract** onto the **Location** pin of **Spawn System at Location**.
+97. Drag from the **Return Value** pin of **Spawn System at Location** and add **Set Niagara Variable (Position)**.
+
+    **Return Value** is the system that was created a moment ago. The new node sets a user parameter on that one system.
+98. Drag from the white output pin of **Spawn System at Location** onto the white input pin of **Set Niagara Variable (Position)**.
+99. In the **In Variable Name** box type `End`.
+
+    This is the name you gave the user parameter in step 15. Type it with the same capital letter.
+100. Drag from the **End** pin of the event onto the **In Value** pin.
+
+    The system makes its first particle at the end of this frame. A value set straight after the spawn node arrives in time.
+101. Drag from the white output pin of **Set Niagara Variable (Position)** and add a second **Spawn System at Location**. Set its **System Template** to `NS_DartHit`.
+102. Drag from the **End** pin of the event onto the **Location** pin of this second node.
+103. Drag from the second node's **Return Value** and add **Set Niagara Variable (LinearColor)**. Connect the white pins as in step 98, and type `Color` in **In Variable Name**.
+104. Drag backwards from the **In Value** pin of **Set Niagara Variable (LinearColor)**, type `Select`, and choose **Select**.
+
+    A Select node has one output and several inputs. It passes on one of the inputs, chosen by its **Index** pin.
+105. Drag from the **Hit Tiger** pin of the event onto the **Index** pin of **Select**. The two inputs are now named **False** and **True**.
+106. Click the colour bar beside **False** and set **R** `0.6`, **G** `0.6`, **B** `0.6`, **A** `1`. Click the colour bar beside **True** and set **R** `0.1`, **G** `1`, **B** `0.2`, **A** `1`.
+
+    Grey for a miss, green for a hit on the tiger. A miss into open sky has no surface to land on, so its grey puff appears 60 metres out, at the end of the dart's range.
+107. Click **Compile**, then **Save**.
+
+    <Callout type="note" title="Screenshot S3-09 goes here">
+
+    the On Shot graph. Two Spawn System at Location nodes in a row, each followed by a Set Niagara Variable node, and the Select node feeding the colour.
+
+    </Callout>
+108. Check the play settings say `2` players and **Play As Listen Server**, open `Lvl_Town`, and press **Play**. Fire once from each window.
+
+    Each shot shows a pale streak and a puff, in both windows. Press **Esc**.
+
+### Part 8: Wire the tiger
+
+The tiger gets two looping effects and one burst. The two loops become components: parts of the tiger that exist the whole time and are switched on and off. The burst is spawned when it is needed. The reason for the difference is in "The code", after you have built both.
+
+**Add the two components**
+
+109. Open `BP_Tiger`. In the **Components** panel click **Capsule Component**, then click **Add** and choose **Niagara Particle System Component**. Name it `Fx_Sleep`.
+
+    Selecting the capsule first attaches the new component to the capsule. An effect attached to the mesh would inherit the offset and rotation you gave the mesh in U2.
+110. With `Fx_Sleep` selected, in Details set **Niagara System Asset** to `NS_Sleep`, set **Location** to `0`, `0`, `40`, and untick **Auto Activate**.
+
+    Auto Activate would start the effect the moment the tiger appears. The tiger starts awake, so the effect must start switched off and wait to be told.
+111. Click **Capsule Component** again, click **Add**, and choose **Niagara Particle System Component**. Name it `Fx_Dust`.
+112. With `Fx_Dust` selected, set **Niagara System Asset** to `NS_FleeDust`, set **Location** to `0`, `0`, `-88`, and untick **Auto Activate**.
+
+    The capsule's centre is 88 centimetres above the floor, so `-88` is floor level.
+
+    <Callout type="note" title="Screenshot S3-10 goes here">
+
+    BP_Tiger with Fx_Sleep and Fx_Dust under the Capsule Component, Fx_Dust selected, Auto Activate unticked in Details.
+
+    </Callout>
+
+**Switch the sleep effect from the state**
+
+113. Click the **Event Graph** tab and find **Event Show State**. Since S2 its white wire goes to **Switch on ETigerState**, which splits into a lying branch and a standing branch. The effects must run whichever branch is taken, so they go on a wire of their own.
+114. Drag from the white output pin of **Event Show State** and add **Sequence**. The old wire to the Switch disappears, because a white output pin holds one wire. A Sequence runs **Then 0** to its end, and then **Then 1**.
+115. Drag from **Then 0** of the **Sequence** onto the white input pin of **Switch on ETigerState**. The graph from S2 works as before.
+116. Drag `Fx_Sleep` from the **Components** panel into the graph, below the Switch. Drag from the `Fx_Sleep` node and add **Set Active**. Then drag from **Then 1** of the **Sequence** onto the white input pin of **Set Active**.
+117. Drag from the **New State** pin of **Event Show State**, type `==`, and choose **Equal (Enum)**. In the dropdown on the new node choose `Sedated`.
+118. Drag from the red output pin of **Equal (Enum)** onto the **New Active** pin of **Set Active**. Leave **Reset** unticked.
+
+    Read the three nodes as one sentence: "the sleep effect is active exactly when the new state is Sedated". Every change of state runs this line. Sedated switches the effect on. Any other state switches it off.
+
+    Switching off does not wipe the puffs from the screen. The emitter stops making new ones, and the last three rise and fade as normal.
+
+## Your turn
+
+Wire `Fx_Dust` yourself, straight after the **Set Active** node for `Fx_Sleep`. It is the same pattern with one more idea in it.
+
+```text
+Whenever the state changes, on every machine:
+    the dust is active exactly when
+        the new state is Flee
+        or the new state is Groggy
+```
+
+- You need a second **Set Active**, with `Fx_Dust` as its target.
+- You need two **Equal (Enum)** nodes this time, both fed from **New State**.
+- A Blueprint has a node for the word "or". It takes two true-or-false values and gives one.
+- Do not use a **Branch**. If you find yourself adding one, read the sentence above again: it has no "if" in it.
+
+Build it before you read "The code". Then carry on with step 119, dragging from the white output pin of your own **Set Active** node.
+
+### Part 8, continued: The burst
+
+119. Drag from the white output pin of the **Set Active** node for `Fx_Dust` and add **Branch**.
+120. Drag from the **New State** pin of **Event Show State** and add a new **Equal (Enum)** node. Choose `Caged` in its dropdown, and connect its output to the **Condition** pin of **Branch**.
+121. Drag from the **True** pin of **Branch** and add **Spawn System at Location**. Set **System Template** to `NS_CageBurst`.
+122. Right-click the graph and add **Get Actor Location**. Connect its **Return Value** to the **Location** pin of **Spawn System at Location**.
+
+    Leave **Auto Destroy** ticked on the spawn node. When the burst reports that it is complete, Unreal removes it. This is why step 6 mattered.
+123. Click **Compile**, then **Save**.
+
+    <Callout type="note" title="Screenshot S3-11 goes here">
+
+    the whole Event Show State graph. Two Set Active nodes fed by Equal (Enum) nodes, then the Branch leading to Spawn System at Location.
+
+    </Callout>
+
+### Part 9: Wire the beacon
+
+`BP_SightingBeacon` already follows **Sighting Location** on each machine and hides itself before the first sighting. Only its look changes.
+
+124. Open `BP_SightingBeacon`. In the **Components** panel click the root component at the top of the list, click **Add**, and choose **Niagara Particle System Component**. Name it `Fx_Beacon`.
+125. With `Fx_Beacon` selected, set **Niagara System Asset** to `NS_Beacon`. Leave **Auto Activate** ticked.
+
+    This one loops for the whole round, so it starts by itself. The actor's own graph already hides and shows it.
+126. Click the cylinder component from U5. In Details, under **Rendering**, tick **Hidden in Game**.
+
+    The cylinder stays in the Blueprint as something to click in the level editor. Players never see it.
+127. Click **Compile**, then **Save**.
+
+    <Callout type="note" title="Screenshot S3-12 goes here">
+
+    BP_SightingBeacon Viewport with the amber column rising from the actor, and Hidden in Game ticked on the cylinder.
+
+    </Callout>
+
+### Part 10: Prove it with two players
+
+Each check below proves one sentence from "The idea first". Do them in order.
+
+**A moment reaches every machine**
+
+128. Open **Window → Output Log** and type `CryTiger:` in its search box.
+129. With `Lvl_Town` open, press **Play**. Wait for the first sighting, then look for the amber column in both windows.
+
+    It stands in the same place in both. From the middle of the map it is plain to see against the sky.
+130. In the **client** window, fire at a house.
+
+    Both windows show the streak and a grey puff on the wall.
+131. Find the tiger and hit it, from either window.
+
+    Both windows show the streak and a green puff. The tiger runs, with dust at its feet, in both.
+132. Look at the Output Log.
+
+    There is one `shot accepted` line for each shot, and one `tiger state is now` line for each change. There is no line about a tracer, a puff or dust, because the server sent no effect. It sent one fact. Two machines each made their own particles from it.
+
+    <Callout type="note" title="Screenshot S3-13 goes here">
+
+    both windows side by side, the tiger lying sedated with blue-white puffs rising from it in each window.
+
+    </Callout>
+
+**A state switches a loop on and off**
+
+133. Follow the tiger until it drops. Watch it in both windows.
+
+    The dust stops and the sleep puffs start, in both windows, at the same moment. No more than four puffs are in the air.
+134. Stand back and wait for it to wake. This takes 16 to 25 seconds.
+
+    The puffs stop in both windows. The last ones fade out. They are not cut off.
+135. Hit it again, follow it, and when it drops hold **E** beside it until the cage completes.
+
+    The fountain plays once in each window. The sleep puffs stop. Press **Esc**.
+
+**Look at an effect from the edge of its box**
+
+136. Press **Play** again. Walk to within 5 metres of the beacon and look down at its foot, then slowly look up.
+
+    The column is there the whole time. If it vanishes when its top leaves the screen, the Fixed Bounds box is too short. Step 79 has the numbers.
+137. Walk 60 metres away from the beacon, to the far side of the map, and look back at it.
+
+    You should find it at once. If you have to search for it, open `NS_Beacon` and raise **Uniform Sprite Size** from `20` to `40`. Do not raise the spawn rate: a bigger sprite costs nothing at this distance, and more particles cost everywhere. Press **Esc**.
+
+**A late joiner sees the state, and not the moments**
+
+The tiger must stay asleep long enough for a second player to arrive. Give yourself time with test values, as you did with the wait values in U2.
+
+138. Open `BP_Tiger`, click **Class Defaults**, and in the **Tiger | Dart** category set **Sedation Near**, **Sedation Mid** and **Sedation Far** to `120`. **Compile** and **Save**.
+139. Open `Lvl_MainMenu`. In the play settings set **Net Mode** to **Play Standalone**, keep **Number of Players** at `2`, and press **Play**.
+140. In the first window click **Host a game**. Leave the second window on the menu.
+141. In the first window, find the tiger, hit it, and follow it until it drops and the sleep puffs start.
+142. Now go to the second window and click **Join**.
+143. In the second window, walk to the tiger.
+
+    The sleep puffs are rising. This player was not in the game when the tiger fell asleep. They were sent the state Sedated when they arrived, **Event Show State** ran on their machine, and the effect switched on.
+
+    They never saw the tracer or the green puff of the shot that did it. Those were moments, and the moments had passed.
+144. Press **Esc**. Set **Net Mode** back to **Play As Listen Server**.
+145. Open `BP_Tiger`, click **Class Defaults**, and set **Sedation Near** to `25`, **Sedation Mid** to `20` and **Sedation Far** to `16`. **Compile** and **Save**.
+
+<InstructorNotes title="teaching this live">
+
+Before step 142, ask the room: "The second player is about to join. Which of the effects on the host's screen will they see, and which will they never see?" Write the answers on the board, then click Join. After step 132, ask where in the log the server told the client to draw a puff. Let them search for it. The fact that it is not there is the lesson.
+
+</InstructorNotes>
+
+### Part 11: The phone
+
+The PC will run these effects without noticing. The phone is the machine that decides whether the budget was right. You need a frame rate counter on the phone's screen, and the phone has no keyboard to type a command on. A node will type it.
+
+146. Open `Lvl_Town`. On the toolbar open the Blueprints menu and choose **Open Level Blueprint**.
+147. Find **Event BeginPlay**, or right-click and add it. At the end of its chain add **Execute Console Command**, and in the **Command** box type `stat fps`.
+
+    A console command is a typed instruction to the engine. `stat fps` shows frames per second in the corner of the screen. FPS is how many pictures the phone draws each second: 30 is the target, and higher is better.
+148. **Compile** and **Save**. Host the game on the PC, then launch the game on the phone and join, the way you did in U6.
+149. On the phone, stand still and look at open ground with no effect in view. Read the counter and remember the number. This is your baseline.
+150. Look at the beacon from far away. Then walk up to it until the column fills the middle of the screen. Read the counter both times.
+151. From the PC, hit the tiger. On the phone, run beside it while the dust is active and read the counter.
+
+    <Callout type="note" title="Screenshot S3-14 goes here">
+
+    the phone's screen with the frame rate counter in the corner and the beacon column close up.
+
+    </Callout>
+152. Compare the numbers with this table, and cut only if you need to.
+
+    | What you saw on the phone | What it means | What to cut, in this order |
+    |---|---|---|
+    | The counter stays within a few frames of the baseline everywhere | The budget holds | Nothing |
+    | It drops only when the beacon or the dust fills the screen | Overdraw. Too many see-through sprites are stacked on the same pixels | In `NS_Beacon`, **Spawn Rate** `40` to `20` and **Uniform Sprite Size** `20` to `30`. Then in `NS_FleeDust`, the end of the size curve from `2.5` to `1.8` |
+    | It drops whenever the beacon exists, even far away | Count. The processor is busy moving particles | In `NS_Beacon`, **Spawn Rate** `40` to `20`, then **Lifetime** `2` to `1.5` |
+    | It drops for a moment at the capture only | The cage burst | In `NS_CageBurst`, **Spawn Count** `150` to `80` |
+    | No effect appears on the phone at all | An emitter is on GPU simulation | Check **Sim Target** in every system |
+
+    Cut the beacon first, because it runs all round and holds most of the particles. Cut the burst last, because it plays once, when the round is already won. Leave the tracer, the hit puff and the sleep effect alone: together they are 25 particles.
+153. Stop both games. In the `Lvl_Town` Level Blueprint, delete the **Execute Console Command** node. **Compile** and **Save**.
+
+    The counter was a measuring tool. Test graphs left in a level turn into mysteries a month later.
+154. Press **Ctrl+Shift+S** to save everything.
+
+## The code
+
+### Your turn: the dust
+
+Here is the dust wiring. Compare it with yours.
+
+| Node | What you set | Connected to |
+|---|---|---|
+| `Fx_Dust` | Dragged in from the Components panel | The **Target** pin of the second **Set Active** |
+| **Equal (Enum)** | `Flee` | Fed by **New State**. Its output goes to the first input of **OR** |
+| **Equal (Enum)** | `Groggy` | Fed by **New State**. Its output goes to the second input of **OR** |
+| **OR Boolean** | Nothing | Its output goes to **New Active** |
+| **Set Active** | **Reset** unticked | Its white input comes from the **Set Active** for `Fx_Sleep` |
+
+Three things to check in yours:
+
+- **No Branch.** A Branch with "Activate" on one side and "Deactivate" on the other gives the same result with three more nodes. The value you would test is already the value you want to pass.
+- **Both states.** Groggy is the state after a dart hit, when the tiger runs before it drops. A tiger running with no dust in that state looks like a mistake.
+- **It runs on every change.** The line is not "switch on when Flee starts". It is "be on exactly when the state is Flee or Groggy". The first version needs a second line somewhere to switch off, and that is the line people forget.
+
+### The On Shot graph, node by node
+
+| Node | What it does | Why it is there |
+|---|---|---|
+| **On Shot (DartGun)** | Runs on every machine when the server accepts a shot | It is driven by a Multicast. This is the only part that used the network |
+| **Subtract**, `0`, `0`, `20` | Lowers the start point by 20 centimetres | So the shooter sees a line and not a dot |
+| **Spawn System at Location**, `NS_DartTracer` | Creates the beam on this machine | Local. Nothing is sent |
+| **Set Niagara Variable (Position)**, `End` | Tells the beam where to end | The system cannot know. The event does |
+| **Spawn System at Location**, `NS_DartHit` | Creates the puff at the end point | Local |
+| **Select**, on **Hit Tiger** | Chooses grey or green | One system, two looks. No second asset |
+| **Set Niagara Variable (LinearColor)**, `Color` | Hands the chosen colour to the puff | The server decided the hit. The colour only reports it |
+
+The colour is worth a second look. The client does not decide whether the dart hit. **Hit Tiger** arrived from the server, inside the event. A player who changed this graph to always show green would fool nobody but themselves: the tiger would not fall.
+
+### The Show State graph, node by node
+
+| Node | What it does |
+|---|---|
+| **Event Show State** | Runs on every machine when the tiger's state changes, and once at the start |
+| **Set Active** on `Fx_Sleep`, fed by **Equal (Enum)** `Sedated` | The sleep effect is on exactly while the tiger is sedated |
+| **Set Active** on `Fx_Dust`, fed by two **Equal (Enum)** nodes and **OR Boolean** | The dust is on exactly while the tiger is fleeing or groggy |
+| **Branch**, fed by **Equal (Enum)** `Caged` | Lets the next node run only for the state Caged |
+| **Spawn System at Location**, `NS_CageBurst`, at **Get Actor Location** | Plays the fountain once at the tiger's position |
+
+### A component for a loop, a spawn for a one-shot
+
+You used two different tools, and the choice was not a matter of taste.
+
+A **looping** effect has to be switched off later. To switch something off, you must still be holding it. A component is a part of the actor with a name, so `Fx_Sleep` is always there to be told "stop". It also follows the tiger with no work from you.
+
+There is a second reason. **Event Show State** can run more than once with the same value, for example once at the start and once when the first value arrives from the server. Switching a component on twice changes nothing: it is on. That makes a component safe to drive from a state.
+
+A **one-shot** effect needs none of that. Nobody will ever tell the hit puff to stop. It plays, reports that it is complete, and is removed. **Spawn System at Location** creates it, lets go of it, and moves on. There can be ten puffs in the air from ten shots, and no component could hold ten.
+
+Now look at the cage burst with this in mind. Spawning is not safe to repeat: spawn twice and you get two fountains. That is the price named in "The idea first" for hanging a one-shot on a state. It is acceptable once, at the end of a round. It is not a pattern to copy for an effect that matters.
+
+### Blueprint or C++
+
+Everything in this chapter is on the Blueprint side. The server decided the shot, the hit and each state in C++, in chapters U2 to U4. Not one line of that changed. The effects were added to events that were already there, which is what those events were made for.
+
+## When it breaks
+
+| What you saw | Cause | Fix |
+|---|---|---|
+| Nothing appears in the game for any effect | The spawn node has no **System Template**, or the white wire into it is missing | Open the graph and check each **Spawn System at Location** names a system and has a white wire coming in |
+| The tracer always points at the same spot near the middle of the map | The Blueprint's value did not reach the system. The name in **In Variable Name** does not match the user parameter, or the node is not the **Position** version | Step 99: the name is `End`, with a capital E. Step 97: the node is **Set Niagara Variable (Position)**, and the parameter made in step 15 is a Position |
+| The tracer starts at the gun but ends in the wrong place, the same distance away each time | **Absolute Beam End** is not ticked, so the end point is read as an offset from the start | Step 19 |
+| You cannot see your own tracer, but the other player can | The beam starts at your eye and you look straight along it | Step 95 |
+| The hit puff is always grey | The colour is not reaching the system: the name is not `Color`, or **Hit Tiger** is not connected to **Index** | Steps 103 and 105 |
+| An effect shows in the host's window and never in the client's | The spawn was placed behind an authority check, or on the key-press event in place of **On Shot** | Effects are wired from **On Shot** and **Event Show State**, with no **Has Authority** or **Switch Has Authority** before them |
+| An effect shows only in the window of the player who fired | It was wired to the input event. Input runs only on the machine that pressed the key | Move it to **On Shot (DartGun)**, Part 7 |
+| An effect vanishes when you look at it from some angles, or when you stand close | The Fixed Bounds box does not cover the whole effect. When the box leaves the screen, Unreal stops drawing | Open the system, click **Bounds** on the toolbar to see the box, and compare it with the "Check your values" table |
+| The dust disappears while the tiger is still running away | The same cause. The dust is left behind in the world and the box around the tiger is too small | Step 89 |
+| The beacon shows two columns for a moment when a sighting changes | **Local Space** is not ticked in `NS_Beacon` | Step 70 |
+| The sleep effect never stops | **Set Active** runs only for Sedated because a **Branch** sits before it, or `Fx_Sleep` has **Auto Activate** ticked and the graph never reaches it | Step 118: no Branch, and the **Equal (Enum)** output goes straight into **New Active**. Step 110 for Auto Activate |
+| The sleep effect or the dust is running from the first second of the game | **Auto Activate** is still ticked on the component | Steps 110 and 112 |
+| A burst repeats every few seconds in the level | In **Emitter State**, **Life Cycle Mode** is `System` or **Loop Behavior** is `Infinite` | Steps 6 and 25: `Self` and `Once` |
+| Particles appear and hang still in the air | There is no **Solve Forces and Velocity** module, or it sits above the forces | Step 35 |
+| Every particle of the cage burst is the same colour | **Color Mode** is still `Direct Set` | Step 58 |
+| An effect works on the PC and is missing on the phone | The emitter's **Sim Target** is a GPU setting. The phone's graphics mode cannot run it | Set **Sim Target** to `CPUSim` in the emitter's **Properties** |
+| Pink or black squares where the particles should be | The renderer's **Material** was changed to one that is missing, or to one that is not see-through | Click the renderer in the **Render** group and set **Material** back to the default sprite or ribbon material |
+| The dust shows a hard straight edge along the ground | The puffs are centred on the floor, and the floor cuts each one in half | In `BP_Tiger`, raise the **Location Z** of `Fx_Dust` from `-88` to `-70` |
+| The amber column stands at the centre of the map before the first sighting | The beacon's graph hides the cylinder only, and not the whole actor | In `BP_SightingBeacon`, hide with **Set Actor Hidden In Game**, which hides every component |
+| The Preview shows the effect once and then nothing | The Timeline is not looping | Press the play button in the **Timeline** panel |
+| The frame rate counter does not show in the editor's two windows | Both windows ran `stat fps`, and the second call switched it off again | Nothing is wrong. The counter is for the phone |
+
+## Revision and interview notes
+
+Come back to these after you finish the chapter, and again the night before an interview. Cover the answer, say yours out loud, then compare. Each question comes with the follow-up you should expect next.
+
+**How do you handle visual effects in a multiplayer game?**
+Effects are not replicated. The server replicates the fact behind the effect, or sends an event for the moment, and each machine spawns its own particles locally. Particles are large, change every frame, and have no effect on the rules, so there is nothing to gain from making them agree.
+*Follow-up: what about a dedicated server?* It has no screen, so it should spawn no effects at all. Because the effects hang on client-side events, there is nothing to remove.
+
+**How do you decide whether an effect hangs on a Multicast or on a replicated variable?**
+Ask whether it must still be right for someone who joins later. A muzzle flash or an impact is a moment, so it goes on a Multicast, and a late joiner correctly never sees it. A burning building or a sleeping creature is a state, so it goes on a RepNotify, and a late joiner sees it because they are sent the current value.
+*Follow-up: can the Multicast be unreliable?* For an effect, yes, and it should be. If the message is lost, one player misses one puff. A reliable message that is lost is sent again and can hold up other traffic behind it.
+
+**A player joins while a looping effect is running. Walk me through what happens on their machine.**
+The actor is created on their machine with its replicated variables at their current values. The state differs from the default, so the RepNotify runs. That calls the same event that runs on a normal state change, and the event switches the effect's component on. No code was written for the late joiner.
+*Follow-up: what if you had spawned the loop from a Multicast?* The late joiner would never see it. And the players who did see it would need a second Multicast to stop it, which a player with a bad connection could miss.
+
+**What is a user parameter in Niagara?**
+It is a named, typed value on a system that code or a Blueprint can set from outside. It lets one asset serve many cases: one hit effect that can be green or grey, one beam that can end anywhere. The name and the type on both sides must match exactly.
+*Follow-up: what happens if they do not match?* Nothing fails loudly. The system keeps the parameter's default value, so the bug looks like "the effect ignores me".
+
+**What is the difference between CPU and GPU simulation, and which did you use?**
+On the CPU, particles are updated by the processor and their data is available to the game. On the GPU, they are updated by the graphics chip in a compute shader, which handles far larger counts. I used CPU everywhere, because the target phone runs OpenGL ES 3.2, where Niagara's GPU simulation is not available, and because the largest effect is 150 particles.
+*Follow-up: when would you choose GPU?* For tens of thousands of particles on hardware that supports it, such as rain or a dense field of sparks, and when the game does not need to read the particles back.
+
+**What are bounds, and why did you set them by hand?**
+Bounds are the box the engine uses to decide whether an effect is on screen. If the box is out of view, the effect is not drawn. By default the box is recalculated every frame from the particles, which costs processor time. Fixed bounds are typed in once, so that cost is gone.
+*Follow-up: what goes wrong with fixed bounds?* If the box is too small, the effect disappears while it is still partly on screen. If it is far too large, the effect is drawn and updated when nobody can see it. Particles in world space that trail behind a moving actor need a box big enough for the trail.
+
+**How do you budget particles for a phone?**
+Before building, I work out the largest count alive for each effect: spawn rate multiplied by lifetime, or the burst size. I add up the worst ordinary moment and set a limit for the whole game. Then I measure on the real device, because count is only half the cost. The other half is overdraw: large see-through sprites stacked on the same pixels.
+*Follow-up: the frame rate drops near an effect. Is it count or overdraw?* Move the camera. If the drop comes only when the effect fills the screen, it is overdraw, so make sprites smaller or fewer. If it comes whenever the effect exists, even far away, it is count.
+
+**Why did you use components for some effects and spawn others?**
+A looping effect must be switched off later, so something has to keep hold of it. A component is owned by the actor, follows it, and can be switched on and off any number of times with the same result. A one-shot is never told to stop, so it is spawned, plays, and destroys itself.
+*Follow-up: what must a one-shot system do to be cleaned up?* It must finish. The emitters must be set to run once, so the system reports that it is complete. A one-shot left on an infinite loop is a leak.
+
+**What are the main groups in a Niagara emitter?**
+Emitter Update decides how many particles are born and when. Particle Spawn sets what each new particle starts with. Particle Update changes each particle every frame. Render decides what is drawn. Modules inside a group run from top to bottom.
+*Follow-up: why does the order matter?* A force must be written before the solver that applies it. A module that sets a value will overwrite one above it that set the same value.
+
+**You have a one-shot effect that is triggered by a replicated state. What is the risk?**
+A state can be delivered more than once, or delivered to someone who joins after the moment it stands for. A looping effect does not care: on is on. A spawn is not safe to repeat, so the effect can play twice or play late. The clean fix is a separate event for the moment.
+*Follow-up: when is it acceptable anyway?* When replaying it harms nothing, such as a celebration at the end of a round, and adding an event is not worth the cost.
+
+## Checkpoint
+
+- [ ] `Content/CryTiger/VFX` holds six systems, and each one matches its "Check your values" table.
+- [ ] Every emitter has **Sim Target** set to `CPUSim`, and every system has **Fixed Bounds** ticked.
+- [ ] With two players, a shot from either window shows the streak and the puff in both, grey on a wall and green on the tiger.
+- [ ] The sleep effect starts in both windows when the tiger drops and stops in both when it wakes.
+- [ ] A player who joins through the menu while the tiger is sedated sees the sleep effect, and you can explain why they do not see the tracer.
+- [ ] The cage burst plays once in each window.
+- [ ] The Output Log has no line about any effect, and you can say why.
+- [ ] The beacon can be found at a glance from 60 metres, and it does not vanish when you look at its foot.
+- [ ] You read the frame rate on the phone with the beacon and the dust active, and you know what you would cut first.
+- [ ] You wired `Fx_Dust` yourself, without a Branch.
+- [ ] You can say, for each of the six effects, whether it hangs on a moment or a state.
+- [ ] The sedation values are back to `25`, `20` and `16`, and the `stat fps` node is gone from the Level Blueprint.
+
+## Commit
+
+Close the editor first, so every file is saved.
+
+```powershell
+git add .
+```
+
+```powershell
+git status
+```
+
+The list should show the six `NS_` assets in `Content/CryTiger/VFX`, together with `BP_Tiger`, `BP_SightingBeacon`, `BP_FirstPersonCharacter` and `Lvl_Town`. Nothing from the Animals pack should be listed.
+
+```powershell
+git commit -m "S3: six Niagara effects, spawned locally from replicated events"
+```
+
+```powershell
+git tag ch-s3-vfx
+```
+
+```powershell
+git push origin main --tags
+```
+
+**Next → S4: Art, light and sound.** The grey boxes become a town at dusk, and the growl you have only read as a line of text is finally heard, on every machine, from the same event your effects use.
