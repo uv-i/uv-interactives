@@ -4,7 +4,7 @@ import { pageMetadata } from '@/lib/seo/metadata';
 
 export const metadata: Metadata = pageMetadata(
   'The path here',
-  'Every version of this site, from grey cones to a dive, and what each one taught me.',
+  'Every version of this site, from grey cones to a studio, and what each one taught me.',
   '/path',
 );
 

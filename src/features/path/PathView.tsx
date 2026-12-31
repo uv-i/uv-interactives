@@ -23,16 +23,19 @@ const STEPS = [
   { when: 'December 2026', title: 'Five submarines', src: 'submarines', w: 1500, h: 562, alt: 'Five toy submarines: classic, bubble, lion, angler and bell.',
     text: 'The lion was already my logo, so it got the job. Later I redrew it from photos of real two-seaters, with a glass bubble in front. The claw and the drill stayed.',
     kept: 'A character has to work as a machine before it can be cute.' },
-  { when: 'January 2027', version: 'v1.0', title: 'Bring the light back', src: 'dive', w: 1080, h: 900, alt: 'A gold submarine with a glass bubble in a cut-out block of ocean, with a lighthouse above it and a whale leaping.',
+  { when: 'December 2026', version: 'v1.0', title: 'Bring the light back', src: 'dive', w: 1080, h: 900, alt: 'A gold submarine with a glass bubble in a cut-out block of ocean, with a lighthouse above it and a whale leaping.',
     text: 'The home page became a small game. Each light you find adds a layer: physics, art, sound, light and juice, until it ships.',
     kept: 'With realistic sizes, nothing stood out. The submarine and lighthouse are far too big, and that’s why it works.' },
+  { when: 'January 2027', version: 'v1.1', title: 'The studio', src: 'studio', w: 1030, h: 800, alt: 'A cut-open violet studio: someone at a laptop full of code, and the block of ocean floating out of a big monitor, half grey boxes and half finished.',
+    text: 'The home page now opens on the room where the ocean gets made. It comes out of the monitor half grey and half finished, and the dive starts from there.',
+    kept: 'On its own, the ocean looked like a site about the sea. The first picture has to say what I do.' },
 ];
 
 export function PathView() {
   return (
     <>
       <PageHead title="The path here" art={{ src: '/art/half.webp', width: 988, height: 1100 }}>
-        This site has been islands, a storm, and now a dive. Here is each version, and what I learned from it.
+        This site has been islands, a storm, a dive, and now a studio. Here is each version, and what I learned from it.
       </PageHead>
       <Sea><Container className="pb-40">
         <ol className="grid">
