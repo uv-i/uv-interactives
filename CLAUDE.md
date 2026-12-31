@@ -1551,3 +1551,10 @@ for BODY text rejected (readability/credibility) → hand accents only.
   nod to HBX World. Owner: short and thick near the water, no long spike. Water walls end at the sea floor; no sea is drawn under dry land. Fossils read the rock's slope and lie on it.
 - **The person** (`head()` in man.py): hair and beard are solid shells plus combed locks, from the owner's selfies; never go back to loose strands over a painted scalp (read as bald patches).
   Zoom in the room stops at 1.6x so nobody gets close to the face (`zoomAt`).
+- **Portal** (2027-01-01): `born` runs -0.25..1. White noise, then a ring on the glass (`gate` in room.ts) that ONLY ever grows (owner: never shrinks). `emerge` sets the ring's size and
+  place from the block itself, as the camera sees it, and times the glow by the block's size (`k`): never give the ring its own clock again (owner saw them drift apart). The block's charge is `gate()` in shaders.ts
+  (`uGateOn`, `uGatePeel`), off once it is out. It is in the whole world's shader: keep noise out of it.
+- **Water haze** belongs to the inside only: the outside of the rock and its fossils are built with `k.dry = true` (kit.ts, glow -1), or the back of the mountain turns blue.
+- **Left alone** 4 s (8 s when zoomed), the view glides home and the words and buttons come back (`lookT`, `resting` in engine.ts).
+- **Back button:** the dive pushes `{ dive: true }` into the history (Dive.tsx); Back and the logo both end in `home()`. A visit opened at `?end` has no room loaded, so going home reloads the page.
+- **Link preview** (`opengraph-image.jpg`) is a capture of the room at 1200x630 with camera zoom 0.94, so the room fits the middle 630x630 that WhatsApp crops to.

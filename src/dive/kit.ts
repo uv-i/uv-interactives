@@ -39,6 +39,8 @@ export class Kit {
   private pos = new Float32Array(3072); private nor = new Float32Array(3072); private col = new Float32Array(3072);
   private aux = new Float32Array(3072); private cen = new Float32Array(3072); private idx = new Uint32Array(3072);
   private n = 0; private ni = 0;   // numbers used so far in the five lists, and in idx
+  /** Set while adding the outside of the rock: only air is in front of it, so the water's haze must leave it alone (glow -1, see shaders.ts). */
+  dry = false;
   private mode = 0; private c: P3 = [0, 0, 0]; private start = 0; private base = new Matrix4();
 
   private room(points: number, corners: number) {
@@ -83,7 +85,7 @@ export class Kit {
     const list = g.index?.array, corners = list ? list.length : count; this.room(count, corners);
     const { pos, nor, col: tint, aux, cen, idx } = this; for (let i = 0; i < corners; i++) idx[this.ni++] = first + (list ? list[i] : i);
     const own = g.getAttribute('color');   // a shape can bring its own colours (the whale's skin)
-    const h = Math.max(1e-3, y1 - y0), ao = o.ao ?? 0.25, glow = o.glow ?? 0, sway = o.sway ?? 0, [cx, cy, cz] = this.c, mode = this.mode;
+    const h = Math.max(1e-3, y1 - y0), ao = o.ao ?? 0.25, glow = o.glow ?? (this.dry ? -1 : 0), sway = o.sway ?? 0, [cx, cy, cz] = this.c, mode = this.mode;
     col.copy(colour(color));
     for (let i = 0; i < count; i++) {
       const j = i * 3, y = p[j + 1], up = (y - y0) / h, k = 1 - ao * (1 - up) * (1 - up);   // darker at the foot: cheap contact shade
@@ -100,7 +102,7 @@ export class Kit {
   tris(pos: number[], colors: number[]) {
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.computeVertexNormals();
     const count = pos.length / 3, w = this.n; this.room(count, count);
-    this.pos.set(pos, w); this.nor.set(g.getAttribute('normal').array, w); this.col.set(colors, w); this.aux.fill(0, w, w + pos.length); this.cen.fill(0, w, w + pos.length);
+    this.pos.set(pos, w); this.nor.set(g.getAttribute('normal').array, w); this.col.set(colors, w); this.aux.fill(0, w, w + pos.length); if (this.dry) for (let i = w + 1; i < w + pos.length; i += 3) this.aux[i] = -1; this.cen.fill(0, w, w + pos.length);
     for (let i = 0; i < count; i++) this.idx[this.ni++] = w / 3 + i;
     this.n += pos.length;
     g.dispose();

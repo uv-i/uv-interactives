@@ -24,7 +24,7 @@ def strip(a,b,col,power,r=.006):cyl(a,b,r,M('led'+col,col,.4,emit=power),n=12,be
 X0,X1,Y0,Y1,H=-1.98,1.80,-1.2,1.95,2.34
 wall=M('wall','#523a98',.85,bump=.35,scale=26);cut=M('cut','#9a78e8',.6);floorw=[wood('fl%d'%i,c,d,1,rough=.52) for i,(c,d) in enumerate((('#4a3126','#2a1a14'),('#553a2c','#30201a'),('#3f2a21','#241612')))]
 walnut=wood('walnut','#7a4c2e','#41251',0,.42) if 0 else wood('walnut','#75482b','#3c2214',0);slat=wood('slat','#6a4128','#38200f',2,rough=.5);blk=M('steel','#131318',.38,.7,noise=.08);dark=M('dark','#17152a',.6)
-px,py,pw=f('px',.36),f('py',.86),f('pw',-.12)
+px,py,pw=f('px',.42),f('py',.86),f('pw',0)
 # floor boards on a thin dark slab
 rng=np.random.default_rng(2);w=.150;n=int((X1-X0)/w)+1
 for i in range(n):
@@ -58,7 +58,7 @@ from bpy_extras.object_utils import world_to_camera_view as W2
 q=quad(CH*1500/2050,CH,img('cube','cube2.png',1.0,alpha=True),cp,(-ce,0,cy));q.visible_shadow=False;q.visible_camera=False
 # laptop on its riser (main screen)
 CODE=img('code','code.png',1.15,1);CODE.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value=0
-lp=empty((f('lx',.42),1.57,DZ),(0,0,f('lyaw',.36)),1.30);PAR[0]=lp;box((0,.02,.105),(.46,.27,.014),walnut,bevel=.004)
+lp=empty((f('lx',.42),1.57,DZ),(0,0,f('lyaw',0)),1.30);PAR[0]=lp;box((0,.02,.105),(.46,.27,.014),walnut,bevel=.004)
 for x in(-.21,.21):box((x,.02,.05),(.014,.25,.10),blk,bevel=.003)
 alu=M('lap','#3b3c46',.32,.85);box((0,.0,.120),(.385,.262,.016),alu,bevel=.006);kb=M('keys','#101016',.55);ke=M('keyglow','#7a2cff',.5,emit=.8)
 for r in range(5):
@@ -101,7 +101,7 @@ def helmet(loc,yaw,s=1):
     PAR[0]=None
 helmet((1.10,1.60,DZ+.118),-1.15,1.08)
 # you, your chair, your bike
-man.chair((px-.02,py-.03,0),pw+.02);man.build((px,py,0),pw,DZ+.012,f('turn',-.05))
+man.chair((px-.02,py-.03,0),pw+.02);man.build((px,py,0),pw,DZ+.012,f('turn',0))
 font=None
 # light: warm key from the front, screen glow, violet fill
 KY=f('key',470)

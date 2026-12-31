@@ -24,6 +24,7 @@ export const U = {
   uSunPos: { value: new Vector3() },   // the sun you can see: only at the ending, going down behind the mountain
   // What touches the surface: x, z, then half its length as an arrow. Rings spread from each. uSplash: x, z, seconds since something big hit.
   uTouch: { value: Array.from({ length: 7 }, () => new Vector4()) }, uSplash: { value: new Vector3(0, 0, 99) },
+  uGate: { value: new Vector4(0, 0, 1, 0) }, uGateOn: { value: 0 }, uGatePeel: { value: 6 },   // the monitor's glass as a plane, while the block comes through it: how bright, and how far back the charge still holds
   uSunUv: { value: new Vector2(0.3, 0.8) },                                            // where it is on screen, for the glow behind
 };
 
@@ -34,7 +35,7 @@ export function waveAt(x: number, z: number) {
 }
 
 const COMMON = /* glsl */ `
-  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm, uCity, uShip, uLonely, uHue;
+  uniform float uT, uArtR, uPhys, uLight, uJuice, uDawn, uDeep, uLampPow, uCalm, uCity, uShip, uLonely, uHue, uGateOn, uGatePeel; uniform vec4 uGate;
   uniform vec3 uArtPos, uLamp, uLampDir, uShal, uMid, uDeepC, uSun, uTint;
   float flood(vec3 p) { return smoothstep(0.0, 0.7, uArtR - distance(p, uArtPos)); }
   float wave(vec2 p) {
@@ -50,6 +51,13 @@ const COMMON = /* glsl */ `
     return mix(w * uTint, w * vec3(1.12, 1.05, 1.08) + vec3(0.05, 0.03, 0.02), uDawn);
   }
   uniform vec3 uSunPos;
+  // Coming out of the screen: a hot line where the glass cuts the block, and a charge over all of it that peels off from the
+  // front to the back (uGatePeel). why no noise here: this is in the shader of the whole world, where noise cost phones 0.3 s of loading.
+  vec4 gate(vec3 p) {   // a: how much of the block's own colour it covers
+    float q = dot(p, uGate.xyz), d = q + uGate.w, left = uGatePeel - q, held = smoothstep(-0.2, 0.9, left);
+    float bands = 0.5 + 0.5 * sin(q * 7.0 + p.y * 1.5 - uT * 9.0); bands *= bands;
+    return uGateOn * vec4(vec3(0.60, 1.0, 1.0) * (exp(-d * d * 14.0) + 0.7 * exp(-left * left * 9.0)) + held * mix(vec3(0.16, 0.02, 0.62), vec3(0.10, 0.55, 1.0), bands) * 0.75, 0.72 * held);
+  }
   // Before the light pickup the deep half of the sea is nearly black, but for a small pool round the sub.
   float gloom(vec3 p) {
     vec3 d = p - uLamp; float pool = 0.2 * exp(-1.5 * dot(d.xy, d.xy)) * uLonely;
@@ -163,7 +171,7 @@ const WORLD_FRAG = /* glsl */ `
     vec3 col = alb * (mix(gnd, sky, N.y * 0.5 + 0.5) + sun * max(d * 0.72 + 0.28, 0.0) * (1.0 - 0.28 * under * clamp(-vP.y / 5.0, 0.0, 1.0)));
 
     // caustics: two crossing ripple nets, on upward faces, fading with depth
-    float lit = max(N.y, 0.0) * under * (1.0 - smoothstep(0.6, 4.8, -vP.y)) * uLight * f;
+    float lit = max(N.y, 0.0) * step(-0.5, vGlow) * under * (1.0 - smoothstep(0.6, 4.8, -vP.y)) * uLight * f;
     if (lit > 0.004) {   // walls and the deep floor skip the sums
     vec2 q = vP.xz * 3.1 + 0.6 * sin(vP.zx * 1.9 + uT * 0.5);
     float net = 1.0 - abs(sin(q.x + sin(q.y + uT * 0.8)) * 0.5 + sin(q.y * 1.13 - uT * 0.6 + sin(q.x * 0.9)) * 0.5);
@@ -183,7 +191,7 @@ const WORLD_FRAG = /* glsl */ `
     float spot = smoothstep(0.80, 0.97, dot(L, uLampDir)) / (1.0 + dist * dist * 0.45);
     col += alb * vec3(1.0, 0.76, 0.42) * spot * max(dot(N, -L) * 0.6 + 0.4, 0.0) * uLampPow * uLight * 2.1;
 
-    float on = vGlow * vWake * f * mix(0.35, 1.0, uLight);
+    float on = max(vGlow, 0.0) * vWake * f * mix(0.35, 1.0, uLight);
     col = mix(col, vC * (1.0 + 0.12 * uJuice * sin(uT * 2.2 + vP.x * 3.0)), on);
 
     // From above, depth hides things faster: the reef's top shows, the floor is only a guess.
@@ -193,7 +201,8 @@ const WORLD_FRAG = /* glsl */ `
     float w = 1.0 - exp(-0.155 * (1.0 + 0.9 * uLonely) * away - haze - 0.62 * max(-vP.y, 0.0) * byTop(vP, toCam));
     vec3 water = waterAt(vP.y);
     water = mix(vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4)), water, ff) * gloom(vP);
-    col = mix(col, water, w * under * (1.0 - 0.55 * on));
+    col = mix(col, water, w * under * (1.0 - 0.55 * on) * step(-0.5, vGlow));   // glow -1: the outside of the rock, no water in front of it
+    if (uGateOn > 0.0) { vec4 e = gate(vP); col = col * (1.0 - e.a) + e.rgb; }
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }
@@ -235,7 +244,7 @@ export const backMaterial = () => new ShaderMaterial({
   fragmentShader: /* glsl */ `varying vec3 vP; ${COMMON}
     void main() {
       vec3 g = vec3(0.33 + 0.10 * (1.0 + vP.y / 5.4));
-      gl_FragColor = vec4(mix(g, waterAt(vP.y), flood(vP)) * gloom(vP), 1.0);
+      gl_FragColor = vec4(mix(g, waterAt(vP.y), flood(vP)) * gloom(vP) + (uGateOn > 0.0 ? gate(vP).rgb * 0.4 : vec3(0.0)), 1.0);
       #include <colorspace_fragment>
     }`,
 });
@@ -250,6 +259,7 @@ export const faceMaterial = () => new ShaderMaterial({
       float line = smoothstep(0.075, 0.0, vTop);
       float a = (0.05 + 0.08 * exp(-vTop)) * smoothstep(0.0, 0.1, uCalm) + 0.55 * line;   // a sheet of glass from outside, only a waterline from within
       gl_FragColor = vec4(mix(vec3(0.75), mix(vec3(0.62, 0.86, 1.0), vec3(1.0, 0.9, 0.88), uDawn), flood(vP)), a);
+      if (uGateOn > 0.0) { vec4 e = gate(vP); gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - e.a) + e.rgb; gl_FragColor.a = min(1.0, a + 0.4 * e.b); }
       #include <colorspace_fragment>
     }`,
 });
@@ -297,7 +307,7 @@ export const topMaterial = () => new ShaderMaterial({
       float into = smoothstep(0.22, 0.85, abs(dot(N, toCam))), a = 1.0 - 0.72 * into;
       a = max(a, max(smoothstep(0.84, 0.92, vS + wob), clamp(crest * 0.6 + smoothstep(0.05, 0.13, vH) * 0.45, 0.0, 1.0)));
       if (!gl_FrontFacing) { col = uShal * 0.95; a = 1.0; }
-      gl_FragColor = vec4(mix(vec3(0.40 + 0.06 * N.x), col, flood(vP)), a);
+      gl_FragColor = vec4(mix(vec3(0.40 + 0.06 * N.x), col, flood(vP)), a); if (uGateOn > 0.0) { vec4 e = gate(vP); gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - e.a) + e.rgb; }
       #include <colorspace_fragment>
     }`,
 });

@@ -60,7 +60,8 @@ function* terrain(k: Kit) {
     const A = P[j][i], B = P[j][i + 1], C = P[j + 1][i + 1], D = P[j + 1][i];
     if ((i + j) % 2) { tri(A, D, B); tri(B, D, C); } else { tri(A, D, C); tri(A, C, B); }
   }
-  // Rock layers on the two cut faces: wavy ribbons clipped to the sea floor.
+  k.tris(pos, col); pos.length = col.length = 0; k.dry = true;   // from here on: the outside of the rock
+  // Rock layers on the cut faces: wavy ribbons clipped to the sea floor.
   const dark = new Color('#' + PAL.cut), light = new Color('#' + PAL.cut2), m = 60, bands = 34;
   for (const face of ['x', 'z']) for (const side of [1, -1]) for (let i = 0; i < m; i++) for (let s = 0; s < bands; s++) {
     if (!s) yield;
@@ -91,7 +92,7 @@ function* terrain(k: Kit) {
   const rim = [...U[q], ...U.map((w) => w[q]).reverse().slice(1), ...U[0].slice(0, -1).reverse(), ...U.map((w) => w[0]).slice(1)];   // once round the edge: front, right, back, left
   const top = (i: number) => { const s = Math.floor(i / m) % 4, u = -HALF + (2 * HALF * (i % m)) / m, [x, z] = [[u, HALF], [HALF, -u], [-u, -HALF], [-HALF, u]][s]; return new Vector3(...broken(x, BOTTOM, z)); };
   for (let i = 0; i < rim.length - 1; i++) { const A = rim[i], B = rim[i + 1], a2 = top(2 * i), m2 = top(2 * i + 1), b2 = top(2 * i + 2); for (const t of [A, B, b2, A, b2, m2, A, m2, a2]) { pos.push(t.x, t.y, t.z); col.push(dark.r, dark.g, dark.b); } }
-  k.tris(pos, col);
+  k.tris(pos, col); k.dry = false;
 }
 
 /** The lighthouse lamp, where its beam starts. */

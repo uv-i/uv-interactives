@@ -262,7 +262,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const orb3 = { yaw: 0, pitch: 0, zoom: 1, yawTo: 0, pitchTo: 0, zoomTo: 1, vyaw: 0, at: new Vector3(), atTo: new Vector3() };
   const shot = { ox: 0, oy: 0, H: 18 }, fingers = new Map<number, { x: number; y: number }>(), right3 = new Vector3(), up3 = new Vector3();
   let inRoom = 0, half2 = false, born = 1;   // inRoom: 1 = the studio, 0 = the block alone. half2: the art stops half way across, because it is still being made. born: 0 = the block is still inside the monitor
-  let lookT = 0, cloudT = 0, centre = 0;   // centre: 0 = the block beside the words, 1 = centre stage while someone turns it
+  let lookT = 0, resting = false, cloudT = 0, centre = 0;   // centre: 0 = the block beside the words, 1 = centre stage while someone turns it
   const machineAt = new Vector3(...SCREEN), lampPos = new Vector3(), v3 = new Vector3(), subWorld = new Vector3();
   U.uArtR.value = 20; U.uArtPos.value.set(HERO.x, HERO.y, HERO.z); U.uPhys.value = U.uLight.value = U.uJuice.value = 1; U.uDawn.value = U.uDeep.value = 0;
 
@@ -297,7 +297,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const sailing = () => get().mode === 'sail' && !get().ended;
   const scrolling = () => get().mode === 'scroll' && !get().ended;
   const scrollBy = (d: number) => { scrollGoal = clamp(scrollGoal + d, 0, 1); };
-  const looking = () => { lookT = 2.4; if (!get().looking) set({ looking: true }); };
+  const looking = () => { lookT = orb3.zoomTo > 1.15 ? 8 : 4; resting = false; if (!get().looking) set({ looking: true }); };
   const turn = (dx: number, dy: number) => { orb3.yawTo -= dx; orb3.pitchTo = clamp(orb3.pitchTo + dy, -0.24, 0.85); indoors(); looking(); };
   /** The studio has two walls: stay on the open side of it. */
   const indoors = () => { if (inRoom > 0.5) { orb3.yawTo = clamp(orb3.yawTo, -0.55, 0.55); orb3.pitchTo = clamp(orb3.pitchTo, -0.18, 0.27); } };
@@ -517,15 +517,15 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     shipZ += ((shipT >= 0 ? 1 : 0) - shipZ) * (1 - Math.exp(-dt * 2.6));
     playH = (asp < 0.69 ? 2.15 / asp : Math.min(3.1, 5.1 / asp)) * (1 - 0.32 * shipZ);
     if (!fingers.size) lookT -= dt;
-    if (g.looking && lookT <= 0 && orb3.zoomTo < 1.15) set({ looking: false });   // zoomed in: the words stay out of the way
+    if (g.looking && lookT <= 0) { front(); resting = true; }   // left alone: the view glides home, and the words and buttons come back with it
     if (z > 0.999) { orb3.yaw = orb3.yawTo = orb3.pitch = orb3.pitchTo = orb3.vyaw = 0; orb3.zoom = orb3.zoomTo = 1; orb3.at.set(0, 0, 0); orb3.atTo.set(0, 0, 0); }
     else {
       if (!fingers.size) { orb3.yawTo += orb3.vyaw * dt; indoors(); orb3.vyaw *= 1 - ease(2.6, dt); }
-      const ko = ease(12, dt); orb3.yaw += (orb3.yawTo - orb3.yaw) * ko; orb3.pitch += (orb3.pitchTo - orb3.pitch) * ko; orb3.zoom += (orb3.zoomTo - orb3.zoom) * ko; orb3.at.lerp(orb3.atTo, ko);
+      const ko = ease(resting ? 2.4 : 12, dt); orb3.yaw += (orb3.yawTo - orb3.yaw) * ko; orb3.pitch += (orb3.pitchTo - orb3.pitch) * ko; orb3.zoom += (orb3.zoomTo - orb3.zoom) * ko; orb3.at.lerp(orb3.atTo, ko);
     }
     // The studio, and the way out of it: the camera heads for the block while the walls melt into the backdrop.
     const home = room && g.mode === 'hero' ? 1 : 0; if (home && !inRoom) { half2 = true; U.uArtR.value = 21; }
-    inRoom = clamp(inRoom + clamp(home - inRoom, -dt / 1.25, dt / 1.25), 0, 1); born = Math.min(1, born + dt / (home ? 2.6 : 0.6));
+    inRoom = clamp(inRoom + clamp(home - inRoom, -dt / 1.25, dt / 1.25), 0, 1); born = Math.min(1, born + dt / (home ? 3 : 0.6));
     const r = smooth(0, 1, inRoom), set3 = room?.frame(asp), sway = still3.matches ? 0 : 0.035 * Math.sin(t * 0.3) * r * (1 - centre);
     room?.set(1 - smooth(0.12, 0.62, inRoom), L.artBg, gl.domElement.width, gl.domElement.height);
     const PLAY_AZ = 5 * (Math.PI / 180), H0 = lerp(heroH / orb3.zoom, playH, z), H = set3 && r ? Math.exp(lerp(Math.log(H0), Math.log(set3.H / orb3.zoom), r)) : H0, D = H / TAN, az = lerp(lerp(38 * (Math.PI / 180), room?.yaw ?? 0, r) + orb3.yaw + sway, PLAY_AZ, z * (1 - r)), el = lerp(lerp(17 * (Math.PI / 180), room?.el ?? 0, r) + orb3.pitch, 4 * (Math.PI / 180), z * (1 - r));
@@ -725,7 +725,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   };
   // Shaders compile off the main thread where the browser can; the time limit is for the ones that never report back.
   if (studio) await Promise.race([studio, new Promise((r) => setTimeout(r, 8000))]); late = true;
-  if (room) { const o: Room = room; if (early) removeEventListener('resize', early); scene.add(o.group); if (get().mode === 'hero') { born = 0; inRoom = 1; half2 = true; U.uArtR.value = 21; } }
+  if (room) { const o: Room = room; if (early) removeEventListener('resize', early); scene.add(o.group); if (get().mode === 'hero') { born = -0.25; inRoom = 1; half2 = true; U.uArtR.value = 21; } }
   await breathe(); resize(); await breathe(); await Promise.race([gl.compileAsync(scene, cam), new Promise((r) => setTimeout(r, 6000))]);
   tick(0.016); await breathe(); gl.render(scene, cam); await step();   // the first real frame is drawn behind the loader
   raf = requestAnimationFrame((n) => { last = n; loop(n); });
@@ -735,8 +735,10 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     sound.unlock(); s = S.newSub(from ? S.PICKUPS[from - 1] : undefined); prev = { x: s.x, y: s.y }; crates = S.newCrates(); got = []; shipT = -1; callIn = 0; scrollP = scrollGoal = from ? S.MARKS[from - 1] + 0.02 : 0; scrollVel = 0; still = steered = 0; orb3.yaw = orb3.yawTo = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.vyaw = 0; cx = s.x; cy = s.y; faceT = -1; yaw = HERO.yaw; blur(); hide();
     set({ mode, count: from, ended: false, pearls: 0, note: null, toy: 0.5, toggles: ALL_ON });
   }
+  /** Back to the view it opened with, and the words with it. */
+  function front() { orb3.yaw = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.yawTo = orb3.pitchTo = orb3.vyaw = 0; orb3.zoomTo = 1; orb3.atTo.set(0, 0, 0); set({ looking: false }); }
   return {
-    begin,
+    begin, room: !!room,
     /** Straight to the ending, for someone who has been there before. */
     end() { sound.unlock(); set({ mode: 'sail', count: 6, ended: true, toggles: ALL_ON }); },
     /** Fly to where the next page lives: the arcade machine for Games, the lighthouse for lessons, the house for Contact. */
@@ -748,9 +750,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     /** Swap how you travel without losing progress. */
     swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
     /** Out of the dive or the ending, back to the opening view. */
-    home() { blur(); hide(); shipT = -1; scrollVel = 0; orb3.yaw = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.yawTo = orb3.pitchTo = orb3.vyaw = 0; orb3.zoomTo = 1; orb3.atTo.set(0, 0, 0); set({ mode: 'hero', count: 0, ended: false, note: null, toggles: ALL_ON, looking: false }); },
-    /** Back to the view it opened with, and the words with it. */
-    front() { orb3.yaw = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.yawTo = orb3.pitchTo = orb3.vyaw = 0; orb3.zoomTo = 1; orb3.atTo.set(0, 0, 0); set({ looking: false }); },
+    home() { blur(); hide(); shipT = -1; scrollVel = 0; front(); set({ mode: 'hero', count: 0, ended: false, note: null, toggles: ALL_ON }); },
+    front() { resting = false; front(); },
     dash() { dash = true; },
     /** The slider on the card. Each one answers at once, so you know it is connected. */
     toy(v: number) {
@@ -763,7 +764,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
     muteMusic(m: boolean) { set({ noMusic: m }); sound.setNoMusic(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
-    debug: { rise: () => { born = 0; half2 = true; U.uArtR.value = 21; }, gl, cam, scene, U, notice, hidden, turtles, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
+    debug: { rise: () => { born = -0.25; half2 = true; U.uArtR.value = 21; }, gl, cam, scene, U, notice, hidden, turtles, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); sound.dispose(); trash.forEach((d) => d.dispose()); gl.dispose();
       removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);

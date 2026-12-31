@@ -125,6 +125,7 @@ const FINDS: [Draw, 'x+' | 'x-' | 'z+' | 'z-', number, number, number, number, n
 ];
 
 export function* fossils(k: Kit) {
+  k.dry = true;
   for (const [draw, face, u, y, turn, s, w, h] of FINDS) {
     // Lies flat on the rock wherever the break has left it: the way the rock faces is read from a wide patch round the spot.
     const f = face[1] === '+' ? HALF : -HALF, on = (du: number, dy: number) => new Vector3(...(face[0] === 'z' ? broken(u + du, y + dy, f) : broken(f, y + dy, u + du)));
@@ -132,6 +133,7 @@ export function* fossils(k: Kit) {
     const p = on(0, 0); p.addScaledVector(n, 0.02 + wide.reduce((m, q) => m + q.sub(p).dot(n), 0) / 5); const at: P3 = [p.x, p.y, p.z];
     yield; yield* k.grow(at, function* () { yield* draw(k) ?? []; }, { yaw: Math.atan2(n.x, n.z), tilt: [Math.asin(-n.y), 0, turn], scale: s * 0.8, box: false });
   }
+  k.dry = false;
 }
 
 /** For the self-check: every find has to lie inside the rock, not poke into the water. */

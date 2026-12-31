@@ -74,14 +74,30 @@ export function Dive() {
   }, [count, read, note, toy, asked, ended, touch]);
   useEffect(recordDive, []);
   useEffect(saveDive, []);
+  // The dive lives at the home page's own address, so it gets its own step in the history: the phone's back button then leaves
+  // the dive, not the site. Next's own fields in history.state are kept by its patched pushState.
+  const stale = useRef(false);
+  useEffect(() => {
+    const inDive = () => Boolean(history.state?.dive);
+    if (inDive() && !stale.current && !location.search.includes('end')) { stale.current = true; history.back(); }   // reloaded, or back from another page: the opening is showing, so drop the dive's step
+    const off = useDive.subscribe((s, was) => { if (was.mode === 'hero' && s.mode !== 'hero' && !inDive()) history.pushState({ dive: true }, '', '/'); });
+    const pop = () => { if (!inDive() && useDive.getState().mode !== 'hero') home(); };
+    addEventListener('popstate', pop); return () => { off(); removeEventListener('popstate', pop); };
+  }, []);
 
   const run = (go: (a: DiveApi) => void) => { setMenu(false); if (api.current) go(api.current); else queued.current = go; };   // pressed before it is built: runs when it is
   const begin = (m: 'sail' | 'scroll', from = 0) => { if (location.search.includes('end')) history.replaceState(null, '', '/'); run((a) => a.begin(m, from)); };
+  const home = () => {
+    if (new URLSearchParams(location.search).has('end') || !api.current) return;
+    if (!api.current.room) { location.assign('/'); return; }   // opened at the ending: the studio was never loaded
+    setMenu(false); api.current.home(); setSaved(readDive());
+    requestAnimationFrame(() => (dock.current?.querySelector('button') as HTMLElement | null)?.focus({ preventScroll: true }));
+  };
   /** The dive is on the home page itself, so a plain link to it does nothing: leave the dive instead. Lights already found are kept. */
   const goHome = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !api.current || leaving) return;
     e.preventDefault(); setMenu(false); if (mode === 'hero') { api.current.front(); return; }
-    history.replaceState(null, '', '/'); api.current.home(); setSaved(readDive());
+    if (history.state?.dive) history.back(); else { history.replaceState(null, '', '/'); home(); }
   };
   const found = saved?.count ?? 0, done = saved?.done ?? false;
   const diving = mode !== 'hero' && !ended, shown = read ?? count - 1, stop = shown >= 0 ? STOPS[shown] : null, next = STOPS[count];
