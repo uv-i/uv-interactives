@@ -77,6 +77,12 @@ export function Dive() {
 
   const run = (go: (a: DiveApi) => void) => { setMenu(false); if (api.current) go(api.current); else queued.current = go; };   // pressed before it is built: runs when it is
   const begin = (m: 'sail' | 'scroll', from = 0) => { if (location.search.includes('end')) history.replaceState(null, '', '/'); run((a) => a.begin(m, from)); };
+  /** The dive is on the home page itself, so a plain link to it does nothing: leave the dive instead. Lights already found are kept. */
+  const goHome = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !api.current || leaving) return;
+    e.preventDefault(); setMenu(false); if (mode === 'hero') { api.current.front(); return; }
+    history.replaceState(null, '', '/'); api.current.home(); setSaved(readDive());
+  };
   const found = saved?.count ?? 0, done = saved?.done ?? false;
   const diving = mode !== 'hero' && !ended, shown = read ?? count - 1, stop = shown >= 0 ? STOPS[shown] : null, next = STOPS[count];
   const heard = !muted && (ended ? toggles.sound : diving && count > LAYERS.indexOf('sound'));   // the buttons are silent too until the Sound light
@@ -127,7 +133,7 @@ export function Dive() {
 
   const nav = (
     <header className={css.top}>
-      <Link href="/" className={css.brand}><Image src="/uv-mark.png" alt="" width={44} height={70} priority /><span>UV Interactives</span></Link>
+      <Link href="/" onClick={goHome} className={css.brand} aria-label="UV Interactives, home"><Image src="/uv-mark.png" alt="" width={44} height={70} priority /><span>UV Interactives</span></Link>
       <nav aria-label="Main" className={css.links}>{NAV.map(([href, label]) => <Link key={href} href={href} onClick={(e) => fly(e, href)} className={css.pill}>{label}</Link>)}</nav>
       <button ref={menuBtn} type="button" className={`${css.pill} ${css.menuBtn}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X aria-hidden /> : <Menu aria-hidden />}{menu ? 'Close' : 'Menu'}</button>
       {menu ? <nav aria-label="Mobile menu" className={`${css.clay} ${css.sheetNav}`}>{NAV.map(([href, label, what]) => <Link key={href} href={href} onClick={(e) => fly(e, href)}>{label}<small>{what}</small></Link>)}</nav> : null}

@@ -747,7 +747,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     },
     /** Swap how you travel without losing progress. */
     swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
-    home() { set({ mode: 'hero', count: 0, ended: false }); },
+    /** Out of the dive or the ending, back to the opening view. */
+    home() { blur(); hide(); shipT = -1; scrollVel = 0; orb3.yaw = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.yawTo = orb3.pitchTo = orb3.vyaw = 0; orb3.zoomTo = 1; orb3.atTo.set(0, 0, 0); set({ mode: 'hero', count: 0, ended: false, note: null, toggles: ALL_ON, looking: false }); },
     /** Back to the view it opened with, and the words with it. */
     front() { orb3.yaw = Math.atan2(Math.sin(orb3.yaw), Math.cos(orb3.yaw)); orb3.yawTo = orb3.pitchTo = orb3.vyaw = 0; orb3.zoomTo = 1; orb3.atTo.set(0, 0, 0); set({ looking: false }); },
     dash() { dash = true; },
