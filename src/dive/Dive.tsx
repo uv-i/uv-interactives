@@ -19,7 +19,8 @@ import css from './dive.module.css';
 
 /** The arcade is opened from the ending, and `?end` brings the player back to it. */
 const ARCADE = '/arcade?from=dive';
-type Boot = 'loading' | 'ready' | 'flat';
+/** 'studio': the room can be seen, and the ocean is still being built. */
+type Boot = 'loading' | 'studio' | 'ready' | 'flat';
 /**
  * Draws nothing. It makes Next put preload links for the 3D code in the page's HTML, so it downloads beside React instead
  * of after it. why not a normal import: every page that links here would then fetch the 3D code too.
@@ -29,7 +30,7 @@ const Preload3D = dynamic(() => import('./engine').then(() => () => null));
 export function Dive() {
   const { mode, count, ended, pearls, toggles, muted, noMusic, note, toy, looking } = useDive();
   const [boot, setBoot] = useState<Boot>('loading');
-  const [built, setBuilt] = useState(0);   // 0..1, real build stages
+  const [built, setBuilt] = useState(0), [back, setBack] = useState(false);   // 0..1, real build stages; back = opened at the ending, with no studio to look at meanwhile
   const [menu, setMenu] = useState(false);
   const [read, setRead] = useState<number | null>(null);   // an earlier layer reopened from the list
   const [touch, setTouch] = useState(false);
@@ -46,12 +47,12 @@ export function Dive() {
     setSaved(readDive());
     const sea = Math.floor(Number(new URLSearchParams(location.search).get('sea')));
     const seed = sea >= 1 && sea <= 9999 ? sea : 1 + Math.floor(Math.random() * 9999);
-    const back = new URLSearchParams(location.search).has('end');
+    const back = new URLSearchParams(location.search).has('end'); setBack(back);
     useDive.setState({ ...useDive.getInitialState(), muted: readMuted(), noMusic: readNoMusic(), ...(back && q.enable3D ? { mode: 'sail', count: 6, ended: true } : {}) });
     if (!q.enable3D) { setBoot('flat'); return; }
     import('./engine').then(async ({ createDive }) => {
       if (gone || !canvas.current) return;
-      const made = await createDive({ canvas: canvas.current, tag: tag.current!, play: play.current!, coach: coach.current!, tether: tether.current!, needle: needle.current!, metres: metres.current! }, { tier: q.tier, seed }, (k) => { if (!gone) setBuilt(k); });
+      const made = await createDive({ canvas: canvas.current, tag: tag.current!, play: play.current!, coach: coach.current!, tether: tether.current!, needle: needle.current!, metres: metres.current! }, { tier: q.tier, seed, room: !back }, (k) => { if (!gone) setBuilt(k); }, () => { if (!gone) setBoot('studio'); });
       if (gone) { made.dispose(); return; }
       api.current = made;
       if (process.env.NODE_ENV === 'development' || location.search.includes('debug')) (window as unknown as { dive: DiveApi }).dive = api.current;
@@ -136,9 +137,9 @@ export function Dive() {
   if (boot === 'flat') return (
     <div className={`${css.root} ${css.flat}`}>
       {nav}
-      <picture><source media="(max-width: 700px)" srcSet="/dive/violet-m.jpg" /><img src="/dive/violet.jpg" alt="A cut-out block of ocean: a gold submarine with a big glass bubble, a dark lighthouse on the island above, and an arcade machine on the sea floor." /></picture>
+      <picture><source media="(max-width: 700px)" srcSet="/dive/studio-m.jpg" /><img src="/dive/studio.jpg" alt="A game studio, cut open like a doll's house. A developer types code at the desk, and a block of ocean with a gold submarine rises out of the big monitor, half of it still grey boxes." /></picture>
       <div className={css.flatBody}>
-        <h1>Bring the light back</h1>
+        <h1>Playable worlds, built with code and craft.</h1>
         <p>A game starts as grey boxes. Each of these layers turns it into something you want to keep playing.</p>
         <ol>{STOPS.map((s) => <li key={s.name} className={css.clay}><h2>{s.name}</h2><p>{s.line}</p><Link href={s.href}>{s.learn}</Link></li>)}</ol>
         <div className={css.flatWays}>{WAYS.map(([href, label], i) => <Link key={href} className={`${css.btn} ${i ? '' : css.gold}`} href={href}>{label}</Link>)}</div>
@@ -149,23 +150,18 @@ export function Dive() {
   return (
     <div className={css.root} data-mode={mode} data-ended={ended || undefined} data-looking={looking || undefined} data-leaving={leaving || undefined} data-quiet={!heard || undefined}>
       <div className={css.stage}>
-        <canvas ref={canvas} className={css.canvas} data-on={boot === 'ready' || undefined} aria-hidden="true" />
+        <canvas ref={canvas} className={css.canvas} data-on={boot !== 'loading' || undefined} aria-hidden="true" />
         {nav}
-        <Loader gone={boot === 'ready'} built={built} />
+        {back ? <Loader gone={boot === 'ready'} built={built} /> : null}
         <Preload3D />
 
         {mode === 'hero' ? (
           <section className={css.hero} onFocus={seen}>
-            <h1>Bring the <br />light back</h1>
-            {found || done ? <p>Welcome back. {found ? `${found} of 6 lights found.` : 'Ready for another dive?'}</p> : <>
-              <p className={css.long}>The old lighthouse has gone dark. Dive for six lights, and watch each one bring a game to life.</p>
-              <p className={css.short}>Dive for six lights. Bring a game to life.</p>
-            </>}
+            <h1>Playable worlds, built with code and craft.</h1>
+            {found || done ? <p>Welcome back. {found && !done ? `${found} of 6 lights found. ` : ''}{done ? <button type="button" onClick={() => run((a) => a.end())}>Skip to the ending</button> : <button type="button" onClick={() => begin('sail')}>Start over</button>}</p> : null}
             <div ref={dock} className={css.cta}>
-              <button type="button" className={`${css.btn} ${css.gold}`} onClick={() => begin(found ? saved!.mode : 'sail', found)}>{found ? 'Continue the dive' : done ? 'Dive again' : 'Start the dive'}</button>
-              {done ? <button type="button" className={css.btn} onClick={() => run((a) => a.end())}>Skip to the ending</button>
-                : found ? <button type="button" className={css.btn} onClick={() => begin('sail')}>Start over</button>
-                  : <button type="button" className={css.btn} onClick={() => begin('scroll')}>Scroll instead</button>}
+              <button type="button" className={`${css.btn} ${css.gold}`} onClick={() => begin(found ? saved!.mode : 'sail', found)}>{found ? 'Continue' : done ? 'Dive again' : 'Start'}</button>
+              <Link className={css.btn} href="/games" onClick={(e) => fly(e, '/games')}>See the games</Link>
               {reset}
             </div>
           </section>
@@ -243,6 +239,7 @@ export function Dive() {
         ) : null}
 
         {leaving ? <div className={css.wash} aria-hidden="true" /> : null}
+        {mode === 'hero' && !back && boot !== 'ready' ? <p className={`${css.pill} ${css.lookHint}`} role="status">Building the ocean… <span aria-hidden="true">{Math.round(built * 100)}%</span></p> : null}
         {!diving && boot === 'ready' ? <p className={`${css.pill} ${css.lookHint}`}><Rotate3d />{touch ? 'One finger turns it, two zoom and move' : 'Drag to turn, scroll to zoom, middle-drag to move'}</p> : null}
       </div>
     </div>

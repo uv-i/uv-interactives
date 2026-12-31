@@ -4,10 +4,10 @@
  * bare stretches between, broken and half sunk in the stone: how a real cliff looks, not a display case.
  * Each is drawn flat facing +z, then turned to its face.
  */
-import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Vector3 } from 'three';
 import { skin } from './giants';
 import type { Kit, P3 } from './kit';
-import { BOTTOM, HALF, ground, rng } from './sim';
+import { BOTTOM, HALF, broken, ground, rng } from './sim';
 
 const BONE = 'e3cfb8', OLD = 'c3a08a', SHELL = 'd8ab83', PIT = '2a1c58', SLAB = '7d6cc0', CHIP = '9a8bd2';
 type Draw = (k: Kit) => void | Generator;
@@ -123,12 +123,14 @@ const FINDS: [Draw, 'x+' | 'x-' | 'z+' | 'z-', number, number, number, number, n
   [trilobites, 'z+', 1.35, -5.68, -0.07, 0.86, 0.45, 0.26], [ammonite, 'z+', -1.75, -5.74, 1.7, 0.6, 0.22, 0.2],
   [lizard, 'x+', 0.1, -5.62, 0.05, 1.0, 0.75, 0.32],
 ];
-const YAW = { 'z+': 0, 'x+': Math.PI / 2, 'z-': Math.PI, 'x-': -Math.PI / 2 };
 
 export function* fossils(k: Kit) {
-  for (const [draw, face, u, y, turn, s] of FINDS) {
-    const f = HALF + 0.008, at: P3 = face === 'z+' ? [u, y, f] : face === 'z-' ? [u, y, -f] : face === 'x+' ? [f, y, u] : [-f, y, u];
-    yield; yield* k.grow(at, function* () { yield* draw(k) ?? []; }, { yaw: YAW[face], tilt: [0, 0, turn], scale: s * 0.8, box: false });
+  for (const [draw, face, u, y, turn, s, w, h] of FINDS) {
+    // Lies flat on the rock wherever the break has left it: the way the rock faces is read from a wide patch round the spot.
+    const f = face[1] === '+' ? HALF : -HALF, on = (du: number, dy: number) => new Vector3(...(face[0] === 'z' ? broken(u + du, y + dy, f) : broken(f, y + dy, u + du)));
+    const wide = [on(w * 0.8, 0), on(-w * 0.8, 0), on(0, h * 0.8), on(0, -h * 0.8)], n = wide[0].clone().sub(wide[1]).cross(wide[2].clone().sub(wide[3])).normalize(); if ((face[0] === 'z' ? n.z : n.x) * f < 0) n.negate();
+    const p = on(0, 0); p.addScaledVector(n, 0.02 + wide.reduce((m, q) => m + q.sub(p).dot(n), 0) / 5); const at: P3 = [p.x, p.y, p.z];
+    yield; yield* k.grow(at, function* () { yield* draw(k) ?? []; }, { yaw: Math.atan2(n.x, n.z), tilt: [Math.asin(-n.y), 0, turn], scale: s * 0.8, box: false });
   }
 }
 

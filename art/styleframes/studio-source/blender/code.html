@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><style>*{box-sizing:border-box;margin:0}body{width:1440px;height:900px;background:#12111b;overflow:hidden;color:#d9d6ee;font:600 33px/49px Consolas}
+.k{color:#ff86b3}.f{color:#62d9e8}.c{color:#7c78a0}.s{color:#ffc35a}.n{color:#a493ff}pre{position:absolute;left:300px;top:84px}pre u{color:#4c4869;text-decoration:none;display:inline-block;width:62px}</style>
+<div style="position:absolute;inset:0 0 auto;height:62px;background:#1b1a28;font:600 25px/62px Segoe UI;padding-left:300px;color:#fff">Submarine.cs</div><div style="position:absolute;left:0;top:0;bottom:0;width:260px;background:#191825;font:500 25px/48px Segoe UI;padding:74px 22px;color:#a9a6c6">Scripts<br>&nbsp; <span style="color:#ffc35a">Submarine</span><br>&nbsp; Whale<br>&nbsp; Lights<br>&nbsp; Reef<br>&nbsp; Waves<br>Art<br>Sound<br>Levels</div>
+<pre id=p></pre><script>const L=`<i class=c>// bring the light back</i>
+<i class=k>void</i> <i class=f>Update</i>()
+{
+    <i class=k>var</i> push = input.stick * <i class=n>speed</i>;
+    body.<i class=f>AddForce</i>(push);
+
+    <i class=k>if</i> (<i class=f>Touches</i>(light))
+    {
+        lights += <i class=n>1</i>;
+        world.<i class=f>Wake</i>(lights);
+        sound.<i class=f>Play</i>(<i class=s>"chime"</i>);
+    }
+
+    <i class=k>if</i> (lights == <i class=n>6</i>)
+        game.<i class=f>Ship</i>();
+}`.replace(/<i/g,'<i style="font-style:normal"');p.innerHTML=L.split('\n').map((x,i)=>`<u>${i+1}</u>${x}`).join('\n')</script>

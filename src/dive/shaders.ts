@@ -372,28 +372,26 @@ export const pointMaterial = () => new ShaderMaterial({
 });
 
 /** Studio backdrop: grey, violet, navy with depth, pink at the end. Full-screen, drawn first. */
+/** The backdrop's colour at a point of the screen (0..1). Shared with the room, which fades into it. */
+export const SKY = /* glsl */ `
+  vec3 sky(vec2 at) {
+    float y = at.y;
+    vec3 v = mix(vec3(0.150, 0.082, 0.690), vec3(0.070, 0.038, 0.445), smoothstep(0.15, 1.0, y));
+    vec3 n = mix(vec3(0.022, 0.018, 0.150), vec3(0.008, 0.008, 0.065), y);
+    vec3 p = mix(vec3(0.92, 0.42, 0.40), vec3(0.50, 0.19, 0.27), smoothstep(0.1, 1.0, y));
+    p = mix(p, vec3(0.98, 0.52, 0.30), 0.75 * exp(-5.0 * pow(length((at - uSunUv) * vec2(1.3, 1.0)), 2.0)));
+    n *= 1.0 - 0.8 * uLonely;
+    vec3 g = mix(vec3(0.155), vec3(0.09), y);
+    return mix(mix(g, mix(v, n, uDeep), uArtBg), p, uDawn);
+  }`;
 export const skyMaterial = () => new ShaderMaterial({
   uniforms: { ...U, uArtBg: { value: 1 } }, depthWrite: false,
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
-  fragmentShader: /* glsl */ `uniform float uArtBg; uniform vec2 uSunUv; varying vec2 vUv; ${COMMON}
+  fragmentShader: /* glsl */ `uniform float uArtBg; uniform vec2 uSunUv; varying vec2 vUv; ${COMMON} ${SKY}
     void main() {
-      float y = vUv.y;
-      vec3 v = mix(vec3(0.150, 0.082, 0.690), vec3(0.070, 0.038, 0.445), smoothstep(0.15, 1.0, y));
-      vec3 n = mix(vec3(0.022, 0.018, 0.150), vec3(0.008, 0.008, 0.065), y);
-      vec3 p = mix(vec3(0.92, 0.42, 0.40), vec3(0.50, 0.19, 0.27), smoothstep(0.1, 1.0, y));
-      p = mix(p, vec3(0.98, 0.52, 0.30), 0.75 * exp(-5.0 * pow(length((vUv - uSunUv) * vec2(1.3, 1.0)), 2.0)));
-      n *= 1.0 - 0.8 * uLonely;
-      vec3 g = mix(vec3(0.155), vec3(0.09), y);
-      vec3 col = mix(mix(g, mix(v, n, uDeep), uArtBg), p, uDawn);
+      vec3 col = sky(vUv);
       col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;   // hides banding
       gl_FragColor = vec4(col, 1.0);
       #include <colorspace_fragment>
     }`,
-});
-
-/** Soft shadow under the block, so it stands somewhere. */
-export const shadowMaterial = () => new ShaderMaterial({
-  uniforms: U, transparent: true, depthWrite: false,
-  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `varying vec2 vUv; void main() { vec2 q = abs(vUv - 0.5) * 2.0; float d = length(max(q - 0.42, 0.0)) / 0.58; float a = 1.0 - smoothstep(0.0, 1.0, d); gl_FragColor = vec4(0.03, 0.0, 0.10, a * a * 0.45); }`,
 });

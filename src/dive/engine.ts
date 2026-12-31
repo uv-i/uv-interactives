@@ -10,7 +10,7 @@ import {
 import * as S from './sim';
 import { createSound } from './sound';
 import { ALL_ON, useDive, nextNote } from './store';
-import { U, waveAt, backMaterial, beamMaterial, bendMaterial, shoalMaterial, faceMaterial, glassMaterial, haloMaterial, pointMaterial, rayMaterial, shadowMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
+import { U, waveAt, backMaterial, beamMaterial, bendMaterial, shoalMaterial, faceMaterial, glassMaterial, haloMaterial, pointMaterial, rayMaterial, skyMaterial, topMaterial, worldMaterial } from './shaders';
 import { PAL } from './palette';
 import { EYE, LAMP_AT, SCREWS, SHOULDER, WRIST, buildArm, buildDrill, buildGlass, buildJaw, buildSub } from './submarine';
 import { buildBanner, buildBellJelly, buildGolden, buildSpotJelly, buildSweetlips } from './fish';
@@ -18,6 +18,7 @@ import { breathe, calm } from './calm';
 import { buildHammerhead, buildShark, buildTurtle, buildWhale } from './giants';
 import { createWhale } from './whale';
 import { HALOS, buildJar } from './city';
+import { loadRoom, type Room } from './room';
 import { LAMP, SCREEN, buildBoat, buildBottle, buildCloud, buildCrate, buildGull, buildOffGlass, buildOffLamp, buildScrew, buildSun, buildWorld, matrixFrom, slice } from './world';
 
 export interface DiveEls { canvas: HTMLCanvasElement; tag: HTMLElement; play: HTMLElement; coach: HTMLElement; tether: HTMLElement; needle: SVGElement; metres: Element }
@@ -47,7 +48,7 @@ const NB = 110, NP = 90, NS = 60, ND = 90, NG = 16, NL = 24, NX = 7 + NG + NL;  
 /** Stages between two frames of the loader. Only the count matters: it is what `onStep` is measured against. */
 const STEPS = 16;
 
-export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'; seed: number }, onStep: (done: number) => void) {
+export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 'high'; seed: number; room: boolean }, onStep: (done: number) => void, onRoom: () => void) {
   // why: the build used to be one long task, which froze the loader on a phone. A timer, not
   // requestAnimationFrame, so a tab opened in the background still finishes loading.
   let steps = 0;
@@ -55,7 +56,22 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const { canvas } = els, stage = canvas.parentElement!, set = useDive.setState, get = useDive.getState;
   const gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   gl.info.autoReset = true;
-  const scene = new Scene(), cam = new PerspectiveCamera(FOV, 1, 0.5, 120);
+  const scene = new Scene(), cam = new PerspectiveCamera(FOV, 1, 0.5, 320);
+  // The studio is on screen as soon as it has downloaded, while the ocean is still being built behind it. No studio (an old
+  // browser, a lost connection)? Then the page opens on the ocean alone, as it did before there was one.
+  let room: Room | null = null, late = false, dead = false, early: (() => void) | null = null;
+  const studio = !opts.room ? null : loadRoom(gl).then(async (r) => {
+    if (late) { r.dispose(); return; }
+    const first = new Scene(), sheet = skyMaterial(), quad = new PlaneGeometry(2, 2), bg = new Mesh(quad, sheet); bg.frustumCulled = false; bg.renderOrder = 0.5; first.add(bg, r.group);
+    early = () => {   // a still, drawn again only if the window changes
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), f = r.frame(w / h), D = f.H / TAN;
+      gl.setPixelRatio(Math.min(devicePixelRatio || 1, MAX_DPR[opts.tier], Math.sqrt(BUDGET[opts.tier] / (w * h)))); gl.setSize(w, h, false);
+      cam.aspect = w / h; cam.position.set(r.look.x + Math.sin(r.yaw) * Math.cos(r.el) * D, r.look.y + Math.sin(r.el) * D, r.look.z + Math.cos(r.yaw) * Math.cos(r.el) * D); cam.lookAt(r.look); cam.setViewOffset(w, h, f.ox * w, f.oy * h, w, h);
+      gl.render(first, cam);
+    };
+    await gl.compileAsync(first, cam); await breathe(); if (late) { r.dispose(); return; }
+    early(); addEventListener('resize', early); trash.push(sheet, quad, r); room = r; onRoom();
+  }).catch((err) => { console.warn('The studio did not load:', err); });
   const sound = createSound(), rand = S.rng(opts.seed ^ 0x51ed);
   const trash: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(t: T) => { trash.push(t); return t; };
@@ -73,27 +89,28 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     for (const o of slabs) o.mesh.visible = (!o.behind || p[12 + o.behind.axis] < -S.HALF) && seen.intersectsBox(o.box);
     const glass = U.uCalm.value > 0.001 || seen.intersectsBox(tide); for (const o of panes) o.visible = glass;   // down there only the waterline is left of it
   };
-  const shadow = mesh(new PlaneGeometry(11, 11), shadowMaterial(), 1); shadow.rotation.x = -Math.PI / 2; shadow.position.set(0.9, S.BOTTOM - 0.02, -0.6);
 
-  const strip = (n: number, at: (u: number) => [number, number], rows: number[][]) => {   // vertical sheet: rows = [yOf(u), k]
+  const strip = (n: number, at: (u: number) => [number, number], rows: number[]) => {   // vertical sheet, from the ground (k = 0) up to the surface (1)
     const pos: number[] = [], k: number[] = [];
     for (let i = 0; i < n; i++) for (let r = 0; r < rows.length - 1; r++) {
       if ([i, i + 1].every((ii) => S.ground(...at(-S.HALF + (2 * S.HALF * ii) / n)) > 0.05)) continue;   // dry land
-      const q = (ii: number, rr: number) => { const u = -S.HALF + (2 * S.HALF * ii) / n, [x, z] = at(u), kk = rows[rr][0]; pos.push(x, rows[rr][1] ? S.BOTTOM : Math.min(S.ground(x, z), 0), z); k.push(kk); };
+      const q = (ii: number, rr: number) => { const u = -S.HALF + (2 * S.HALF * ii) / n, [x, z] = at(u), kk = rows[rr]; pos.push(x, Math.min(S.ground(x, z), 0) - 0.015, z); k.push(kk); };
       q(i, r); q(i + 1, r); q(i + 1, r + 1); q(i, r); q(i + 1, r + 1); q(i, r + 1);
     }
     const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('aK', new BufferAttribute(new Float32Array(k), 1)); return g;
   };
   // All four sides: an inner wall of water and an outer pane of glass. Culling shows the
   // right one from any angle, and closes the sides once the camera is in there with the sub.
-  const W = S.HALF, back = backMaterial(), face = faceMaterial(), rows = [0, 0.4, 0.8, 0.95, 0.985, 1].map((k) => [k, 0]);
+  const W = S.HALF, back = backMaterial(), face = faceMaterial(), rows = [0, 0.4, 0.8, 0.95, 0.985, 1];
   const I = W - 0.01, O = W + 0.004;
-  for (const at of [(u) => [u, -I], (u) => [-u, I], (u) => [-I, -u], (u) => [I, u]] as ((u: number) => [number, number])[]) mesh(strip(40, at, [[0, 1], [1, 0]]), back);
+  for (const at of [(u) => [u, -I], (u) => [-u, I], (u) => [-I, -u], (u) => [I, u]] as ((u: number) => [number, number])[]) mesh(strip(70, at, [0, 1]), back);
   for (const at of [(u) => [u, O], (u) => [-u, -O], (u) => [O, -u], (u) => [-O, u]] as ((u: number) => [number, number])[]) panes.push(mesh(strip(70, at, rows), face, 5));
   {
     const n = opts.tier === 'low' ? 56 : 90, g = new PlaneGeometry(2 * W, 2 * W, n, n).rotateX(-Math.PI / 2), p = g.getAttribute('position'), a = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) a[i] = smooth(-2.2, 0.12, S.ground(p.getX(i), p.getZ(i)));
-    g.setAttribute('aShore', new BufferAttribute(a, 1)); mesh(g, topMaterial(), 1);
+    const ix = g.index!.array, dry = (i: number) => S.ground(p.getX(i), p.getZ(i)) > 0.15, wet: number[] = [];   // no sea under the island: it would stick out where the rock behind has broken away
+    for (let i = 0; i < ix.length; i += 3) if (!(dry(ix[i]) && dry(ix[i + 1]) && dry(ix[i + 2]))) wet.push(ix[i], ix[i + 1], ix[i + 2]);
+    g.setIndex(wet); g.setAttribute('aShore', new BufferAttribute(a, 1)); mesh(g, topMaterial(), 1);
   }
   let shafts: Mesh;
   {
@@ -235,7 +252,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
   /* ------------------------------------------------------------------ state */
   let s = S.newSub(), prev = { x: s.x, y: s.y }, crates = S.newCrates(), t = 0, acc = 0, zoomT = 0, sheet = 0, dawn = 0, faceT = 1, yaw = -0.25, pitch = 0, stretch = 0, shake = 0, kick = 0;
-  let cx = s.x, cy = s.y, artOn = true, scrollP = 0, bumpIn = 0, spin = 0, shipT = -1, shipZ = 0, beamK = 1, w = 1, h = 1, detail = 1, dead = false, frames = 0;
+  let cx = s.x, cy = s.y, artOn = true, scrollP = 0, bumpIn = 0, spin = 0, shipT = -1, shipZ = 0, beamK = 1, w = 1, h = 1, detail = 1, frames = 0;
   const SHIP = { let: 0.55, lit: 1.3, end: 3.1 }, parcelFrom = new Vector3();   // seconds after the last light is caught
   const L = { physics: 1, light: 1, sound: 0, juice: 1, artBg: 1 };
   const keys = new Set<string>(); let ptr: { x: number; y: number } | null = null, goal: S.V2 | null = null, auto = false, dash = false, lastTap = 0;
@@ -244,6 +261,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   // Looking around the finished block: turn, tilt, zoom, and the point being looked at.
   const orb3 = { yaw: 0, pitch: 0, zoom: 1, yawTo: 0, pitchTo: 0, zoomTo: 1, vyaw: 0, at: new Vector3(), atTo: new Vector3() };
   const shot = { ox: 0, oy: 0, H: 18 }, fingers = new Map<number, { x: number; y: number }>(), right3 = new Vector3(), up3 = new Vector3();
+  let inRoom = 0, half2 = false, born = 1;   // inRoom: 1 = the studio, 0 = the block alone. half2: the art stops half way across, because it is still being made. born: 0 = the block is still inside the monitor
   let lookT = 0, cloudT = 0, centre = 0;   // centre: 0 = the block beside the words, 1 = centre stage while someone turns it
   const machineAt = new Vector3(...SCREEN), lampPos = new Vector3(), v3 = new Vector3(), subWorld = new Vector3();
   U.uArtR.value = 20; U.uArtPos.value.set(HERO.x, HERO.y, HERO.z); U.uPhys.value = U.uLight.value = U.uJuice.value = 1; U.uDawn.value = U.uDeep.value = 0;
@@ -280,15 +298,17 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   const scrolling = () => get().mode === 'scroll' && !get().ended;
   const scrollBy = (d: number) => { scrollGoal = clamp(scrollGoal + d, 0, 1); };
   const looking = () => { lookT = 2.4; if (!get().looking) set({ looking: true }); };
-  const turn = (dx: number, dy: number) => { orb3.yawTo -= dx; orb3.pitchTo = clamp(orb3.pitchTo + dy, -0.24, 0.85); looking(); };
+  const turn = (dx: number, dy: number) => { orb3.yawTo -= dx; orb3.pitchTo = clamp(orb3.pitchTo + dy, -0.24, 0.85); indoors(); looking(); };
+  /** The studio has two walls: stay on the open side of it. */
+  const indoors = () => { if (inRoom > 0.5) { orb3.yawTo = clamp(orb3.yawTo, -0.55, 0.55); orb3.pitchTo = clamp(orb3.pitchTo, -0.18, 0.27); } };
   /** Zoom keeping the point under (x, y) still, like a map. */
   function zoomAt(x: number, y: number, f: number) {
-    const was = orb3.zoomTo, z = clamp(was * f, 1, 4), k = (1 - was / z) * (shot.H * orb3.zoom / was);
+    const was = orb3.zoomTo, z = clamp(was * f, 1, inRoom > 0.5 ? 1.6 : 4), k = (1 - was / z) * (shot.H * orb3.zoom / was);
     right3.setFromMatrixColumn(cam.matrixWorld, 0); up3.setFromMatrixColumn(cam.matrixWorld, 1);
     orb3.atTo.addScaledVector(right3, ((x - (0.5 - shot.ox) * w) / h) * k).addScaledVector(up3, (-(y - (0.5 - shot.oy) * h) / h) * k).multiplyScalar(Math.min(1, (z - 1) / 0.5));
     hold(); orb3.zoomTo = z; looking();
   }
-  const hold = () => orb3.atTo.set(clamp(orb3.atTo.x, -2.8, 2.8), clamp(orb3.atTo.y, -4, 5.5), clamp(orb3.atTo.z, -2.8, 2.8));
+  const hold = () => { const k = inRoom > 0.5 ? 4 : 1; orb3.atTo.set(clamp(orb3.atTo.x, -2.8 * k, 2.8 * k), clamp(orb3.atTo.y, -2.5 * k, 2.5 * k + 3), clamp(orb3.atTo.z, -2.8 * k, 2.8 * k)); };
   /** Slide the view so the block follows the pointer. */
   function pan(dx: number, dy: number) {
     const k = (shot.H * orb3.zoom) / orb3.zoomTo / h;
@@ -438,8 +458,11 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     L.physics += (+on('physics') - L.physics) * k; L.light += (+on('light') - L.light) * k; L.juice += (+on('juice') - L.juice) * k; L.artBg += (+on('art') - L.artBg) * ease(1.6, dt);
     L.sound += (+(g.mode !== 'hero' && on('sound')) - L.sound) * k;
     U.uPhys.value = L.physics; U.uLight.value = L.light * half(toyOf('light'), 0, 1.7); U.uJuice.value = L.juice; U.uHue.value += ((toyOf('art') - 0.5) * 4.4 - U.uHue.value) * ease(8, dt); if (Math.abs(U.uHue.value) < 0.002) U.uHue.value = 0; sky.uniforms.uArtBg.value = L.artBg;
-    if (on('art') !== artOn) { artOn = on('art'); U.uArtPos.value.copy(sub.position); if (artOn) U.uArtR.value = Math.max(0, Math.min(U.uArtR.value, 0.3)); else U.uArtR.value = Math.min(U.uArtR.value, 9); }
-    U.uArtR.value = artOn ? Math.min(20, U.uArtR.value + dt * (3.2 + U.uArtR.value * 0.9)) : Math.max(-1, U.uArtR.value - dt * 9);
+    if (half2) {   // a straight line sweeping across the block: the edge of a very big sphere
+      const goal = g.mode === 'hero' ? (born > 0.8 ? 30.7 : 21) : on('art') ? 38 : 21; U.uArtPos.value.set(28, -1, -4); artOn = on('art');
+      U.uArtR.value += clamp(goal - U.uArtR.value, -13 * dt, 5 * dt); if (g.mode !== 'hero' && U.uArtR.value === goal) { half2 = false; U.uArtR.value = artOn ? 20 : -1; U.uArtPos.value.copy(sub.position); }
+    } else if (on('art') !== artOn) { artOn = on('art'); U.uArtPos.value.copy(sub.position); if (artOn) U.uArtR.value = Math.max(0, Math.min(U.uArtR.value, 0.3)); else U.uArtR.value = Math.min(U.uArtR.value, 9); }
+    if (!half2) U.uArtR.value = artOn ? Math.min(20, U.uArtR.value + dt * (3.2 + U.uArtR.value * 0.9)) : Math.max(-1, U.uArtR.value - dt * 9);
 
     /* the drowned city: dark on the poster, oil lamps with Light, market and kolam once the game is shipped */
     const awake = g.mode !== 'hero' && on('light'), done = g.ended || shipT >= SHIP.lit;
@@ -488,25 +511,30 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
 
     /* camera */
     const asp = w / h, wide = asp >= 1.25;
-    const heroH = wide ? Math.max(12.9, 18.6 / asp) : Math.max(lerp(22, 25.5, sheet), 10.4 / asp) * (1 + 0.08 * centre), kc = ease(3.4, dt);
+    const heroH = wide ? Math.max(13.3, 18.6 / asp) : Math.max(lerp(22, 25.5, sheet), 10.4 / asp) * (1 + 0.08 * centre), kc = ease(3.4, dt);
     // Zoomed in, the frame holds still: sliding it would pull the picture away from the pointer that is zooming.
-    if (orb3.zoomTo < 1.02) centre += ((wide && g.looking ? 1 : 0) - centre) * ease(3.6, dt);
+    if (orb3.zoomTo < 1.02) centre += (((wide || inRoom > 0.5) && g.looking ? 1 : 0) - centre) * ease(3.6, dt);
     shipZ += ((shipT >= 0 ? 1 : 0) - shipZ) * (1 - Math.exp(-dt * 2.6));
     playH = (asp < 0.69 ? 2.15 / asp : Math.min(3.1, 5.1 / asp)) * (1 - 0.32 * shipZ);
     if (!fingers.size) lookT -= dt;
     if (g.looking && lookT <= 0 && orb3.zoomTo < 1.15) set({ looking: false });   // zoomed in: the words stay out of the way
     if (z > 0.999) { orb3.yaw = orb3.yawTo = orb3.pitch = orb3.pitchTo = orb3.vyaw = 0; orb3.zoom = orb3.zoomTo = 1; orb3.at.set(0, 0, 0); orb3.atTo.set(0, 0, 0); }
     else {
-      if (!fingers.size) { orb3.yawTo += orb3.vyaw * dt; orb3.vyaw *= 1 - ease(2.6, dt); }
+      if (!fingers.size) { orb3.yawTo += orb3.vyaw * dt; indoors(); orb3.vyaw *= 1 - ease(2.6, dt); }
       const ko = ease(12, dt); orb3.yaw += (orb3.yawTo - orb3.yaw) * ko; orb3.pitch += (orb3.pitchTo - orb3.pitch) * ko; orb3.zoom += (orb3.zoomTo - orb3.zoom) * ko; orb3.at.lerp(orb3.atTo, ko);
     }
-    const PLAY_AZ = 5 * (Math.PI / 180), H = lerp(heroH / orb3.zoom, playH, z), D = H / TAN, az = lerp(38 * (Math.PI / 180) + orb3.yaw, PLAY_AZ, z), el = lerp(17 * (Math.PI / 180) + orb3.pitch, 4 * (Math.PI / 180), z);
+    // The studio, and the way out of it: the camera heads for the block while the walls melt into the backdrop.
+    const home = room && g.mode === 'hero' ? 1 : 0; if (home && !inRoom) { half2 = true; U.uArtR.value = 21; }
+    inRoom = clamp(inRoom + clamp(home - inRoom, -dt / 1.25, dt / 1.25), 0, 1); born = Math.min(1, born + dt / (home ? 2.6 : 0.6));
+    const r = smooth(0, 1, inRoom), set3 = room?.frame(asp), sway = still3.matches ? 0 : 0.035 * Math.sin(t * 0.3) * r * (1 - centre);
+    room?.set(1 - smooth(0.12, 0.62, inRoom), L.artBg, gl.domElement.width, gl.domElement.height);
+    const PLAY_AZ = 5 * (Math.PI / 180), H0 = lerp(heroH / orb3.zoom, playH, z), H = set3 && r ? Math.exp(lerp(Math.log(H0), Math.log(set3.H / orb3.zoom), r)) : H0, D = H / TAN, az = lerp(lerp(38 * (Math.PI / 180), room?.yaw ?? 0, r) + orb3.yaw + sway, PLAY_AZ, z * (1 - r)), el = lerp(lerp(17 * (Math.PI / 180), room?.el ?? 0, r) + orb3.pitch, 4 * (Math.PI / 180), z * (1 - r));
     // How far the camera may slide before a cut side of the block enters the frame:
     // where the outermost view rays cross the front face, relative to the point looked at.
     const pd0 = playH / TAN, hf = Math.atan(Math.tan((FOV * Math.PI) / 360) * asp), camX = Math.sin(PLAY_AZ) * pd0, camZ = S.PLANE_Z + Math.cos(PLAY_AZ) * pd0 - S.HALF;
     const lo = -(S.HALF - 0.16) - (camX - camZ * Math.tan(PLAY_AZ + hf)), hi = S.HALF - 0.16 - (camX - camZ * Math.tan(PLAY_AZ - hf));
     cx += ((lo < hi ? clamp(shipT >= 0 ? lerp(px, SCREEN[0], 0.55) : px + s.vx * 0.28, lo, hi) : (lo + hi) / 2) - cx) * kc; cy += (clamp(shipT >= 0 ? lerp(py, SCREEN[1], 0.5) : py + s.vy * 0.2, lerp(-3.9, -4.3, shipZ), -1.05) - cy) * kc;
-    const tx = lerp(orb3.at.x, cx, z), ty = lerp(-1.72 + orb3.at.y, cy, z), tz = lerp(orb3.at.z, S.PLANE_Z, z), jit = shake * shake * 0.05 * jolt + quake * quake * 0.035; quake = Math.max(0, quake - dt * 1.4);
+    const look = room?.look ?? orb3.at, tx = lerp(orb3.at.x + look.x * r * +!!room, cx, z * (1 - r)), ty = lerp(lerp(-1.95, look.y, r) + orb3.at.y, cy, z * (1 - r)), tz = lerp(orb3.at.z + look.z * r * +!!room, S.PLANE_Z, z * (1 - r)), jit = shake * shake * 0.05 * jolt + quake * quake * 0.035; quake = Math.max(0, quake - dt * 1.4);
     cam.position.set(tx + Math.sin(az) * Math.cos(el) * D + jit * Math.sin(t * 71), ty + Math.sin(el) * D + jit * Math.cos(t * 83), tz + Math.cos(az) * Math.cos(el) * D);
     if (trip.t >= 0) {   // picks up from wherever the camera is, so it works from the poster, the dive and the ending alike
       trip.t = Math.min(1, trip.t + dt / 0.95); const u = trip.t * trip.t * (3 - 2 * trip.t);
@@ -515,8 +543,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     } else cam.lookAt(tx, ty, tz);
     kick = Math.max(0, kick - dt * 2.2); shake = Math.max(0, shake - dt * 1.9);
     cam.zoom = 1 + 0.05 * Math.sin(kick * Math.PI) * Math.min(jolt, 2);
-    const ox = (wide ? lerp(-0.2, 0, z) : 0) * (1 - tripU), oy = (1 - tripU) * (wide ? 0 : lerp(lerp(-0.03, 0.2, sheet), 0.07, z));
-    shot.ox = ox * (1 - centre * (1 - z)); shot.oy = oy + 0.04 * centre * (1 - z); shot.H = H; cam.setViewOffset(w, h, shot.ox * w, shot.oy * h, w, h); cam.updateMatrixWorld();
+    const ox = lerp(wide ? lerp(-0.2, 0, z) : 0, set3?.ox ?? 0, r) * (1 - tripU), oy = (1 - tripU) * lerp(wide ? 0 : lerp(lerp(-0.03, 0.2, sheet), 0.07, z), set3?.oy ?? 0, r);
+    shot.ox = ox * (1 - centre * (1 - z)); shot.oy = oy + 0.04 * centre * (1 - z); shot.H = H; { const k = room ? room.emerge(born, cam) : 1; cam.near = 0.5 / k; cam.far = 320 / k; } cam.setViewOffset(w, h, shot.ox * w, shot.oy * h, w, h); cam.updateMatrixWorld();
 
     /* life */
     if (!play) for (let i = 0; i < Math.min(3, Math.round(dt * 60)); i++) S.stepCrates(crates, away, L.physics, t);   // the ending's Physics switch lifts and drops them too
@@ -615,7 +643,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
       beamK += (Math.min(1, (d + 0.1) / 3.6) - beamK) * (1 - Math.exp(-dt * 14)); beam.scale.setScalar(beamK * smooth(0, 1, lit) + 1e-3);
     }
     // Clouds drift slowly across, growing in and shrinking out at the ends. None hang over the sun.
-    CLOUDS.forEach(([x0, y, cz, size, run], i) => { const u = (cloudT * (0.8 + 0.1 * i) / run + i * 0.31) % 1; cloudMesh.setMatrixAt(i, matrixFrom(M, x0 + run * u, y + 0.04 * Math.sin(t * 0.5 + i * 2), cz, 0.2 * i, 0, Math.max(1e-3, size * smooth(0, 0.14, u) * smooth(1, 0.86, u)))); });
+    CLOUDS.forEach(([x0, y, cz, size, run], i) => { const u = (cloudT * (0.8 + 0.1 * i) / run + i * 0.31) % 1; cloudMesh.setMatrixAt(i, matrixFrom(M, x0 + run * u, y + 0.04 * Math.sin(t * 0.5 + i * 2), cz, 0.2 * i, 0, Math.max(1e-3, size * (1 - r) * smooth(0, 0.14, u) * smooth(1, 0.86, u)))); });
     cloudT += dt * 0.09 * L.physics; cloudMesh.instanceMatrix.needsUpdate = true;
     // The sun belongs to the ending: it sinks to rest behind the mountain as the sky turns pink.
     const eve = U.uDawn.value; sun.visible = halo2.visible = shafts.visible = eve > 0.01;
@@ -696,6 +724,8 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     tick(dt); gl.render(scene, cam);
   };
   // Shaders compile off the main thread where the browser can; the time limit is for the ones that never report back.
+  if (studio) await Promise.race([studio, new Promise((r) => setTimeout(r, 8000))]); late = true;
+  if (room) { const o: Room = room; if (early) removeEventListener('resize', early); scene.add(o.group); if (get().mode === 'hero') { born = 0; inRoom = 1; half2 = true; U.uArtR.value = 21; } }
   await breathe(); resize(); await breathe(); await Promise.race([gl.compileAsync(scene, cam), new Promise((r) => setTimeout(r, 6000))]);
   tick(0.016); await breathe(); gl.render(scene, cam); await step();   // the first real frame is drawn behind the loader
   raf = requestAnimationFrame((n) => { last = n; loop(n); });
@@ -713,6 +743,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     leave(to: string) {
       if (trip.t >= 0) return; blur(); trip.t = 0; sound.dash(); sound.leave();
       if (to.startsWith('/lab')) { trip.at.set(...LAMP); trip.dist = 2.4; } else if (to === '/contact') { trip.at.set(S.HOUSE.x, S.ground(S.HOUSE.x, S.HOUSE.z) + 0.28, S.HOUSE.z); trip.dist = 2; } else { trip.at.set(...SCREEN); trip.dist = 2; }
+      if (room && inRoom > 0.5 && to === '/games') { trip.at.copy(room.shelf); trip.dist = 15; }   // the games on the shelf
     },
     /** Swap how you travel without losing progress. */
     swap(mode: 'sail' | 'scroll') { blur(); scrollVel = 0; still = 0; if (mode === 'scroll') { const c = get().count; scrollP = scrollGoal = c ? S.MARKS[c - 1] + 0.02 : 0; } if (mode === 'sail') { s.vx = s.vy = 0; prev = { x: s.x, y: s.y }; } set({ mode }); },
@@ -731,7 +762,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     mute(m: boolean) { set({ muted: m }); sound.setMuted(m); if (!m) sound.unlock(); },
     muteMusic(m: boolean) { set({ noMusic: m }); sound.setNoMusic(m); if (!m) sound.unlock(); },
     /** For tests: jump the clock and read what the frame costs. */
-    debug: { gl, cam, scene, U, notice, hidden, turtles, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
+    debug: { rise: () => { born = 0; half2 = true; U.uArtR.value = 21; }, gl, cam, scene, U, notice, hidden, turtles, fish, arms: () => ({ open, grab, snapT, whirr, shipT }), sound, whale: moves, sub: () => s, step: (sec: number) => { for (let i = 0; i < sec * 60; i++) tick(1 / 60); gl.render(scene, cam); }, warp: (x: number, y: number) => { s.x = x; s.y = y; } },
     dispose() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); sound.dispose(); trash.forEach((d) => d.dispose()); gl.dispose();
       removeEventListener('keydown', down); removeEventListener('keyup', up); removeEventListener('blur', blur);

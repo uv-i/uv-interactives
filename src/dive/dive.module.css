@@ -48,9 +48,9 @@
 .root[data-looking] :is(.hero, .end) > :not(.cta) { opacity: 0; }
 .root[data-looking] :is(.hero, .end) > :not(.cta), .root[data-looking] :is(.hero, .end) > :not(.cta) * { pointer-events: none; }
 .hero h1, .end h1 { font-size: clamp(2.6rem, 5.45vw, 6.6rem); }
-.hero h1 { margin-left: -0.03em; }
+.hero h1 { margin: 0 0 0.42em -0.03em; max-width: 7.8em; font-size: clamp(2.2rem, 4.1vw, 5.2rem); text-wrap: wrap; } /* three short lines, clear of the room */
 .hero p, .end > p { font-size: clamp(1.1rem, 1.6vw, 1.9rem); max-width: 21em; margin: 1.1em 0 1.5em; text-wrap: pretty; }
-.short { display: none; }
+.hero p button { padding: 0.4em 0; background: none; border: 0; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .cta { position: relative; display: flex; flex-wrap: wrap; gap: 16px; width: fit-content; }
 /* Looking around: the buttons gather on a tray at the bottom centre (--dx, --dy: Dive.tsx), so they never look left behind. */
 :is(.hero, .end) > .cta { transition: transform 0.6s cubic-bezier(0.3, 1.25, 0.5, 1); }
@@ -175,7 +175,7 @@
 
 @media (min-aspect-ratio: 5/4) {
   /* the still leaves its left half empty for the headline */
-  .flatBody h1 { position: absolute; left: clamp(16px, 4.2vw, 80px); top: 38svh; width: 44vw; font-size: clamp(2.6rem, 5.45vw, 6.6rem); }
+  .flatBody h1 { position: absolute; left: clamp(16px, 4.2vw, 80px); top: 38svh; max-width: 7.8em; font-size: clamp(2.2rem, 4.1vw, 5.2rem); }
 }
 /* tall and squarish windows: same 5:4 line the camera uses */
 @media (max-aspect-ratio: 5/4) {
@@ -185,9 +185,8 @@
   .brand { margin-right: auto; font-size: 1.12rem; gap: 9px; }
   .menuBtn { display: inline-flex; min-height: 44px; padding-inline: 0.9em; }
   .hero { top: 72px; left: 20px; right: 20px; width: auto; transform: none; bottom: 22px; display: flex; flex-direction: column; pointer-events: none; }
-  .hero h1 { font-size: clamp(2.35rem, 11vw, 5rem); }
+  .hero h1 { font-size: clamp(2rem, 9.6vw, 4.4rem); max-width: 9em; text-wrap: balance; }
   .hero p { margin: 8px 0 0; font-size: 1.1rem; }
-  .long { display: none; } .short { display: block; }
   .hero .cta { margin-top: auto; pointer-events: auto; flex-wrap: nowrap; gap: 8px; width: 100%; max-width: 420px; align-self: center; }
   .hero .btn { flex: 1 1 auto; min-height: 48px; padding-inline: 0.6em; border-radius: 18px; font-size: clamp(0.94rem, 4.3vw, 1.15rem); }
   .end .cta { width: auto; }

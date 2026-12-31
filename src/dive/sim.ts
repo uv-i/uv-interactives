@@ -240,3 +240,17 @@ export function scrollSpot(p: number): V2 {
   }
   return pts[pts.length - 1];
 }
+
+/**
+ * The block is sawn square only where there is water. The rock is broken: from the top of the land down, the corners are chewed off and the sides lean in.
+ * Takes a point on one of the four cut faces and says where the broken rock really is. Under water nothing moves at ground level, so the water still meets it;
+ * on dry land the top edge breaks in as well (world.ts pulls the land in with it), or the mountain would hang over like a beak.
+ */
+export function broken(x: number, y: number, z: number): [number, number, number] {
+  const g = ground(x, z), land = smooth(0.02, 0.6, g), d = Math.max(g - y, land); if (d <= 0) return [x, y, z];
+  const a = Math.abs(x) / HALF, b = Math.abs(z) / HALF, e = 0.3 * Math.min(1, Math.pow(d / 1.1, 1.3)), n = 1 / Math.max(e, 0.02);
+  const chips = smooth(0, 0.25, d) * (0.05 * Math.abs(Math.sin(x * 2.9 + z * 2.3 + y * 2.2)) + 0.03 * Math.abs(Math.sin(x * 6.7 - z * 5.3 - y * 4.1)));
+  const full = (Math.max(a, b) / Math.pow(Math.pow(a, n) + Math.pow(b, n), 1 / n)) * (1 - 0.05 * Math.min(d, 1.8) ** 2 - chips);
+  let k = full; if (land < 1) for (let i = 0; i < 12 && ground(x * k, z * k) < y + Math.min(0.03, d / 2); i++) k = i < 11 ? k + (1 - k) * 0.35 : 1;   // beside a cliff: only as far in as there is rock, never out into the water
+  k = lerp(k, full, land); return [x * k, y, z * k];
+}

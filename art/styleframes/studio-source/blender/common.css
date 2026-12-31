@@ -1,0 +1,11 @@
+@font-face{font-family:B;src:url(baloo-2.woff2);font-weight:400 800}
+*{margin:0;box-sizing:border-box}body{font-family:B;color:#fff8ea;position:relative;overflow:hidden;font-weight:500}
+.a{position:absolute}h1{font-weight:800;letter-spacing:-.022em;line-height:.98}
+.pill,.btn{display:inline-flex;align-items:center;justify-content:center;font-weight:700;background:#5a45c8;box-shadow:0 10px 18px -7px #241570,inset 0 -6px 10px #2f1f8a80,inset 0 5px 8px #ffffff4d}
+.gold{background:#ffa21f;color:#2a1466;box-shadow:0 10px 20px -8px #ffa21f,inset 0 -6px 9px #0003,inset 0 5px 8px #ffffff66}
+.cart{position:relative;width:var(--w);text-align:center;font-weight:700}
+.cart i{display:block;position:relative;height:calc(var(--w)*.98);border-radius:calc(var(--w)*.13);background:var(--c);box-shadow:0 12px 18px -9px var(--sh,#1a0d5c),inset 0 calc(var(--w)*-.05) calc(var(--w)*.06) #0003,inset 0 calc(var(--w)*.035) calc(var(--w)*.05) #ffffff70;clip-path:none}
+.cart i:before{content:'';position:absolute;left:20%;right:20%;top:7%;height:5.5%;border-radius:9px;background:repeating-linear-gradient(90deg,#0003 0 26%,#0000 26% 37%)}
+.cart b{position:absolute;inset:19% 9% 14%;border-radius:calc(var(--w)*.07);border:calc(var(--w)*.026) solid #fff8ea;background-size:cover;background-position:var(--p,center);overflow:hidden}
+.cart svg{width:100%;height:100%;display:block}
+.on i{outline:calc(var(--w)*.03) solid #fff8ea;outline-offset:calc(var(--w)*.035)}

@@ -1,0 +1,27 @@
+<!doctype html><meta charset=utf-8><style>*{box-sizing:border-box;margin:0}body{width:2440px;height:1100px;background:#14141c;font:500 25px Segoe UI;color:#c9c8d8;overflow:hidden;position:relative}
+.p{position:absolute;background:#1b1b26}.h{color:#fff;font-weight:600;padding:16px 22px 12px;border-bottom:2px solid #0f0f16;font-size:25px}.r{padding:9px 22px;display:flex;gap:14px;align-items:center}.r i{width:18px;height:18px;border-radius:4px}.sel{background:#4b32b8;color:#fff}
+.f{display:flex;gap:10px;padding:9px 22px;align-items:center}.f b{flex:1;background:#101018;border-radius:6px;padding:7px 12px;font-weight:500;color:#e8e6f6}.k{color:#ff86b3}.f{color:#62d9e8}.c{color:#8a86b0}.s{color:#ffc35a}.n{color:#a493ff}pre .f{display:inline;padding:0}</style>
+<div class=p style="left:0;top:0;right:0;height:64px;display:flex;align-items:center;padding:0 26px;gap:44px">File<span>Edit</span><span>Assets</span><span>Build</span><span>Window</span><span style="position:absolute;left:930px;display:flex;gap:10px"><u style="width:70px;height:44px;border-radius:8px;background:#ffb02e;display:grid;place-items:center;color:#241405;text-decoration:none;font-size:22px">▶</u><u style="width:70px;height:44px;border-radius:8px;background:#2a2a38;display:grid;place-items:center;text-decoration:none;font-size:20px">❚❚</u></span></div>
+<svg style="position:absolute;left:360px;top:70px" width=1310 height=700 viewBox="0 0 1420 760" preserveAspectRatio=none><defs><linearGradient id=g x2=0 y2=1><stop stop-color=#2a2560 /><stop offset=.5 stop-color=#4a3f9c /><stop offset=.52 stop-color=#26243f /><stop offset=1 stop-color=#1c1b2c /></linearGradient></defs><rect width=1420 height=800 fill=url(#g) /><g id=l stroke=#7d74c9 stroke-opacity=.5 stroke-width=2></g></svg>
+<div class=p style="left:0;top:70px;width:354px;bottom:0"><div class=h>Scene</div><div id=t></div></div>
+<div class=p style="right:0;top:70px;width:760px;bottom:0;background:#12111b"><div class=h style="background:#1b1b26">Submarine.cs</div><pre id=w style="font:600 29px/45px Consolas;padding:22px 20px;color:#dcd9f2"></pre></div>
+<div class=p style="left:360px;right:766px;top:776px;bottom:0"><div class=h>Timeline</div><svg width=1420 height=170 id=q></svg></div>
+<script>let s='';for(let i=-30;i<=30;i++)s+=`<path d="M${710+i*24} 408L${710+i*190} 800"/>`;for(let k=0,y=408;y<800;k++){s+=`<path d="M0 ${y}H1420"/>`;y+=6*Math.pow(1.33,k)}l.innerHTML=s;
+t.innerHTML=[['Sea',0,'#53d3e0'],['Island',1,'#41c08a'],['Lighthouse',1,'#ff6f61'],['Submarine',1,'#ffb02e'],['Whale',1,'#8fa7ff'],['Reef',0,'#ff8ac2'],['Corals',1,'#ff8ac2'],['Fish',1,'#ffb02e'],['Wreck',1,'#b98a5a'],['Arcade machine',0,'#ffb02e'],['Lights',0,'#ffe9a8'],['Sound',0,'#8b7bff'],['Camera',0,'#c9c8d8']].map(([n,d,c],i)=>`<div class="r ${i==3?'sel':''}" style="padding-left:${22+d*30}px"><i style="background:${c}"></i>${n}</div>`).join('');
+const L=`<i class=c>// bring the light back</i>
+<i class=k>void</i> <i class=f>Update</i>()
+{
+    <i class=k>var</i> push = input.stick * <i class=n>speed</i>;
+    body.<i class=f>AddForce</i>(push);
+
+    <i class=k>if</i> (<i class=f>Touches</i>(light))
+    {
+        lights += <i class=n>1</i>;
+        world.<i class=f>Wake</i>(lights);
+        sound.<i class=f>Play</i>(<i class=s>"chime"</i>);
+    }
+
+    <i class=k>if</i> (lights == <i class=n>6</i>)
+        game.<i class=f>Ship</i>();
+}`.replace(/<i/g,'<i style="font-style:normal"');w.innerHTML=L.split('\n').map((x,i)=>`<u style="display:inline-block;width:52px;color:#4c4869;text-decoration:none">${i+1}</u>${x}`).join('\n');
+let z='';for(let r=0;r<4;r++){const y=26+r*38;z+=`<path d="M20 ${y}H1400" stroke="#2c2b3c" stroke-width="3"/>`;let x=60+r*70;for(let i=0;i<4;i++){const w=130+((i*73+r*131)%190);z+=`<rect x="${x}" y="${y-13}" width="${w}" height="26" rx="6" fill="${['#ffb02e','#8b7bff','#53d3e0','#ff6f61'][r]}" opacity=".85"/>`;x+=w+60+(i*37+r*53)%90}}z+='<path d="M640 0V170" stroke="#fff" stroke-width="4"/>';q.innerHTML=z</script>

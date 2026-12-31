@@ -1534,3 +1534,20 @@ for BODY text rejected (readability/credibility) → hand accents only.
   pages, the lesson bar and heading links all follow it. Leo's button steps aside while reading down (`.leo-btn[data-away]`). Check every UI change at 320x570, 390x844, 740x360 and 768x1024 as well as desktop: opened states too (card, Leo, menu, ending).
 - **No dead ends (2026-12-28):** real non-technical visitors finished the dive, tapped the gold Play label, and thought the site was one mini game on repeat. So: every screen ends with ways on. `shared/ways.ts` holds the words (`WAYS` = plain-language buttons, `NAV` = the menu); the ending, the arcade result, `NextUp` at the foot of
   each page, the 404 and the no-3D page all use it. One gold button per screen, and it is the way on (the Play label is cream for that reason). The menu button says "Menu"; an icon alone was not recognised. The arcade ignores clicks for 0.7 s after time is up (`endedAt`), or the last frantic tap presses a link.
+
+## Session — Home opens on the studio room (2026-12-31, branch `studio-room`)
+- **Why:** the ocean alone read as an ocean brand. The first frame must say "3D game developer" with no click, scroll or animation: a cut-open studio with code on the
+  screens and the real ocean block coming out of the monitor, half still grey boxes. Headline (owner): "Playable worlds, built with code and craft." Never "I build...".
+- **`src/dive/room.ts`** loads `public/room/` (packed mesh + one picture holding all the baked light). The room stands round the REAL block, in block units, in the same scene and
+  camera, so Start is one unbroken move. `?end` skips the room. If the room fails to load, the old ocean opening is used.
+- **Changing the room:** scripts in `art/styleframes/studio-source/blender/`; edit `room.py`, then `all.sh` (about 1 minute, Blender + GPU). It deletes faces the visitor can never see, judged
+  from the orbit limits in `indoors()` (engine.ts): widen the orbit and the room must be baked again, or holes appear. Then retake `public/dive/studio.jpg` and `studio-m.jpg` (the no-3D picture).
+- Not in the room, by the owner's choice: a play-button award (reads as "YouTuber"), the bike, toys, windows.
+- Pictures go through `createImageBitmap` + `gl.initTexture`, one at a time: TextureLoader froze a slow phone for 0.4 s.
+- Measured (390x844, 9 Mbps, CPU 4x slower, production, 3 runs): first picture 3.6-3.9 s -> 2.1 s, everything ready about the same (3.5 s), download 460 -> 1257 KB. Real phone NOT measured.
+- **The block comes out of the monitor** (`emerge` in room.ts, `born` in engine.ts): the block never moves, because its shaders think in world positions; the room and the camera get the
+  opposite transform. `dive.debug.rise()` replays it. No flash (owner disliked it).
+- **The rock is broken, the water is square** (`broken` in sim.ts, `inland` + the underside in world.ts): corners chewed off and sides leaning in on all four sides, ending in a short, chunky, ragged underside, a
+  nod to HBX World. Owner: short and thick near the water, no long spike. Water walls end at the sea floor; no sea is drawn under dry land. Fossils read the rock's slope and lie on it.
+- **The person** (`head()` in man.py): hair and beard are solid shells plus combed locks, from the owner's selfies; never go back to loose strands over a painted scalp (read as bald patches).
+  Zoom in the room stops at 1.6x so nobody gets close to the face (`zoomAt`).

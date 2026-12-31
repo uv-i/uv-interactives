@@ -72,6 +72,11 @@ for (const b of S.BOTTLES) {
   }
   assert(top > 0.6); w.log.forEach((m, i) => assert(m !== w.log[i - 1])); console.log(`whale: ${w.log.length} moves in ten minutes, ${w.log.slice(0, 8).join(' ')}`);
 }
+// The broken rock never pokes up through the sea floor into the water, and meets it exactly at the edge.
+for (let u = -3; u <= 3; u += 0.1) for (const [x, z] of [[u, 3], [u, -3], [3, u], [-3, u]].filter(([x, z]) => S.ground(x, z) < 0)) {
+  assert.deepEqual(S.broken(x, S.ground(x, z), z), [x, S.ground(x, z), z]);
+  for (let y = S.ground(x, z) - 0.05; y > S.BOTTOM; y -= 0.05) { const p = S.broken(x, y, z); assert(p.every(Number.isFinite) && S.ground(p[0], p[2]) > y, `rock pokes out at ${x}, ${y}, ${z}`); }
+}
 // Same seed, same sea. Scroll path ends at the cabinet.
 assert.equal(S.rng(4821)(), S.rng(4821)());
 assert.deepEqual(S.scrollSpot(1), S.PICKUPS[5]);

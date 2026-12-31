@@ -8,7 +8,7 @@ import { CORALS } from './coral';
 import { fossils } from './fossils';
 import { Kit, type P3 } from './kit';
 import { PAL } from './palette';
-import { BOTTOM, CABINET, GUARD, HALF, HOUSE, KOLAM_AT, LIGHTHOUSE, PATH, PLANE_Z, RUINS, SHIP, WELLS, clamp, smooth, toPath, ground, rng } from './sim';
+import { BOTTOM, CABINET, GUARD, HALF, HOUSE, KOLAM_AT, LIGHTHOUSE, PATH, PLANE_Z, RUINS, SHIP, WELLS, clamp, smooth, toPath, ground, broken, rng } from './sim';
 
 const c1 = new Color(), c2 = new Color(), c3 = new Color();
 
@@ -28,6 +28,11 @@ function sandAt(x: number, y: number, z: number, out: Color) {
   return out;
 }
 
+/** Dry land follows its broken edge in (see `broken`): how far toward the middle a point of it moves. */
+const inland = (x: number, z: number) => {
+  const t = Math.max(Math.abs(x), Math.abs(z)) / HALF || 1, ex = x / t, ez = z / t, y = ground(ex, ez); if (y <= 0.02) return 1;
+  const [bx, , bz] = broken(ex, y, ez); return 1 - (1 - Math.hypot(bx, bz) / Math.hypot(ex, ez)) * t ** 2.5;
+};
 function* terrain(k: Kit) {
   const n = 46, P: Vector3[][] = [], r = rng(7);
   for (let j = 0; j <= n; j++) {
@@ -36,7 +41,8 @@ function* terrain(k: Kit) {
       const edge = i === 0 || j === 0 || i === n || j === n, cell = (2 * HALF) / n;
       // Nudged off the grid so the facets look carved, not computed.
       const x = -HALF + i * cell + (edge ? 0 : (r() - 0.5) * cell * 0.7), z = -HALF + j * cell + (edge ? 0 : (r() - 0.5) * cell * 0.7);
-      P[j].push(new Vector3(x, ground(x, z), z));
+      const pull = inland(x, z);
+      P[j].push(new Vector3(x * pull, ground(x, z), z * pull));
     }
   }
   const pos: number[] = [], col: number[] = [], a = new Vector3(), b = new Vector3();
@@ -61,13 +67,30 @@ function* terrain(k: Kit) {
     const at = (t: number, lvl: number): P3 => {
       const u = -HALF + (2 * HALF * t) / m, x = face === 'x' ? side * HALF : u, z = face === 'x' ? u : side * HALF;
       const y = lvl === 0 ? BOTTOM : BOTTOM + lvl * 0.3 + 0.1 * Math.sin(u * 1.6 + (face === 'x' ? 4.2 : 0) + lvl * 0.25);
-      return [x, Math.min(ground(x, z), Math.max(BOTTOM, y)), z];
+      return broken(x, Math.min(ground(x, z), Math.max(BOTTOM, y)), z);
     };
     const A = at(i, s), B = at(i + 1, s), C = at(i + 1, s === bands - 1 ? 60 : s + 1), D = at(i, s === bands - 1 ? 60 : s + 1);
     if (A[1] === D[1] && B[1] === C[1]) continue;   // above the sea floor here
     const c = s % 2 ? light : dark;
     for (const t of (face === 'z') === (side > 0) ? [A, B, C, A, C, D] : [A, C, B, A, D, C]) { pos.push(...t); col.push(c.r, c.g, c.b); }
   }
+  // Torn out of the world, not sawn off: the four cut faces end in a ragged line, and the rock under them hangs down to an off-centre point.
+  const q = m / 2, U: Vector3[][] = [], deep = new Color('#' + PAL.rock).lerp(light, 0.4), hue = new Color();
+  for (let j = 0; j <= q; j++) {
+    U.push([]);
+    for (let i = 0; i <= q; i++) {
+      const edge = i === 0 || j === 0 || i === q || j === q, cell = (2 * HALF) / q, x = -HALF + i * cell + (edge ? 0 : (r() - 0.5) * cell * 0.75), z = -HALF + j * cell + (edge ? 0 : (r() - 0.5) * cell * 0.75);
+      const in_ = 1 - Math.pow(Math.pow(Math.abs(x) / HALF, 3) + Math.pow(Math.abs(z) / HALF, 3), 1 / 3), tip = Math.max(0, 1 - Math.hypot(x - 0.5, z - 0.35) / 2.7), spur = Math.max(0, 1 - Math.hypot(x + 1.3, z - 1.2) / 1.1) + 0.8 * Math.max(0, 1 - Math.hypot(x - 1.7, z + 1.1) / 1);
+      const rag = 0.1 + 0.2 * Math.abs(Math.sin(x * 2.7 + z * 1.9 + 1.4 * Math.sin(x * 1.3 - z * 2.2))) + r() * 0.16;
+      const far = HALF / Math.max(Math.abs(x), Math.abs(z), 1e-3), pull = broken(x * far, BOTTOM, z * far)[Math.abs(x) > Math.abs(z) ? 0 : 2] / ((Math.abs(x) > Math.abs(z) ? x : z) * far || 1);   // as far in as the wall above it
+      U[j].push(new Vector3(x * pull, BOTTOM - rag - 0.6 * smooth(0, 0.26, in_) - (0.95 * tip + 0.35 * spur) * smooth(0, 0.35, in_) - (edge ? 0 : r() * 0.22), z * pull));
+    }
+  }
+  const slab = (A: Vector3, B: Vector3, C: Vector3) => { const s = 0.86 + r() * 0.24, y = (A.y + B.y + C.y) / 3; hue.copy(Math.sin(y * 9 + A.x) > 0.1 ? light : deep).multiplyScalar(1.25 * s); for (const t of [A, B, C]) { pos.push(t.x, t.y, t.z); col.push(hue.r, hue.g, hue.b); } };
+  for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const A = U[j][i], B = U[j][i + 1], C = U[j + 1][i + 1], D = U[j + 1][i]; if ((i + j) % 2) { slab(A, B, D); slab(B, C, D); } else { slab(A, C, D); slab(A, B, C); } }
+  const rim = [...U[q], ...U.map((w) => w[q]).reverse().slice(1), ...U[0].slice(0, -1).reverse(), ...U.map((w) => w[0]).slice(1)];   // once round the edge: front, right, back, left
+  const top = (i: number) => { const s = Math.floor(i / m) % 4, u = -HALF + (2 * HALF * (i % m)) / m, [x, z] = [[u, HALF], [HALF, -u], [-u, -HALF], [-HALF, u]][s]; return new Vector3(...broken(x, BOTTOM, z)); };
+  for (let i = 0; i < rim.length - 1; i++) { const A = rim[i], B = rim[i + 1], a2 = top(2 * i), m2 = top(2 * i + 1), b2 = top(2 * i + 2); for (const t of [A, B, b2, A, b2, m2, A, m2, a2]) { pos.push(t.x, t.y, t.z); col.push(dark.r, dark.g, dark.b); } }
   k.tris(pos, col);
 }
 
@@ -122,7 +145,8 @@ function* island(k: Kit) {
     if (y < 0.24 || y > 1.45 || slope > 1.75 || toPath(x, z).d < 0.2 || put.some(([a, b, d]) => Math.hypot(a - x, b - z) < d)) continue;
     put.push([x, z, 0.36]); made++; yield;
     const s = (0.86 - 0.2 * y) * (0.8 + r() * 0.4), green = r() < 0.45 ? PAL.kelp : PAL.grass;   // smaller toward the tree line
-    k.prop([x, y - 0.03, z], () => {
+    const pull = inland(x, z);
+    k.prop([x * pull, y - 0.03, z * pull], () => {
       k.cyl(0.045, 0.045, 0.34, PAL.wood, { at: [0, 0.08, 0], seg: 7 });
       for (let i = 0; i < 3; i++) k.cone(0.3 - 0.075 * i, 0.38, green, { at: [0, 0.34 + 0.24 * i, 0], rot: [0, i, 0] });
     }, { scale: s, tilt: [(r() - 0.5) * 0.16, 0, (r() - 0.5) * 0.16] });
