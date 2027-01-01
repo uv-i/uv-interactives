@@ -1558,3 +1558,9 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **Left alone** 4 s (8 s when zoomed), the view glides home and the words and buttons come back (`lookT`, `resting` in engine.ts).
 - **Back button:** the dive pushes `{ dive: true }` into the history (Dive.tsx); Back and the logo both end in `home()`. A visit opened at `?end` has no room loaded, so going home reloads the page.
 - **Link preview** (`opengraph-image.jpg`) is a capture of the room at 1200x630 with camera zoom 0.94, so the room fits the middle 630x630 that WhatsApp crops to.
+
+## Session — Two 1440p wallpapers (2027-01-01)
+- `wallpaper/` is in `.git/info/exclude`; only these are committed (use `git add -f`): `uvi-studio-1440p.png` (the studio room, captured from the live scene),
+  `uvi-name-ocean-1440p.png` ("UV" as letter-shaped ocean tanks over INTERACTIVES, Blender Cycles) and the source of the second, `uv-ocean-source/`.
+- Re-render, from `wallpaper/uv-ocean-source/`: `bash go.sh NAME pc=100 spp=110` (about 40 s on an RTX 4050; `pc=45` for a quick look; `az`, `el`, `dist`, `tz` move the camera).
+- `node exp.mjs` there rebuilds `m/*.bin` from `src/dive`. Run it after a model changes, then render again. It is also the way to use any of the site's models in Blender.
