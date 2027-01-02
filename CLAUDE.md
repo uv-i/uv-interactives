@@ -1569,5 +1569,6 @@ for BODY text rejected (readability/credibility) → hand accents only.
 - **`frame(w, h)` in `room.ts`:** on tall windows the whole room is fitted in the space between the headline and the hint. It is computed from the sizes of `.hero` in
   `dive.module.css`: change both together. The old fixed offsets cut off the right wall on phones and put the room over "Welcome back" on small ones.
 - `studio-m.jpg` (the no-3D picture, now used on every window narrower than 5:4) was retaken: canvas at 400x900, sides extended by 50 px each so narrow phones do not crop the room.
+- Windows up to 520 px high (phones on their side): `frame` starts the room right of the words and makes it smaller when needed. The 290 / 236 px there is the width of the button row.
 - Low and medium tiers draw at most ~60-72 fps (`loop` in engine.ts): a 120 Hz phone was drawing 120. Not measured on a real phone.
 - Tried and removed: preloading `/room/*` in the HTML. First picture unchanged (2.0 s), ocean ready 0.7 s later, because it takes bandwidth from the 3D code.

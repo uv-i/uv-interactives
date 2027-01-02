@@ -242,6 +242,9 @@
   .end > .again { margin-top: 4px; }
   .btn { min-height: 46px; }
   .hero p, .end > p { margin: 0.5em 0 0.8em; }
+  .hero p { margin: 0.1em 0 0.5em; }
+  .hero .cta { flex-wrap: nowrap; gap: 8px; } /* room.ts (frame) starts the room right of this row: change both */
+  .hero .btn { padding-inline: 1.3em; }
   .toggles { margin-bottom: 12px; }
   /* wide and low: words on the left, slider on the right, clear of the buttons in the corner */
   .cardWrap { justify-content: flex-end; right: 14px; bottom: 12px; }
@@ -258,7 +261,6 @@
   .lookHint { display: none; }
   .hero { top: 57%; }
   .hero h1 { font-size: 1.7rem; }
-  .hero .cta { flex-wrap: nowrap; gap: 8px; }
   .hero .btn { padding-inline: 0.8em; font-size: 0.98rem; }
 }
 /* small screens: the ending's three ways on share one row, or the last one pushes the headline under the hint */

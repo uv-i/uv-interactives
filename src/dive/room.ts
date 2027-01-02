@@ -109,7 +109,12 @@ export async function loadRoom(gl: WebGLRenderer) {
      */
     frame(w: number, h: number) {
       const asp = w / h;
-      if (asp >= 1.25) return { H: Math.max(4.94, 8.78 / asp) * K, ox: -0.154, oy: 0 };
+      if (asp >= 1.25) {
+        const H = Math.max(4.94, 8.78 / asp); if (h > 520) return { H: H * K, ox: -0.154, oy: 0 };
+        // Phones on their side: the words keep their size while the window shrinks, so the room takes what is left of the width beside them.
+        const left = Math.max(16, 0.042 * w) + (h > 350 ? 290 : 236) + 8, wide = Math.min((5.19 * h) / H, w - 12 - left), mid = Math.max(0.654 * w, left + wide / 2);
+        return { H: ((5.19 * h) / wide) * K, ox: 0.5 - mid / w, oy: 0 };
+      }
       const text = asp >= 0.7 ? 2 * Math.min(0.074 * w, 70.4) : 3 * Math.min(Math.max(32, 0.096 * w), 70.4), top = 118 + 0.98 * text, low = h - 122, room = Math.max(low - top, 0.3 * h);
       return { H: Math.max(5.36 / asp, (4.02 * h) / room) * K, ox: 0, oy: 0.494 - (top + low) / 2 / h };   // the room is 5.1 m wide and 4 m high as this camera sees it
     },
