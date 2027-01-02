@@ -102,10 +102,16 @@ export async function loadRoom(gl: WebGLRenderer) {
     look: spot(SHOT.look.x, -SHOT.look.z, SHOT.look.y), yaw: SHOT.yaw, el: SHOT.el,
     /** The games on the shelf: where the camera goes for the Games page. */
     shelf: spot(-1.8, -0.45, 1.68),
-    /** How the room is framed: height of the view in block units, and how far it is slid aside for the words. */
-    frame(asp: number) {
+    /**
+     * How the room is framed: height of the view in block units, and how far it is slid aside for the words.
+     * Tall windows: all of the room, in the middle of the space between the headline and the hint. That space is worked out from the
+     * sizes in dive.module.css (.hero, max-aspect-ratio 5/4), welcome line included, so the room stands still when that line appears.
+     */
+    frame(w: number, h: number) {
+      const asp = w / h;
       if (asp >= 1.25) return { H: Math.max(4.94, 8.78 / asp) * K, ox: -0.154, oy: 0 };
-      return { H: Math.max(4.6 / asp, 7.4) * K, ox: asp > 0.7 ? -0.06 : -0.126, oy: asp > 0.5 ? -0.055 : -0.02 };   // under the headline, above the buttons
+      const text = asp >= 0.7 ? 2 * Math.min(0.074 * w, 70.4) : 3 * Math.min(Math.max(32, 0.096 * w), 70.4), top = 118 + 0.98 * text, low = h - 122, room = Math.max(low - top, 0.3 * h);
+      return { H: Math.max(5.36 / asp, (4.02 * h) / room) * K, ox: 0, oy: 0.494 - (top + low) / 2 / h };   // the room is 5.1 m wide and 4 m high as this camera sees it
     },
     /** fade: 1 = gone. */
     set(fade: number, artBg: number, w: number, h: number) { uFade.value = fade; uArtBg.value = artBg; uRes.value.set(w, h); group.visible = fade < 1; },

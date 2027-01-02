@@ -64,7 +64,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     if (late) { r.dispose(); return; }
     const first = new Scene(), sheet = skyMaterial(), quad = new PlaneGeometry(2, 2), bg = new Mesh(quad, sheet); bg.frustumCulled = false; bg.renderOrder = 0.5; first.add(bg, r.group);
     early = () => {   // a still, drawn again only if the window changes
-      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), f = r.frame(w / h), D = f.H / TAN;
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), f = r.frame(w, h), D = f.H / TAN;
       gl.setPixelRatio(Math.min(devicePixelRatio || 1, MAX_DPR[opts.tier], Math.sqrt(BUDGET[opts.tier] / (w * h)))); gl.setSize(w, h, false);
       cam.aspect = w / h; cam.position.set(r.look.x + Math.sin(r.yaw) * Math.cos(r.el) * D, r.look.y + Math.sin(r.el) * D, r.look.z + Math.cos(r.yaw) * Math.cos(r.el) * D); cam.lookAt(r.look); cam.setViewOffset(w, h, f.ox * w, f.oy * h, w, h);
       gl.render(first, cam);
@@ -526,7 +526,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
     // The studio, and the way out of it: the camera heads for the block while the walls melt into the backdrop.
     const home = room && g.mode === 'hero' ? 1 : 0; if (home && !inRoom) { half2 = true; U.uArtR.value = 21; }
     inRoom = clamp(inRoom + clamp(home - inRoom, -dt / 1.25, dt / 1.25), 0, 1); born = Math.min(1, born + dt / (home ? 3 : 0.6));
-    const r = smooth(0, 1, inRoom), set3 = room?.frame(asp), sway = still3.matches ? 0 : 0.035 * Math.sin(t * 0.3) * r * (1 - centre);
+    const r = smooth(0, 1, inRoom), set3 = room?.frame(w, h), sway = still3.matches ? 0 : 0.035 * Math.sin(t * 0.3) * r * (1 - centre);
     room?.set(1 - smooth(0.12, 0.62, inRoom), L.artBg, gl.domElement.width, gl.domElement.height);
     const PLAY_AZ = 5 * (Math.PI / 180), H0 = lerp(heroH / orb3.zoom, playH, z), H = set3 && r ? Math.exp(lerp(Math.log(H0), Math.log(set3.H / orb3.zoom), r)) : H0, D = H / TAN, az = lerp(lerp(38 * (Math.PI / 180), room?.yaw ?? 0, r) + orb3.yaw + sway, PLAY_AZ, z * (1 - r)), el = lerp(lerp(17 * (Math.PI / 180), room?.el ?? 0, r) + orb3.pitch, 4 * (Math.PI / 180), z * (1 - r));
     // How far the camera may slide before a cut side of the block enters the frame:
@@ -720,6 +720,7 @@ export async function createDive(els: DiveEls, opts: { tier: 'low' | 'medium' | 
   let raf = 0, last = 0;
   const loop = (now: number) => {
     if (dead) return; raf = requestAnimationFrame(loop);
+    if (opts.tier !== 'high' && now - last < 10) return;   // 120 Hz phones draw every second frame: 60 looks the same here and costs half the heat and battery. 90 Hz is left alone, half of that would stutter
     const dt = Math.min(0.1, (now - last) / 1000 || 0.016); govern((now - last) / 1000); last = now;
     tick(dt); gl.render(scene, cam);
   };

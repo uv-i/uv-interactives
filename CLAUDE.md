@@ -1564,3 +1564,10 @@ for BODY text rejected (readability/credibility) → hand accents only.
   `uvi-name-ocean-1440p.png` ("UV" as letter-shaped ocean tanks over INTERACTIVES, Blender Cycles) and the source of the second, `uv-ocean-source/`.
 - Re-render, from `wallpaper/uv-ocean-source/`: `bash go.sh NAME pc=100 spp=110` (about 40 s on an RTX 4050; `pc=45` for a quick look; `az`, `el`, `dist`, `tz` move the camera).
 - `node exp.mjs` there rebuilds `m/*.bin` from `src/dive`. Run it after a model changes, then render again. It is also the way to use any of the site's models in Blender.
+
+## Session — The studio room centred on phones (2027-01-02)
+- **`frame(w, h)` in `room.ts`:** on tall windows the whole room is fitted in the space between the headline and the hint. It is computed from the sizes of `.hero` in
+  `dive.module.css`: change both together. The old fixed offsets cut off the right wall on phones and put the room over "Welcome back" on small ones.
+- `studio-m.jpg` (the no-3D picture, now used on every window narrower than 5:4) was retaken: canvas at 400x900, sides extended by 50 px each so narrow phones do not crop the room.
+- Low and medium tiers draw at most ~60-72 fps (`loop` in engine.ts): a 120 Hz phone was drawing 120. Not measured on a real phone.
+- Tried and removed: preloading `/room/*` in the HTML. First picture unchanged (2.0 s), ocean ready 0.7 s later, because it takes bandwidth from the 3D code.

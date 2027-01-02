@@ -179,13 +179,15 @@
 }
 /* tall and squarish windows: same 5:4 line the camera uses */
 @media (max-aspect-ratio: 5/4) {
+  .flat picture img { object-position: 50% 60%; } /* studio-m.jpg: the room sits in its middle, a little low */
   .links { display: none; }
   .top { top: 14px; }
   .brand img { height: 44px; }
   .brand { margin-right: auto; font-size: 1.12rem; gap: 9px; }
   .menuBtn { display: inline-flex; min-height: 44px; padding-inline: 0.9em; }
   .hero { top: 72px; left: 20px; right: 20px; width: auto; transform: none; bottom: 22px; display: flex; flex-direction: column; pointer-events: none; }
-  .hero h1 { font-size: clamp(2rem, 9.6vw, 4.4rem); max-width: 9em; text-wrap: balance; }
+  /* room.ts (frame) works out the space under these words: change the sizes in both */
+  .hero h1 { margin-bottom: 0; font-size: clamp(2rem, 9.6vw, 4.4rem); max-width: 9em; text-wrap: balance; }
   .hero p { margin: 8px 0 0; font-size: 1.1rem; }
   .hero .cta { margin-top: auto; pointer-events: auto; flex-wrap: nowrap; gap: 8px; width: 100%; max-width: 420px; align-self: center; }
   .hero .btn { flex: 1 1 auto; min-height: 48px; padding-inline: 0.6em; border-radius: 18px; font-size: clamp(0.94rem, 4.3vw, 1.15rem); }
@@ -224,6 +226,8 @@
   .end .btn { min-height: 48px; border-radius: 18px; }
   .end > .again { margin-top: 6px; font-size: 1rem; }
 }
+/* tablets and square windows: two lines, so the room gets the height */
+@media (min-aspect-ratio: 7/10) and (max-aspect-ratio: 5/4) { .hero h1 { max-width: none; font-size: min(7.4vw, 4.4rem); } }
 /* short laptop screens and phones on their side */
 @media (max-height: 520px) and (min-aspect-ratio: 5/4) {
   .depth ol { display: none; }
@@ -231,6 +235,7 @@
   .lookHint { bottom: 8px; font-size: 0.92rem; }
   .root[data-ended] .lookHint { display: none; } /* it would sit on Dive again */
   .hero, .end { top: 59%; }
+  .hero { top: 53%; } /* its buttons stay above the hint, also with the welcome line */
   .hero h1, .end h1 { font-size: 2.1rem; }
   .toggles .pill { padding-inline: 0.7em; font-size: 0.92rem; }
   .toggles { gap: 6px; }
@@ -247,6 +252,14 @@
   .card:not(:has(.toy)) > * { grid-column: 1 / -1; }
   .toy { grid-column: 2; grid-row: 1 / 4; margin: 0; padding: 0 12px; }
   .card .next { display: none; }
+}
+/* the smallest phones on their side: no room for the hint, and one row of buttons */
+@media (max-height: 350px) and (min-aspect-ratio: 5/4) {
+  .lookHint { display: none; }
+  .hero { top: 57%; }
+  .hero h1 { font-size: 1.7rem; }
+  .hero .cta { flex-wrap: nowrap; gap: 8px; }
+  .hero .btn { padding-inline: 0.8em; font-size: 0.98rem; }
 }
 /* small screens: the ending's three ways on share one row, or the last one pushes the headline under the hint */
 @media (max-aspect-ratio: 4/5), (max-height: 520px) and (min-aspect-ratio: 5/4) {

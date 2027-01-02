@@ -159,7 +159,7 @@ export function Dive() {
   if (boot === 'flat') return (
     <div className={`${css.root} ${css.flat}`}>
       {nav}
-      <picture><source media="(max-width: 700px)" srcSet="/dive/studio-m.jpg" /><img src="/dive/studio.jpg" alt="A game studio, cut open like a doll's house. A developer types code at the desk, and a block of ocean with a gold submarine rises out of the big monitor, half of it still grey boxes." /></picture>
+      <picture><source media="(max-aspect-ratio: 5/4)" srcSet="/dive/studio-m.jpg" /><img src="/dive/studio.jpg" alt="A game studio, cut open like a doll's house. A developer types code at the desk, and a block of ocean with a gold submarine rises out of the big monitor, half of it still grey boxes." /></picture>
       <div className={css.flatBody}>
         <h1>Playable worlds, built with code and craft.</h1>
         <p>A game starts as grey boxes. Each of these layers turns it into something you want to keep playing.</p>
